@@ -7358,6 +7358,7 @@ void CVideoDatabase::RemoveContentForPath(const std::string& strPath,
   {
     CLog::LogF(LOGERROR, "({}) failed", strPath);
   }
+  ForgetFolderScrapers();
   if (progress)
     progress->Close();
 }
@@ -7418,6 +7419,59 @@ void CVideoDatabase::SetScraperForPath(const std::string& filePath, const Scrape
   {
     CLog::LogF(LOGERROR, "({}) failed", filePath);
   }
+  ForgetFolderScrapers();
+}
+
+namespace
+{
+struct FolderScrapers
+{
+  std::mutex lock;
+  std::map<std::string, bool, std::less<>> hasScraper;
+};
+
+FolderScrapers& GetFolderScrapers()
+{
+  static FolderScrapers folderScrapers;
+  return folderScrapers;
+}
+} // namespace
+
+bool CVideoDatabase::HasFolderScraper(const CFileItem& item)
+{
+  const std::string folder{item.HasVideoInfoTag() && !item.GetVideoInfoTag()->m_strPath.empty()
+                               ? item.GetVideoInfoTag()->m_strPath
+                               : URIUtils::GetDirectory(item.GetPath())};
+  FolderScrapers& folderScrapers{GetFolderScrapers()};
+  {
+    std::unique_lock lock(folderScrapers.lock);
+    if (const auto it{folderScrapers.hasScraper.find(folder)};
+        it != folderScrapers.hasScraper.end())
+      return it->second;
+  }
+
+  bool hasScraper{false};
+  if (CVideoDatabase db; db.Open())
+  {
+    const ScraperPtr scraper{db.GetScraperForPath(folder)};
+    hasScraper = scraper && scraper->Content() != ContentType::NONE;
+  }
+  RememberFolderScraper(folder, hasScraper);
+  return hasScraper;
+}
+
+void CVideoDatabase::RememberFolderScraper(const std::string& folder, bool hasScraper)
+{
+  FolderScrapers& folderScrapers{GetFolderScrapers()};
+  std::unique_lock lock(folderScrapers.lock);
+  folderScrapers.hasScraper.insert_or_assign(folder, hasScraper);
+}
+
+void CVideoDatabase::ForgetFolderScrapers()
+{
+  FolderScrapers& folderScrapers{GetFolderScrapers()};
+  std::unique_lock lock(folderScrapers.lock);
+  folderScrapers.hasScraper.clear();
 }
 
 bool CVideoDatabase::ScraperInUse(const std::string &scraperID) const
