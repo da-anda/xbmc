@@ -499,10 +499,6 @@ CGUIWindowVideoBase::ShowInfoResult CGUIWindowVideoBase::ShowInfo(
     movieDetails = *item->GetVideoInfoTag();
   }
 
-  // The dialog itself refuses to refresh a movie version
-  pDlgInfo->EnableItemRefresh((info != nullptr && info->Content() != ContentType::NONE) ||
-                              item->GetVideoContentType() == VideoDbContentType::MOVIE_SETS);
-
   bool needsRefresh = false;
   // changes made in the dialog before a refresh, which may fail or not run at all
   bool hasChanges = false;
