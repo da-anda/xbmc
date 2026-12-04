@@ -280,6 +280,28 @@ TEST_F(TestItemCapabilities, Artist)
   EXPECT_EQ(CapabilitiesOf(item), (std::set{C::PLAY_STATE, C::CHOOSE_ART, C::REFRESH}));
 }
 
+TEST_F(TestItemCapabilities, EveryCapabilityHasAName)
+{
+  std::set<Capability> named;
+  for (const char* name : {"PlayState", "Resume", "UserRating", "EditDetails", "ChooseArt",
+                           "Refresh", "Delete", "Sets", "Tags", "VersionsList", "VersionsManage",
+                           "ExtrasList", "ExtrasManage", "LinkTvShow", "ScanNewContent"})
+  {
+    const auto capability{CapabilityFromName(name)};
+    ASSERT_TRUE(capability.has_value()) << name;
+    named.insert(*capability);
+  }
+  for (int c{static_cast<int>(FIRST)}; c <= static_cast<int>(LAST); ++c)
+    EXPECT_TRUE(named.contains(static_cast<Capability>(c))) << c;
+}
+
+TEST_F(TestItemCapabilities, NamesAreMatchedInAnyCase)
+{
+  EXPECT_EQ(CapabilityFromName("userrating"), C::USER_RATING);
+  EXPECT_EQ(CapabilityFromName("USER_RATING"), std::nullopt);
+  EXPECT_EQ(CapabilityFromName(""), std::nullopt);
+}
+
 TEST_F(TestItemCapabilities, ReadOnlyProfileOnlyLists)
 {
   CFileItem item{VideoItem("videodb://movies/titles/1", TYPE::MOVIE, 1)};
