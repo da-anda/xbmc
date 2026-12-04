@@ -16,6 +16,7 @@
 #include "filesystem/LibraryPaths.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "media/ItemCapabilities.h"
 #include "music/MusicFileItemClassify.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
@@ -87,11 +88,8 @@ bool CVideoRemoveResumePoint::IsVisible(const CFileItem& itemIn) const
     return false;
 
   CFileItem item(itemIn.GetItemToPlay());
-  if (item.IsDeleted()) // e.g. trashed pvr recording
-    return false;
-
-  // Folders don't have a resume point
-  return !item.IsFolder() && VIDEO::UTILS::GetItemResumeInformation(item).isResumable;
+  return MEDIA::Can(item, MEDIA::Capability::RESUME) &&
+         VIDEO::UTILS::GetItemResumeInformation(item).isResumable;
 }
 
 bool CVideoRemoveResumePoint::Execute(const std::shared_ptr<CFileItem>& item) const
@@ -102,13 +100,8 @@ bool CVideoRemoveResumePoint::Execute(const std::shared_ptr<CFileItem>& item) co
 
 bool CVideoMarkWatched::IsVisible(const CFileItem& item) const
 {
-  if (item.IsDeleted()) // e.g. trashed pvr recording
-    return false;
-
-  if (!VIDEO::UTILS::CanMarkWatched(item, true))
-    return false;
-
-  if (item.IsFolder() && item.IsPlugin()) // we cannot manage plugin folder's watched state
+  if (!MEDIA::Can(item, MEDIA::Capability::PROGRESS) ||
+      !VIDEO::UTILS::CanMarkWatched(item, true))
     return false;
 
   if (item.IsFolder())
@@ -146,13 +139,8 @@ bool CVideoMarkWatched::Execute(const std::shared_ptr<CFileItem>& item) const
 
 bool CVideoMarkUnWatched::IsVisible(const CFileItem& item) const
 {
-  if (item.IsDeleted()) // e.g. trashed pvr recording
-    return false;
-
-  if (!VIDEO::UTILS::CanMarkWatched(item, false))
-    return false;
-
-  if (item.IsFolder() && item.IsPlugin()) // we cannot manage plugin folder's watched state
+  if (!MEDIA::Can(item, MEDIA::Capability::PROGRESS) ||
+      !VIDEO::UTILS::CanMarkWatched(item, false))
     return false;
 
   if (item.IsFolder())
@@ -461,8 +449,7 @@ bool CVideoPlayAndQueue::Execute(const std::shared_ptr<CFileItem>& item) const
 
 bool CTVShowScanForNewContent::IsVisible(const CFileItem& item) const
 {
-  return !item.IsParentFolder() && item.HasVideoInfoTag() &&
-         item.GetVideoInfoTag()->GetMediaType() == MEDIA::TYPE::TV_SHOW;
+  return MEDIA::Can(item, MEDIA::Capability::SCAN_NEW_CONTENT);
 }
 
 bool CTVShowScanForNewContent::Execute(const std::shared_ptr<CFileItem>& item) const
@@ -476,9 +463,7 @@ bool CTVShowScanForNewContent::Execute(const std::shared_ptr<CFileItem>& item) c
 
 bool CVideoShowExtras::IsVisible(const CFileItem& item) const
 {
-  // An extra's tag carries its movie's extras flag
-  return item.HasVideoInfoTag() && item.HasVideoExtras() &&
-         item.GetVideoInfoTag()->GetAssetInfo().GetType() != VideoAssetType::EXTRA;
+  return MEDIA::Can(item, MEDIA::Capability::EXTRAS_LIST);
 }
 bool CVideoShowExtras::Execute(const std::shared_ptr<CFileItem>& item) const
 {
