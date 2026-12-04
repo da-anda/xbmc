@@ -834,6 +834,20 @@ public:
                                       bool& foundDirectly,
                                       ScraperCache* scraperCache = nullptr);
 
+  /*! \brief Whether a scraper is set for the folder of an item, so its information can be looked up
+   again. Looked up once per folder and remembered until the scraper of a folder changes, as skins
+   ask while drawing.
+   */
+  static bool HasFolderScraper(const CFileItem& item);
+
+  /*! \brief Remember whether a folder has a scraper, as HasFolderScraper() would find it.
+   */
+  static void RememberFolderScraper(const std::string& folder, bool hasScraper);
+
+  /*! \brief Forget what HasFolderScraper() remembered.
+   */
+  static void ForgetFolderScrapers();
+
   /*! \brief Determine whether the path is using lookup using folders: its source has its items in
    folders of their own, and it isn't in the source's root. A disc's is that of its file, not of its
    playlist.
