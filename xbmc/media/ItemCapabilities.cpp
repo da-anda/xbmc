@@ -14,6 +14,7 @@
 #include "music/tags/MusicInfoTag.h"
 #include "profiles/ProfileManager.h"
 #include "settings/SettingsComponent.h"
+#include "video/VideoDatabase.h"
 #include "video/VideoFileItemClassify.h"
 #include "video/VideoInfoTag.h"
 #include "video/VideoManagerTypes.h"
@@ -58,7 +59,10 @@ bool CanVideo(const CFileItem& item, Capability capability)
              IsOneOf(type, {TYPE::VIDEO_COLLECTION, TYPE::MOVIE, TYPE::TV_SHOW, TYPE::SEASON,
                             TYPE::EPISODE, TYPE::MUSIC_VIDEO, TYPE::ACTOR});
     case Capability::REFRESH:
-      return !isAsset && (type == TYPE::NONE || (IsMedia(type) && type != TYPE::VIDEO_VERSION));
+      //! @todo add support to refresh movie version information
+      return !isAsset && (type == TYPE::VIDEO_COLLECTION ||
+                          ((type == TYPE::NONE || (IsMedia(type) && type != TYPE::VIDEO_VERSION)) &&
+                           CVideoDatabase::HasFolderScraper(item)));
     case Capability::DELETE:
       return inLibrary && !isAsset &&
              IsOneOf(type, {TYPE::MOVIE, TYPE::TV_SHOW, TYPE::EPISODE, TYPE::MUSIC_VIDEO,
