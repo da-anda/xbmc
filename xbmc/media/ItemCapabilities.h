@@ -55,10 +55,8 @@ std::optional<Capability> CapabilityFromName(std::string_view name);
 /*!
  * \brief Whether \p item supports \p capability for the current profile.
  *
- * An item the local video or music library holds is one with a database id that is not
- * listed by a plugin. Its path may point anywhere, including to a plugin. A video item whose
- * path is a plugin path counts as listed by the plugin unless that path is the item's library
- * file.
+ * An item the local video or music library holds is one whose library item reference names the
+ * local libraries (see ReferenceOf()). Its path may point anywhere, including to a plugin.
  */
 bool Can(const CFileItem& item, Capability capability);
 

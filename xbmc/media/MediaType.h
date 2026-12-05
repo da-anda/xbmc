@@ -39,6 +39,8 @@ enum class TYPE
   ACTOR,
   DIRECTOR,
   WRITER,
+  //! A type a library backend defines; its name is kept by MediaType
+  CUSTOM,
 };
 
 //! \brief The name a type is stored and exposed under, e.g. "movie". Empty for NONE.
@@ -68,6 +70,55 @@ bool IsContainer(TYPE type);
 //! \brief The localized name of a media type as a heading, e.g. "Movie". Empty for the others.
 std::string GetCapitalLocalization(TYPE type);
 
+/*!
+ * \brief What the name of a type a library backend defines starts with, so it can't clash with a
+ * type Kodi adds later: "x-homevideo".
+ */
+inline constexpr std::string_view CUSTOM_TYPE_PREFIX{"x-"};
+
+/*!
+ * \brief A media type that may be one a library backend defines: Kodi's types are a TYPE, a
+ * backend's own ones TYPE::CUSTOM with their name, which starts with CUSTOM_TYPE_PREFIX. Converts
+ * to and from TYPE, so code handling Kodi's types needn't know.
+ */
+class MediaType
+{
+public:
+  MediaType() = default;
+  MediaType(TYPE type) : m_type(type) {}
+
+  /*!
+   * \brief The type a name gives: Kodi's type of that name, or a custom type for a name of
+   * CUSTOM_TYPE_PREFIX followed by [a-z0-9-]. NONE for any other text.
+   */
+  static MediaType Of(std::string_view name);
+
+  operator TYPE() const { return m_type; }
+  TYPE Get() const { return m_type; }
+  bool IsCustom() const { return m_type == TYPE::CUSTOM; }
+
+  //! \brief The name it is stored and exposed under: Kodi's name of the type, or the custom one.
+  const std::string& Name() const;
+
+  bool operator==(const MediaType&) const = default;
+  bool operator==(TYPE type) const { return m_type == type; }
+
+private:
+  TYPE m_type{TYPE::NONE};
+  std::string m_custom;
+};
+
+//! \brief The name a type is stored and exposed under, the custom name for a custom type.
+inline const std::string& NameOf(const MediaType& type)
+{
+  return type.Name();
+}
+
+inline std::string_view format_as(const MediaType& type)
+{
+  return type.Name();
+}
+
 } // namespace KODI::MEDIA
 
 #if FMT_VERSION < 100000
@@ -77,6 +128,15 @@ template<>
 struct fmt::formatter<KODI::MEDIA::TYPE> : fmt::formatter<std::string_view>
 {
   auto format(const KODI::MEDIA::TYPE& type, format_context& ctx) const
+  {
+    return fmt::formatter<std::string_view>::format(KODI::MEDIA::format_as(type), ctx);
+  }
+};
+
+template<>
+struct fmt::formatter<KODI::MEDIA::MediaType> : fmt::formatter<std::string_view>
+{
+  auto format(const KODI::MEDIA::MediaType& type, format_context& ctx) const
   {
     return fmt::formatter<std::string_view>::format(KODI::MEDIA::format_as(type), ctx);
   }

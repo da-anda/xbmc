@@ -1,0 +1,60 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#pragma once
+
+#include "media/MediaType.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+class CFileItem;
+
+namespace KODI::MEDIA
+{
+
+//! \brief The backend instance ids of the local video and music databases.
+inline constexpr std::string_view LOCAL_VIDEO_LIBRARY{"database/video"};
+inline constexpr std::string_view LOCAL_MUSIC_LIBRARY{"database/music"};
+
+//! \brief Whether a backend instance id is one of the local databases.
+constexpr bool IsLocalLibrary(std::string_view backend)
+{
+  return backend == LOCAL_VIDEO_LIBRARY || backend == LOCAL_MUSIC_LIBRARY;
+}
+
+//! \brief The local database that keeps items of a type: music for artists, albums and songs.
+std::string_view LocalLibraryOf(TYPE type);
+
+/*!
+ * \brief Which library item a list item is: the backend instance that owns it, its kind and the id
+ * the backend gives it. Ids are unique only within one backend instance and kind.
+ */
+struct ItemReference
+{
+  //! "<provider>/<instance>"
+  std::string backend;
+  MediaType type{TYPE::NONE};
+  std::string id;
+
+  bool IsLocal() const { return IsLocalLibrary(backend); }
+
+  //! \brief The database id of an item of the local libraries. Nullopt for any other item.
+  std::optional<int> LocalId() const;
+
+  bool operator==(const ItemReference&) const = default;
+};
+
+/*!
+ * \brief The library item \p item is. An item of the local libraries has one from its database id.
+ * Nullopt for any other item, such as a plugin listing, whatever database id it claims.
+ */
+std::optional<ItemReference> ReferenceOf(const CFileItem& item);
+
+} // namespace KODI::MEDIA
