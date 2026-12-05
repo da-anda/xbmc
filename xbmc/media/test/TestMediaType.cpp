@@ -111,3 +111,22 @@ TEST(TestMediaType, ContainersHoldOtherItems)
   EXPECT_FALSE(IsContainer(KODI::MEDIA::TYPE::SONG));
   EXPECT_FALSE(IsContainer(KODI::MEDIA::TYPE::NONE));
 }
+
+TEST(TestMediaType, ABackendsOwnTypeKeepsItsName)
+{
+  ASSERT_EQ("x-", CUSTOM_TYPE_PREFIX);
+  const MediaType custom{MediaType::Of("x-homevideo")};
+  EXPECT_TRUE(custom.IsCustom());
+  EXPECT_EQ(TYPE::CUSTOM, custom);
+  EXPECT_EQ("x-homevideo", NameOf(custom));
+  EXPECT_NE(MediaType::Of("x-photo"), custom);
+  EXPECT_EQ(MediaType::Of("x-homevideo"), custom);
+
+  EXPECT_EQ(TYPE::MOVIE, MediaType::Of("movie"));
+  EXPECT_EQ("movie", NameOf(MediaType{TYPE::MOVIE}));
+  // Only prefixed names are custom, so they can't clash with a type Kodi adds later
+  EXPECT_EQ(TYPE::NONE, MediaType::Of("homevideo"));
+  EXPECT_EQ(TYPE::NONE, MediaType::Of(CUSTOM_TYPE_PREFIX));
+  EXPECT_EQ(TYPE::NONE, MediaType::Of("x-Home/Video"));
+  EXPECT_EQ("", NameOf(TYPE::CUSTOM));
+}

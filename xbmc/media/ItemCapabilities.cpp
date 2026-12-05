@@ -11,6 +11,7 @@
 #include "FileItem.h"
 #include "GUIPassword.h"
 #include "ServiceBroker.h"
+#include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
 #include "profiles/ProfileManager.h"
@@ -38,13 +39,17 @@ bool IsOneOf(TYPE type, std::initializer_list<TYPE> types)
   return false;
 }
 
+bool IsLocalLibraryItem(const CFileItem& item)
+{
+  const std::optional<ItemReference> reference{ReferenceOf(item)};
+  return reference && reference->IsLocal();
+}
+
 bool CanVideo(const CFileItem& item, Capability capability)
 {
   const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
   const TYPE type{tag.GetMediaType()};
-  // A refreshed library item's path is its file, which may be a plugin path
-  const bool inLibrary{tag.m_iDbId > 0 &&
-                       (!item.IsPlugin() || item.GetPath() == tag.m_strFileNameAndPath)};
+  const bool inLibrary{IsLocalLibraryItem(item)};
   const bool isAsset{VIDEO::IsVideoAssetFile(item)};
 
   switch (capability)
@@ -93,7 +98,7 @@ bool CanMusic(const CFileItem& item, Capability capability)
 {
   const MUSIC_INFO::CMusicInfoTag& tag{*item.GetMusicInfoTag()};
   const TYPE type{tag.GetMediaType()};
-  const bool inLibrary{!item.IsPlugin() && tag.GetDatabaseId() > 0};
+  const bool inLibrary{IsLocalLibraryItem(item)};
   // A song outside the library is rated by its path.
   const bool isSong{type == TYPE::SONG || (type == TYPE::NONE && !item.IsFolder())};
 
