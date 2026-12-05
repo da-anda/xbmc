@@ -66,9 +66,9 @@ const MediaTypeInfo* Find(TYPE type)
 template<std::string_view MediaTypeInfo::* Field>
 const std::string& Text(TYPE type)
 {
-  static const std::array<std::string, MEDIA_TYPES.size() + 1> texts = []
+  static const std::array<std::string, static_cast<size_t>(TYPE::CUSTOM) + 1> texts = []
   {
-    std::array<std::string, MEDIA_TYPES.size() + 1> result;
+    std::array<std::string, static_cast<size_t>(TYPE::CUSTOM) + 1> result;
     for (const MediaTypeInfo& info : MEDIA_TYPES)
       result[static_cast<size_t>(info.type)] = std::string{info.*Field};
     return result;
@@ -115,6 +115,25 @@ bool IsContainer(TYPE type)
 {
   const MediaTypeInfo* info = Find(type);
   return info && info->container;
+}
+
+MediaType MediaType::Of(std::string_view name)
+{
+  if (const TYPE type{MediaTypeOf(name)}; type != TYPE::NONE)
+    return type;
+  if (name.size() <= CUSTOM_TYPE_PREFIX.size() || !name.starts_with(CUSTOM_TYPE_PREFIX) ||
+      !std::ranges::all_of(
+          name.substr(CUSTOM_TYPE_PREFIX.size()),
+          [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; }))
+    return TYPE::NONE;
+  MediaType custom{TYPE::CUSTOM};
+  custom.m_custom = name;
+  return custom;
+}
+
+const std::string& MediaType::Name() const
+{
+  return m_type == TYPE::CUSTOM ? m_custom : NameOf(m_type);
 }
 
 std::string GetCapitalLocalization(TYPE type)
