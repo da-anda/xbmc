@@ -14,9 +14,12 @@
 #include "addons/IAddon.h"
 #include "addons/addoninfo/AddonInfo.h"
 #include "addons/addoninfo/AddonType.h"
+#include "filesystem/File.h"
 #include "library/AddonBackend.h"
 #include "library/LibraryManager.h"
 #include "library/MediaPath.h"
+#include "utils/JSONVariantParser.h"
+#include "utils/JSONVariantWriter.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
@@ -29,7 +32,9 @@ namespace KODI::LIBRARIES
 {
 namespace
 {
+constexpr char DECLARED_IDS_FILE[] = "special://profile/librarybackends.json";
 constexpr char DEFAULT_INSTANCE[] = "0";
+constexpr size_t MAX_INSTANCE_ID_LENGTH{64};
 
 //! The content types an add-on serves, as its extension's "content" attribute names them
 std::vector<std::string> DeclaredContentTypes(const ADDON::IAddon& addon)
@@ -74,8 +79,8 @@ CAddonBackends::~CAddonBackends()
 {
   m_addonMgr.Events().Unsubscribe(this);
   std::unique_lock lock(m_lock);
-  for (const auto& [addonId, backendId] : m_backends)
-    m_manager.Unregister(backendId);
+  for (const auto& [addonId, registered] : m_backends)
+    m_manager.Unregister(registered.backend->GetId());
 }
 
 void CAddonBackends::Start()
@@ -107,13 +112,16 @@ void CAddonBackends::OnEvent(const ADDON::AddonEvent& event)
 
 void CAddonBackends::Add(const std::shared_ptr<ADDON::IAddon>& addon)
 {
-  auto backend{std::make_shared<CAddonBackend>(addon->ID(), DEFAULT_INSTANCE, addon->Name(),
+  const auto declared{LoadDeclaredIds()};
+  const auto known{declared.find(addon->ID())};
+  const std::string instance{known != declared.end() ? known->second : DEFAULT_INSTANCE};
+  auto backend{std::make_shared<CAddonBackend>(addon->ID(), instance, addon->Name(),
                                                DeclaredContentTypes(*addon))};
   {
     std::unique_lock lock(m_lock);
     if (const auto it{m_backends.find(addon->ID())}; it != m_backends.end())
-      m_manager.Unregister(it->second);
-    m_backends[addon->ID()] = backend->GetId();
+      m_manager.Unregister(it->second.backend->GetId());
+    m_backends[addon->ID()] = {backend, addon->Name(), nullptr};
   }
   m_manager.Register(backend);
 }
@@ -123,9 +131,101 @@ void CAddonBackends::Remove(const std::string& addonId)
   std::unique_lock lock(m_lock);
   if (const auto it{m_backends.find(addonId)}; it != m_backends.end())
   {
-    m_manager.Unregister(it->second);
+    m_manager.Unregister(it->second.backend->GetId());
     m_backends.erase(it);
   }
+}
+
+bool CAddonBackends::Connect(const std::string& addonId,
+                             const std::string& instanceId,
+                             std::shared_ptr<IAddonBackendConnection> connection)
+{
+  if (!IsValidInstanceId(instanceId))
+  {
+    CLog::Log(LOGWARNING, "Library backend {} declares the invalid instance id \"{}\"", addonId,
+              instanceId);
+    return false;
+  }
+
+  std::unique_lock lock(m_lock);
+  const auto it{m_backends.find(addonId)};
+  if (it == m_backends.end())
+  {
+    CLog::Log(LOGWARNING, "{} is no enabled library backend add-on", addonId);
+    return false;
+  }
+
+  Registered& registered{it->second};
+  if (registered.backend->GetId() != addonId + "/" + instanceId)
+  {
+    auto ids{LoadDeclaredIds()};
+    ids[addonId] = instanceId;
+    SaveDeclaredIds(ids);
+
+    m_manager.Unregister(registered.backend->GetId());
+    registered.backend = std::make_shared<CAddonBackend>(addonId, instanceId, registered.name,
+                                                         registered.backend->GetContentTypes());
+    m_manager.Register(registered.backend);
+    CLog::Log(LOGINFO, "Library backend {} declares the instance id {}", addonId, instanceId);
+  }
+  registered.connection = connection;
+  registered.backend->Connect(std::move(connection));
+  return true;
+}
+
+void CAddonBackends::Disconnect(const std::string& addonId,
+                                const IAddonBackendConnection& connection)
+{
+  std::unique_lock lock(m_lock);
+  const auto it{m_backends.find(addonId)};
+  if (it == m_backends.end() || it->second.connection.get() != &connection)
+    return;
+  it->second.connection.reset();
+  it->second.backend->Connect(nullptr);
+}
+
+bool CAddonBackends::IsValidInstanceId(std::string_view id)
+{
+  if (id.empty() || id.size() > MAX_INSTANCE_ID_LENGTH)
+    return false;
+  const auto allowed = [](char c)
+  { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'; };
+  return std::ranges::all_of(id, allowed) &&
+         !std::ranges::all_of(id, [](char c) { return c >= '0' && c <= '9'; });
+}
+
+std::map<std::string, std::string, std::less<>> CAddonBackends::LoadDeclaredIds() const
+{
+  std::map<std::string, std::string, std::less<>> ids;
+  std::vector<uint8_t> buffer;
+  XFILE::CFile file;
+  if (!XFILE::CFile::Exists(DECLARED_IDS_FILE) || file.LoadFile(DECLARED_IDS_FILE, buffer) <= 0)
+    return ids;
+
+  CVariant json;
+  if (!CJSONVariantParser::Parse(std::string(buffer.begin(), buffer.end()), json) ||
+      !json.isObject())
+    return ids;
+  for (auto it = json.begin_map(); it != json.end_map(); ++it)
+  {
+    if (it->second.isString() && IsValidInstanceId(it->second.asString()))
+      ids.emplace(it->first, it->second.asString());
+  }
+  return ids;
+}
+
+void CAddonBackends::SaveDeclaredIds(
+    const std::map<std::string, std::string, std::less<>>& ids) const
+{
+  CVariant json{CVariant::VariantTypeObject};
+  for (const auto& [addonId, id] : ids)
+    json[addonId] = id;
+  std::string text;
+  XFILE::CFile file;
+  if (!CJSONVariantWriter::Write(json, text, false) ||
+      !file.OpenForWrite(DECLARED_IDS_FILE, true) ||
+      file.Write(text.data(), text.size()) != static_cast<ssize_t>(text.size()))
+    CLog::Log(LOGERROR, "Could not save the library backend instance ids to {}", DECLARED_IDS_FILE);
 }
 
 } // namespace KODI::LIBRARIES

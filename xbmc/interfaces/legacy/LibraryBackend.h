@@ -1,0 +1,259 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#pragma once
+
+#include "AddonCallback.h"
+#include "AddonString.h"
+#include "Dictionary.h"
+#include "InfoTagMusic.h"
+#include "InfoTagVideo.h"
+#include "Monitor.h"
+
+#ifndef SWIG
+#include "library/LibraryNode.h"
+#include "threads/CriticalSection.h"
+#include "threads/Event.h"
+
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <set>
+#include <vector>
+
+class CFileItem;
+#endif
+
+namespace XBMCAddon
+{
+namespace kodilibrary
+{
+#ifndef SWIG
+class CBackendConnection;
+#endif
+
+/*!
+ * \brief kodilibrary.Reference(type, id): a library item of the backend, by its media type
+ * ("movie", "tvshow", ...) and its id.
+ */
+class Reference : public AddonClass
+{
+public:
+  Reference(const String& type, const String& id);
+  ~Reference() override;
+
+  String getType() const { return m_type; }
+  String getId() const { return m_id; }
+
+private:
+  String m_type;
+  String m_id;
+};
+
+/*!
+ * \brief The order a listing asks for: a sort method name as JSON-RPC names it ("title",
+ * "dateadded", ...), and its direction.
+ */
+class Sort : public AddonClass
+{
+public:
+  Sort(const String& field, bool descending);
+  ~Sort() override;
+
+  String getField() const { return m_field; }
+  bool isDescending() const { return m_descending; }
+
+private:
+  String m_field;
+  bool m_descending;
+};
+
+/*!
+ * \brief kodilibrary.Item(id, type): an item a backend lists. The id is the backend's own; the
+ * type a media type such as "movie", "tvshow", "season", "episode", "album" or "song", or a type
+ * of its own, named "x-...".
+ */
+class Item : public AddonClass
+{
+public:
+  Item(const String& id, const String& type);
+  ~Item() override;
+
+  void setLabel(const String& label);
+  //! A dictionary of art type and URL, such as {"poster": ..., "fanart": ...}
+  void setArt(const Properties& art);
+  void setProperty(const String& key, const String& value);
+  xbmc::InfoTagVideo* getVideoInfoTag();
+  xbmc::InfoTagMusic* getMusicInfoTag();
+
+#ifndef SWIG
+  //! \brief The list item, marked as the library item of \p backendId it is.
+  std::shared_ptr<CFileItem> ToFileItem(const std::string& backendId) const;
+
+private:
+  std::shared_ptr<CFileItem> m_item;
+  String m_id;
+  KODI::MEDIA::MediaType m_type;
+#endif
+};
+
+/*!
+ * \brief What Kodi asks a backend to list: the children of a node (getParent()), of a kind,
+ * narrowed by a query, in an order, a page of them. The backend answers with addItem() and
+ * returns, or refuses the request with refuse(), e.g. for a query it can't apply completely.
+ */
+class ListRequest : public AddonClass
+{
+public:
+#ifndef SWIG
+  ListRequest(const KODI::LIBRARIES::ListRequest& request, std::string backendId);
+#endif
+  ~ListRequest() override;
+
+  //! What is listed: a media type name, "person" or "year"
+  String getKind() const;
+  //! For people, the role they are listed in ("actor", "director", ...); empty for any role
+  String getRole() const;
+  //! The media type the listed items are, or for collections are of: "movie" for movie genres
+  String getMediaType() const;
+  //! The node whose children are listed; None for the top level
+  Reference* getParent() const;
+  //! The query (library query JSON, as a smart playlist saves it); empty for all items
+  String getQuery() const;
+  Sort* getSort() const;
+  int getStart() const;
+  //! The end of the page; -1 for all
+  int getEnd() const;
+  //! Only the items with these ids, such as items that changed; empty for any
+  std::vector<String> getIds() const { return m_request.ids; }
+  /*!
+   * What the items should carry beyond the base set every listing gives: "cast", "ratings",
+   * "tag", "uniqueid", "streamdetails", "showlink", "bookmark" (where an episode starts in a file
+   * holding several). Empty for the base set only; names Kodi adds later are left out by older
+   * add-ons.
+   */
+  std::vector<String> getDetails() const;
+  //! Whether Kodi gave up on the request, so the backend can stop
+  bool isCancelled() const;
+
+  void addItem(const Item* item);
+  //! The backend can't answer the request completely, so it answers nothing
+  void refuse();
+
+#ifndef SWIG
+  enum class Result
+  {
+    ANSWERED,
+    REFUSED,
+    FAILED,
+  };
+
+  void Finish(Result result);
+  //! Waits for the answer until \p timeout; nullopt if there is none by then
+  std::optional<Result> Wait(std::chrono::milliseconds timeout);
+  void Cancel() { m_cancelled = true; }
+  const std::vector<std::shared_ptr<CFileItem>>& GetItems() const { return m_items; }
+
+private:
+  KODI::LIBRARIES::ListRequest m_request;
+  std::string m_query;
+  std::string m_backendId;
+  std::vector<std::shared_ptr<CFileItem>> m_items;
+  bool m_refused{false};
+  std::atomic<bool> m_cancelled{false};
+  CEvent m_finished{true};
+  Result m_result{Result::FAILED};
+#endif
+};
+
+/*!
+ * \brief What Kodi asks a backend for one of its items. The backend answers with setItem() and
+ * returns.
+ */
+class ItemRequest : public AddonClass
+{
+public:
+#ifndef SWIG
+  ItemRequest(const KODI::MEDIA::ItemReference& reference,
+              std::string backendId,
+              std::set<KODI::LIBRARIES::Detail> details = {});
+#endif
+  ~ItemRequest() override;
+
+  Reference* getReference() const;
+  //! What the item should carry beyond the base set; as ListRequest.getDetails()
+  std::vector<String> getDetails() const;
+  //! The item, with the same data list() gives; without it, the backend doesn't have the item
+  void setItem(const Item* item);
+
+#ifndef SWIG
+  void Finish(bool answered);
+  //! Nullopt if there is no answer by \p timeout
+  std::optional<bool> Wait(std::chrono::milliseconds timeout);
+  //! Null if the backend gave none
+  std::shared_ptr<CFileItem> GetItem() const { return m_item; }
+
+private:
+  KODI::MEDIA::ItemReference m_reference;
+  std::string m_backendId;
+  std::set<KODI::LIBRARIES::Detail> m_details;
+  std::shared_ptr<CFileItem> m_item;
+  CEvent m_finished{true};
+  bool m_answered{false};
+#endif
+};
+
+/*!
+ * \brief kodilibrary.Backend: a library backend served by a library backend add-on. Subclass it,
+ * override the methods for what the backend offers, register it with kodilibrary.register() and
+ * call serve(). Kodi calls the methods on the thread that runs serve(), one after another.
+ */
+class Backend : public AddonCallback
+{
+public:
+  Backend();
+  ~Backend() override;
+
+  //! Lists what \p request asks for. Without an override, every request is refused.
+  virtual void list(ListRequest* request);
+
+  /*!
+   * Gives the one item \p request asks for, such as the item a listing of its children is named
+   * after, e.g. from its cache. Without an override, every request is refused.
+   */
+  virtual void getItem(ItemRequest* request);
+
+  /*!
+   * Answers Kodi's calls until Kodi stops the add-on, then disconnects the backend. Calls wait
+   * while the add-on doesn't serve.
+   */
+  void serve();
+
+#ifndef SWIG
+  //! \brief Serves the add-on's backend as \p instanceId; see kodilibrary.register().
+  bool Register(const String& instanceId);
+  //! \brief Queues a call from Kodi for the thread that serves. False if it can't be queued.
+  bool Queue(Callback* call);
+  //! \brief Runs list() for a call from Kodi; on the thread that serves.
+  void CallList(ListRequest* request);
+  //! \brief Runs getItem() for a call from Kodi; on the thread that serves.
+  void CallGetItem(ItemRequest* request);
+
+private:
+  void Disconnect();
+
+  CEvent m_wake;
+  AddonClass::Ref<xbmc::Monitor> m_monitor;
+  std::shared_ptr<CBackendConnection> m_connection;
+  std::string m_addonId;
+#endif
+};
+
+} // namespace kodilibrary
+} // namespace XBMCAddon

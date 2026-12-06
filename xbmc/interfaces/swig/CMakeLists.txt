@@ -54,7 +54,8 @@ function(generate_file file)
 endfunction()
 
 # The generated bindings
-set(INPUTS AddonModuleXbmcaddon.i
+set(INPUTS AddonModuleKodilibrary.i
+           AddonModuleXbmcaddon.i
            AddonModuleXbmcdrm.i
            AddonModuleXbmcgui.i
            AddonModuleXbmc.i

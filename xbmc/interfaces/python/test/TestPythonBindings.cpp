@@ -6,15 +6,22 @@
  *  See LICENSES/README.md for more information.
  */
 
+// clang-format off
 // python.h should always be included first before any other includes
 #include <Python.h>
+// clang-format on
 
+#include "FileItem.h"
 #include "filesystem/SpecialProtocol.h"
+#include "interfaces/legacy/LanguageHook.h"
+#include "interfaces/legacy/LibraryBackend.h"
+#include "interfaces/legacy/Monitor.h"
 #include "interfaces/python/AddonPythonInvoker.h"
-
-#include <gtest/gtest.h>
+#include "media/LibraryItemReference.h"
 
 #include <string>
+
+#include <gtest/gtest.h>
 
 namespace
 {
@@ -46,7 +53,8 @@ protected:
     s_pythonUp = !PyStatus_Exception(status);
     // first import must run in the main interpreter: the binding types are created once per process and the main interpreter is the one never destroyed
     if (s_pythonUp)
-      s_mainImportOk = RunPy("import xbmc, xbmcgui, xbmcplugin, xbmcaddon, xbmcvfs, xbmcdrm\n");
+      s_mainImportOk =
+          RunPy("import xbmc, xbmcgui, xbmcplugin, xbmcaddon, xbmcvfs, xbmcdrm, kodilibrary\n");
   }
 
   // no TearDownTestSuite: Py_Finalize would destroy the process-wide binding types
@@ -334,3 +342,167 @@ for cls in (xbmc.Player, xbmc.Monitor, xbmcgui.WindowXMLDialog):
 }
 
 } // namespace
+
+TEST_F(TestPythonBindings, LibraryBackend)
+{
+  if (!s_pythonUp)
+    GTEST_SKIP() << "python runtime not initialized";
+  ASSERT_TRUE(s_mainImportOk);
+  EXPECT_TRUE(RunPy(R"py(
+import kodilibrary
+item = kodilibrary.Item('m1', 'movie')
+item.setLabel('A movie')
+item.setArt({'poster': 'http://server/poster.jpg'})
+item.getVideoInfoTag().setTitle('A movie')
+assert item.getVideoInfoTag().getTitle() == 'A movie'
+assert item.getVideoInfoTag().getMediaType() == 'movie'
+
+class Backend(kodilibrary.Backend):
+    def __init__(self):
+        self.listed = 0
+
+    def list(self, request):
+        request.refuse()
+
+backend = Backend()
+# only a library backend add-on's script can register
+assert kodilibrary.register(backend, 'server.user') is False
+)py"));
+}
+
+namespace
+{
+class CTestLanguageHook : public XBMCAddon::LanguageHook
+{
+public:
+  long GetInvokerId() override { return 7; }
+  void RegisterPlayerCallback(IPlayerCallback*) override {}
+  void UnregisterPlayerCallback(IPlayerCallback*) override {}
+  // as XBPython does for a script told to stop before it made the monitor
+  void RegisterMonitorCallback(XBMCAddon::xbmc::Monitor* monitor) override
+  {
+    m_invokerId = monitor->GetInvokerId();
+    monitor->AbortNotify();
+  }
+  void UnregisterMonitorCallback(XBMCAddon::xbmc::Monitor*) override {}
+  bool WaitForEvent(CEvent&, unsigned int) override { return false; }
+
+  long m_invokerId{-1};
+};
+} // namespace
+
+TEST(TestLibraryBackendBinding, BackendReceivesTheAbortRequest)
+{
+  XBMCAddon::AddonClass::Ref<CTestLanguageHook> hook(new CTestLanguageHook);
+  XBMCAddon::LanguageHook::SetLanguageHook(hook.get());
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Backend> backend(
+      new XBMCAddon::kodilibrary::Backend);
+
+  backend->serve();
+  EXPECT_EQ(hook->m_invokerId, 7);
+}
+
+TEST(TestLibraryBackendBinding, AVideoItemShowsWhetherItIsWatched)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> watched(
+      new XBMCAddon::kodilibrary::Item("m1", "movie"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> unwatched(
+      new XBMCAddon::kodilibrary::Item("m2", "movie"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::xbmc::InfoTagVideo>(watched->getVideoInfoTag())
+      ->setPlaycount(2);
+  XBMCAddon::AddonClass::Ref<XBMCAddon::xbmc::InfoTagVideo>(unwatched->getVideoInfoTag())
+      ->setPlaycount(0);
+
+  EXPECT_EQ("OverlayWatched.png",
+            watched->ToFileItem("library.backend.test/srv1")->GetOverlayImage());
+  EXPECT_EQ("OverlayUnwatched.png",
+            unwatched->ToFileItem("library.backend.test/srv1")->GetOverlayImage());
+}
+
+TEST(TestLibraryBackendBinding, AnItemKeepsATypeItsBackendDefines)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> item(
+      new XBMCAddon::kodilibrary::Item("h1", "x-homevideo"));
+
+  const auto fileItem{item->ToFileItem("library.backend.test/srv1")};
+  const auto reference{KODI::MEDIA::ReferenceOf(*fileItem)};
+  ASSERT_TRUE(reference);
+  EXPECT_EQ("x-homevideo", KODI::MEDIA::NameOf(reference->type));
+  EXPECT_EQ("h1", reference->id);
+}
+
+TEST(TestLibraryBackendBinding, ARequestTellsTheDetailsWanted)
+{
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> base(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_TRUE(base->getDetails().empty());
+
+  request.details = {KODI::LIBRARIES::Detail::CAST, KODI::LIBRARIES::Detail::STREAM_DETAILS};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> more(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_EQ((std::vector<std::string>{"cast", "streamdetails"}), more->getDetails());
+}
+
+TEST(TestLibraryBackendBinding, ARequestTellsTheIdsOfTheItemsItAsksFor)
+{
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE};
+  request.ids = {"m1", "m2"};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> python(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+
+  EXPECT_EQ((std::vector<std::string>{"m1", "m2"}), python->getIds());
+}
+
+namespace
+{
+class CItemBackend : public XBMCAddon::kodilibrary::Backend
+{
+public:
+  void getItem(XBMCAddon::kodilibrary::ItemRequest* request) override
+  {
+    XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Reference> reference(
+        request->getReference());
+    XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> item(
+        new XBMCAddon::kodilibrary::Item(reference->getId(), reference->getType()));
+    request->setItem(item.get());
+  }
+};
+
+std::shared_ptr<CFileItem> ItemFrom(XBMCAddon::kodilibrary::Backend& backend)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ItemRequest> request(
+      new XBMCAddon::kodilibrary::ItemRequest(
+          {"library.backend.test/srv1", KODI::MEDIA::TYPE::MOVIE, "m1"},
+          "library.backend.test/srv1"));
+  backend.CallGetItem(request.get());
+  return request->GetItem();
+}
+} // namespace
+
+TEST(TestLibraryBackendBinding, AnItemRequestIsAnsweredWithTheItem)
+{
+  XBMCAddon::AddonClass::Ref<CItemBackend> backend(new CItemBackend);
+  const auto item{ItemFrom(*backend)};
+  ASSERT_TRUE(item);
+  const auto reference{KODI::MEDIA::ReferenceOf(*item)};
+  ASSERT_TRUE(reference);
+  EXPECT_EQ("m1", reference->id);
+  EXPECT_EQ("library.backend.test/srv1", reference->backend);
+
+  // Without an override every request is refused
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Backend> plain(
+      new XBMCAddon::kodilibrary::Backend);
+  EXPECT_FALSE(ItemFrom(*plain));
+}
+
+TEST(TestLibraryBackendBinding, AnItemRequestTellsTheDetailsWanted)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ItemRequest> item(
+      new XBMCAddon::kodilibrary::ItemRequest(
+          {"library.backend.test/srv1", KODI::MEDIA::TYPE::MOVIE, "m1"},
+          "library.backend.test/srv1", {KODI::LIBRARIES::Detail::UNIQUE_IDS}));
+  EXPECT_EQ((std::vector<std::string>{"uniqueid"}), item->getDetails());
+}

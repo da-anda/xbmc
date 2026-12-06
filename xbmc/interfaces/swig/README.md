@@ -1,7 +1,7 @@
 # Python bindings
 
-The seven Python modules addons import (xbmc, xbmcgui, xbmcplugin, xbmcaddon,
-xbmcvfs, xbmcdrm, xbmcwsgi) are generated here by stock SWIG from the
+The eight Python modules addons import (xbmc, xbmcgui, xbmcplugin, xbmcaddon,
+xbmcvfs, xbmcdrm, xbmcwsgi, kodilibrary) are generated here by stock SWIG from the
 AddonModule*.i files, wrapping the C++ API in xbmc/interfaces/legacy/. The
 kodi_*.i files carry the typemaps and policies shared by all modules; start
 with kodi_common.i, which includes the rest in dependency order and documents
@@ -36,7 +36,7 @@ measures here make it safe:
   process-wide range; a per-interpreter tag would be reissued to an unrelated
   class in another interpreter (xbmc/xbmc#29309). The flag is Python 3.10+.
 
-XBPython::Initialize imports all seven modules in the main interpreter at
+XBPython::Initialize imports all eight modules in the main interpreter at
 startup so first registration happens in an interpreter that never exits.
 
 ## Type stubs

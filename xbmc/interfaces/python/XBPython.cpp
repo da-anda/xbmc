@@ -114,10 +114,11 @@ XBPython::XBPython()
   // a module adopts types shared with the others only on its first init, so
   // init them together here rather than in whichever sub-interpreter a script
   // first imports them from
-  for (const auto& module : {"xbmc", "xbmcaddon", "xbmcdrm", "xbmcgui", "xbmcplugin", "xbmcvfs"
+  for (const auto& module :
+       {"xbmc", "xbmcaddon", "xbmcdrm", "xbmcgui", "xbmcplugin", "xbmcvfs", "kodilibrary"
 #ifdef HAS_WEB_INTERFACE
-                             ,
-                             "xbmcwsgi"
+        ,
+        "xbmcwsgi"
 #endif
        })
   {

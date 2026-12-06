@@ -50,6 +50,20 @@ void CLibraryManager::StopAddonBackends()
   m_addonBackends.reset();
 }
 
+bool CLibraryManager::ConnectAddonBackend(const std::string& addonId,
+                                          const std::string& instanceId,
+                                          std::shared_ptr<IAddonBackendConnection> connection)
+{
+  return m_addonBackends && m_addonBackends->Connect(addonId, instanceId, std::move(connection));
+}
+
+void CLibraryManager::DisconnectAddonBackend(const std::string& addonId,
+                                             const IAddonBackendConnection& connection)
+{
+  if (m_addonBackends)
+    m_addonBackends->Disconnect(addonId, connection);
+}
+
 std::shared_ptr<ILibraryBackend> CLibraryManager::GetBackend(std::string_view id) const
 {
   std::unique_lock lock(m_lock);
