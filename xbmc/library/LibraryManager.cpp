@@ -9,6 +9,7 @@
 #include "LibraryManager.h"
 
 #include "FileItemList.h"
+#include "library/AddonBackends.h"
 #include "library/ILibraryBackend.h"
 #include "utils/log.h"
 
@@ -36,6 +37,17 @@ void CLibraryManager::Unregister(std::string_view id)
   std::unique_lock lock(m_lock);
   if (std::erase_if(m_backends, [id](const auto& known) { return known->GetId() == id; }) > 0)
     CLog::Log(LOGINFO, "Library backend {} unregistered", id);
+}
+
+void CLibraryManager::StartAddonBackends(ADDON::CAddonMgr& addonMgr)
+{
+  m_addonBackends = std::make_unique<CAddonBackends>(addonMgr, *this);
+  m_addonBackends->Start();
+}
+
+void CLibraryManager::StopAddonBackends()
+{
+  m_addonBackends.reset();
 }
 
 std::shared_ptr<ILibraryBackend> CLibraryManager::GetBackend(std::string_view id) const

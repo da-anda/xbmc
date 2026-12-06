@@ -55,6 +55,7 @@ enum class AddonType
   SCRIPT_MODULE,
   GAME_CONTROLLER,
   VIDEOCODEC,
+  LIBRARY_BACKEND,
 
   /**
     * @brief virtual addon types
