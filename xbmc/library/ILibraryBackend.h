@@ -8,8 +8,12 @@
 
 #pragma once
 
+#include "library/LibraryNode.h"
+
 #include <optional>
 #include <string>
+
+class CFileItemList;
 
 namespace KODI::LIBRARIES
 {
@@ -41,6 +45,12 @@ public:
 
   //! \brief The name shown to the user; may change.
   virtual std::string GetName() const = 0;
+
+  /*!
+   * \brief Lists what a request asks for.
+   * \return false if the backend can't answer the request, or failed to
+   */
+  virtual bool List(const ListRequest& request, CFileItemList& items) { return false; }
 
   //! \brief Whether the backend has any content of a kind. Nullopt if it can't be told.
   virtual std::optional<bool> HasContent(Content content) { return std::nullopt; }

@@ -33,6 +33,7 @@ public:
   const std::string& GetId() const override;
   std::string GetName() const override;
 
+  bool List(const ListRequest& request, CFileItemList& items) override;
   std::optional<bool> HasContent(Content content) override;
   std::optional<int> CountArtistsInRole(const std::string& role) override;
 

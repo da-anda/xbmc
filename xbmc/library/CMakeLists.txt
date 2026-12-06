@@ -3,6 +3,7 @@ set(SOURCES DatabaseBackend.cpp
 
 set(HEADERS DatabaseBackend.h
             ILibraryBackend.h
+            LibraryNode.h
             LibraryManager.h)
 
 core_add_library(library)
