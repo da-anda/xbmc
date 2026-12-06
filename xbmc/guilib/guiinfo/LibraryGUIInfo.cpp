@@ -15,84 +15,42 @@
 #include "filesystem/Directory.h"
 #include "guilib/guiinfo/GUIInfo.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
-#include "music/MusicDatabase.h"
+#include "library/LibraryManager.h"
 #include "music/MusicLibraryQueue.h"
 #include "profiles/ProfileManager.h"
 #include "settings/SettingsComponent.h"
 #include "utils/FileUtils.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
-#include "video/VideoDatabase.h"
 #include "video/VideoLibraryQueue.h"
 
 #include <algorithm>
 #include <array>
 #include <iterator>
 #include <optional>
-#include <type_traits>
 #include <utility>
 
 using namespace KODI::GUILIB::GUIINFO;
+using KODI::LIBRARIES::Content;
 
 namespace
 {
-//! Asks a database of its own; nullopt if it cannot be opened
-template<typename Database, typename Question>
-auto Ask(Question&& question) -> std::optional<std::invoke_result_t<Question, Database&>>
-{
-  Database db;
-  if (!db.Open())
-    return {};
-  return std::forward<Question>(question)(db);
-}
-
-std::optional<bool> HasSongs()
-{
-  return Ask<CMusicDatabase>([](CMusicDatabase& db) { return db.GetSongsCount() > 0; });
-}
-
-std::optional<bool> HasSingles()
-{
-  return Ask<CMusicDatabase>([](CMusicDatabase& db) { return db.GetSinglesCount() > 0; });
-}
-
-std::optional<bool> HasCompilations()
-{
-  return Ask<CMusicDatabase>([](CMusicDatabase& db) { return db.GetCompilationAlbumsCount() > 0; });
-}
-
-std::optional<bool> HasBoxsets()
-{
-  return Ask<CMusicDatabase>([](CMusicDatabase& db) { return db.GetBoxsetsCount() > 0; });
-}
-
-std::optional<bool> HasMovieSets()
-{
-  return Ask<CVideoDatabase>([](CVideoDatabase& db) { return db.HasSets(); });
-}
-
-template<VideoDbContentType Content>
-std::optional<bool> HasVideos()
-{
-  return Ask<CVideoDatabase>([](CVideoDatabase& db) { return db.HasContent(Content); });
-}
-
 //! A kind of content a skin can ask whether the library has, and how that is found out
 struct LibraryContent
 {
   int condition;
-  std::optional<bool> (*ask)();
+  Content content;
 };
 
 constexpr std::array CONTENTS{
-    LibraryContent{LIBRARY_HAS_MUSIC, HasSongs},
-    LibraryContent{LIBRARY_HAS_MOVIES, HasVideos<VideoDbContentType::MOVIES>},
-    LibraryContent{LIBRARY_HAS_MOVIE_SETS, HasMovieSets},
-    LibraryContent{LIBRARY_HAS_TVSHOWS, HasVideos<VideoDbContentType::TVSHOWS>},
-    LibraryContent{LIBRARY_HAS_MUSICVIDEOS, HasVideos<VideoDbContentType::MUSICVIDEOS>},
-    LibraryContent{LIBRARY_HAS_SINGLES, HasSingles},
-    LibraryContent{LIBRARY_HAS_COMPILATIONS, HasCompilations},
-    LibraryContent{LIBRARY_HAS_BOXSETS, HasBoxsets},
+    LibraryContent{LIBRARY_HAS_MUSIC, Content::SONGS},
+    LibraryContent{LIBRARY_HAS_MOVIES, Content::MOVIES},
+    LibraryContent{LIBRARY_HAS_MOVIE_SETS, Content::MOVIE_SETS},
+    LibraryContent{LIBRARY_HAS_TVSHOWS, Content::TV_SHOWS},
+    LibraryContent{LIBRARY_HAS_MUSICVIDEOS, Content::MUSIC_VIDEOS},
+    LibraryContent{LIBRARY_HAS_SINGLES, Content::SINGLES},
+    LibraryContent{LIBRARY_HAS_COMPILATIONS, Content::COMPILATIONS},
+    LibraryContent{LIBRARY_HAS_BOXSETS, Content::BOXSETS},
 };
 
 //! The kind of content a condition asks about; nullopt for another condition
@@ -134,10 +92,11 @@ bool CLibraryGUIInfo::HasContent(std::size_t kind) const
   static_assert(CONTENTS.size() == std::tuple_size_v<decltype(m_libraryHas)>);
 
   int& has{m_libraryHas[kind]};
-  // A database that cannot be opened is asked again next time
+  // A library that cannot tell is asked again next time
   if (has < 0)
   {
-    if (const std::optional<bool> asked{CONTENTS[kind].ask()})
+    if (const std::optional<bool> asked{
+            CServiceBroker::GetLibraryManager().HasContent(CONTENTS[kind].content)})
       has = *asked ? 1 : 0;
   }
   return has > 0;
@@ -203,8 +162,8 @@ bool CLibraryGUIInfo::GetBool(bool& value,
       // Otherwise get from DB and store
       if (artistcount < 0)
       {
-        if (const std::optional<int> count{Ask<CMusicDatabase>(
-                [&strRole](CMusicDatabase& db) { return db.GetArtistCountForRole(strRole); })})
+        if (const std::optional<int> count{
+                CServiceBroker::GetLibraryManager().CountArtistsInRole(strRole)})
         {
           artistcount = *count;
           m_libraryRoleCounts.emplace_back(strRole, artistcount);

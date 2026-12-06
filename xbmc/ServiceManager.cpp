@@ -28,6 +28,8 @@
 #include "interfaces/generic/ScriptInvocationManager.h"
 #include "interfaces/python/XBPython.h"
 #include "language/LanguageLoader.h"
+#include "library/DatabaseBackend.h"
+#include "library/LibraryManager.h"
 #include "network/Network.h"
 #include "peripherals/Peripherals.h"
 #if defined(HAS_FILESYSTEM_SMB)
@@ -89,6 +91,12 @@ bool CServiceManager::InitForTesting()
 
   m_mediaManager = std::make_unique<CMediaManager>();
 
+  m_libraryManager = std::make_unique<LIBRARIES::CLibraryManager>();
+  m_libraryManager->Register(std::make_shared<LIBRARIES::CDatabaseBackend>(
+      LIBRARIES::CDatabaseBackend::Database::VIDEO));
+  m_libraryManager->Register(std::make_shared<LIBRARIES::CDatabaseBackend>(
+      LIBRARIES::CDatabaseBackend::Database::MUSIC));
+
   init_level = 1;
   return true;
 }
@@ -96,6 +104,7 @@ bool CServiceManager::InitForTesting()
 void CServiceManager::DeinitTesting()
 {
   init_level = 0;
+  m_libraryManager.reset();
   m_mediaManager.reset();
   m_fileExtensionProvider->Deinitialize();
   m_extsMimeSupportList.reset();
@@ -184,6 +193,12 @@ bool CServiceManager::InitStageTwo(const std::string& profilesUserDataFolder)
   m_binaryAddonCache->Init();
 
   m_favouritesService = std::make_unique<CFavouritesService>(profilesUserDataFolder);
+
+  m_libraryManager = std::make_unique<LIBRARIES::CLibraryManager>();
+  m_libraryManager->Register(std::make_shared<LIBRARIES::CDatabaseBackend>(
+      LIBRARIES::CDatabaseBackend::Database::VIDEO));
+  m_libraryManager->Register(std::make_shared<LIBRARIES::CDatabaseBackend>(
+      LIBRARIES::CDatabaseBackend::Database::MUSIC));
 
   m_serviceAddons = std::make_unique<ADDON::CServiceAddonManager>(*m_addonMgr);
 
@@ -298,6 +313,7 @@ void CServiceManager::DeinitStageTwo()
   m_gameControllerManager.reset();
   m_contextMenuManager.reset();
   m_serviceAddons.reset();
+  m_libraryManager.reset();
   m_favouritesService.reset();
   m_binaryAddonCache.reset();
   m_dataCacheCore.reset();
@@ -444,6 +460,11 @@ PERIPHERALS::CPeripherals& CServiceManager::GetPeripherals()
 CFavouritesService& CServiceManager::GetFavouritesService()
 {
   return *m_favouritesService;
+}
+
+LIBRARIES::CLibraryManager& CServiceManager::GetLibraryManager()
+{
+  return *m_libraryManager;
 }
 
 CInputManager& CServiceManager::GetInputManager()
