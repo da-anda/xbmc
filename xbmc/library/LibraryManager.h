@@ -26,6 +26,7 @@ class CAddonMgr;
 namespace KODI::LIBRARIES
 {
 class CAddonBackends;
+class IAddonBackendConnection;
 
 /*!
  * \brief Knows the library backends and asks them on behalf of the rest of Kodi.
@@ -46,6 +47,18 @@ public:
   //! \brief Registers the library backend add-ons, and follows them being enabled and disabled.
   void StartAddonBackends(ADDON::CAddonMgr& addonMgr);
   void StopAddonBackends();
+
+  /*!
+   * \brief A library backend add-on serves its backend from now on, as the instance it declares.
+   * \return false if it isn't an enabled library backend add-on, or the instance id is invalid
+   */
+  bool ConnectAddonBackend(const std::string& addonId,
+                           const std::string& instanceId,
+                           std::shared_ptr<IAddonBackendConnection> connection);
+
+  //! \brief A library backend add-on no longer serves its backend through \p connection.
+  void DisconnectAddonBackend(const std::string& addonId,
+                              const IAddonBackendConnection& connection);
 
   //! \brief The backend with this id; null if there is none.
   std::shared_ptr<ILibraryBackend> GetBackend(std::string_view id) const;

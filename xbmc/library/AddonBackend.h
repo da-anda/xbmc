@@ -9,12 +9,40 @@
 #pragma once
 
 #include "library/ILibraryBackend.h"
+#include "threads/CriticalSection.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace KODI::LIBRARIES
 {
+
+/*!
+ * \brief How Kodi reaches the add-on that serves a library backend, once it has registered.
+ */
+class IAddonBackendConnection
+{
+public:
+  virtual ~IAddonBackendConnection() = default;
+
+  /*!
+   * \brief Asks the add-on for a listing. Its items carry the reference of the library item they
+   * are.
+   * \return false if the add-on refused the request, failed, or can't be reached
+   */
+  virtual bool List(const std::string& backendId,
+                    const ListRequest& request,
+                    CFileItemList& items) = 0;
+
+  /*!
+   * \brief Asks the add-on for one of its items.
+   * \return null if the add-on doesn't have it, refused, failed, or can't be reached
+   */
+  virtual std::shared_ptr<CFileItem> GetItem(const std::string& backendId,
+                                             const MEDIA::ItemReference& reference,
+                                             const std::set<Detail>& details) = 0;
+};
 
 /*!
  * \brief The library backend of a library backend add-on (kodi.library.backend). Its id is
@@ -31,17 +59,19 @@ public:
   const std::string& GetId() const override { return m_id; }
   std::string GetName() const override { return m_name; }
   std::vector<std::string> GetContentTypes() const override { return m_contentTypes; }
-  //! \brief None: the add-on doesn't serve its library yet.
+  bool List(const ListRequest& request, CFileItemList& items) override;
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
-                                     const std::set<Detail>& details) override
-  {
-    return nullptr;
-  }
+                                     const std::set<Detail>& details) override;
+
+  //! \brief The add-on registered; null when it went away.
+  void Connect(std::shared_ptr<IAddonBackendConnection> connection);
 
 private:
   std::string m_id;
   std::string m_name;
   std::vector<std::string> m_contentTypes;
+  mutable CCriticalSection m_lock;
+  std::shared_ptr<IAddonBackendConnection> m_connection;
 };
 
 } // namespace KODI::LIBRARIES
