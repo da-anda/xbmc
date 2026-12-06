@@ -1,0 +1,47 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#pragma once
+
+#include "library/ILibraryBackend.h"
+#include "media/MediaType.h"
+
+#include <string>
+
+namespace KODI::LIBRARIES
+{
+
+/*!
+ * \brief A local database as a library backend: the video database, or the music database.
+ */
+class CDatabaseBackend : public ILibraryBackend
+{
+public:
+  enum class Database
+  {
+    VIDEO,
+    MUSIC,
+  };
+
+  explicit CDatabaseBackend(Database database);
+
+  const std::string& GetId() const override;
+  std::string GetName() const override;
+
+  std::optional<bool> HasContent(Content content) override;
+  std::optional<int> CountArtistsInRole(const std::string& role) override;
+
+private:
+  //! Whether items of a type are kept in its database
+  bool Keeps(MEDIA::TYPE type) const;
+
+  Database m_database;
+  std::string m_id;
+};
+
+} // namespace KODI::LIBRARIES

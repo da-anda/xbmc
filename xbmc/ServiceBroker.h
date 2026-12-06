@@ -67,6 +67,10 @@ class CDataCacheCore;
 class IAE;
 class IApplicationComponent;
 class CFavouritesService;
+namespace KODI::LIBRARIES
+{
+class CLibraryManager;
+}
 class CInputManager;
 class CFileExtensionProvider;
 class CNetworkBase;
@@ -174,6 +178,7 @@ public:
   static KODI::RETRO::CGUIGameRenderManager& GetGameRenderManager();
   static PERIPHERALS::CPeripherals& GetPeripherals();
   static CFavouritesService& GetFavouritesService();
+  static KODI::LIBRARIES::CLibraryManager& GetLibraryManager();
   static ADDON::CServiceAddonManager& GetServiceAddons();
   static ADDON::CRepositoryUpdater& GetRepositoryUpdater();
   static CInputManager& GetInputManager();
