@@ -55,3 +55,80 @@ TEST(TestLibraryManager, CountsArtistsInRoleOverBackends)
   manager.Register(database);
   EXPECT_EQ(3, manager.CountArtistsInRole("Composer"));
 }
+
+TEST(TestLibraryManager, ListsFromEveryBackendThatAnswers)
+{
+  CLibraryManager manager;
+  const auto database{std::make_shared<CFakeLibraryBackend>("database/video")};
+  database->labels = {"Local"};
+  const auto silent{std::make_shared<CFakeLibraryBackend>("provider/1")};
+  manager.Register(database);
+  manager.Register(silent);
+
+  const ListRequest request{.type = MEDIA::TYPE::MOVIE,
+                            .sorting = {.sortBy = SortBy::DATE_ADDED,
+                                        .sortOrder = SortOrder::DESCENDING,
+                                        .limitEnd = 10}};
+  CFileItemList items;
+  ASSERT_TRUE(manager.List(request, items));
+  ASSERT_EQ(1, items.Size());
+  EXPECT_EQ("Local", items[0]->GetLabel());
+  ASSERT_EQ(1u, silent->requests.size());
+  EXPECT_EQ(MEDIA::TYPE::MOVIE, silent->requests[0].type);
+}
+
+TEST(TestLibraryManager, MergesTheAnswersOfSeveralBackendsIntoOnePage)
+{
+  CLibraryManager manager;
+  const auto first{std::make_shared<CFakeLibraryBackend>("database/video")};
+  first->labels = {"b", "d"};
+  const auto second{std::make_shared<CFakeLibraryBackend>("provider/1")};
+  second->labels = {"a", "c"};
+  manager.Register(first);
+  manager.Register(second);
+
+  const ListRequest request{
+      .type = MEDIA::TYPE::MOVIE,
+      .sorting = {.sortBy = SortBy::LABEL, .sortOrder = SortOrder::ASCENDING, .limitEnd = 3}};
+  CFileItemList items;
+  ASSERT_TRUE(manager.List(request, items));
+  ASSERT_EQ(3, items.Size());
+  EXPECT_EQ("a", items[0]->GetLabel());
+  EXPECT_EQ("b", items[1]->GetLabel());
+  EXPECT_EQ("c", items[2]->GetLabel());
+}
+
+TEST(TestLibraryManager, ListsNothingIfNoBackendAnswers)
+{
+  CLibraryManager manager;
+  manager.Register(std::make_shared<CFakeLibraryBackend>("database/video"));
+
+  CFileItemList items;
+  EXPECT_FALSE(manager.List({.type = MEDIA::TYPE::MOVIE, .sorting = {}}, items));
+  EXPECT_EQ(0, items.Size());
+}
+
+TEST(TestLibraryManager, PagesTheMergedListing)
+{
+  CLibraryManager manager;
+  const auto first{std::make_shared<CFakeLibraryBackend>("database/video")};
+  first->labels = {"b", "d"};
+  const auto second{std::make_shared<CFakeLibraryBackend>("provider/1")};
+  second->labels = {"a", "c"};
+  manager.Register(first);
+  manager.Register(second);
+
+  const ListRequest request{.type = MEDIA::TYPE::MOVIE,
+                            .sorting = {.sortBy = SortBy::LABEL,
+                                        .sortOrder = SortOrder::ASCENDING,
+                                        .limitStart = 1,
+                                        .limitEnd = 3}};
+  CFileItemList items;
+  ASSERT_TRUE(manager.List(request, items));
+  ASSERT_EQ(2, items.Size());
+  EXPECT_EQ("b", items[0]->GetLabel());
+  EXPECT_EQ("c", items[1]->GetLabel());
+  // Each backend lists from the start, as the page is cut from the merge
+  EXPECT_EQ(0, first->requests[0].sorting.limitStart);
+  EXPECT_EQ(3, first->requests[0].sorting.limitEnd);
+}
