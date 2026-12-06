@@ -1,0 +1,471 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#include "LibraryBackend.h"
+
+#include "Exception.h"
+#include "FileItem.h"
+#include "FileItemList.h"
+#include "LanguageHook.h"
+#include "ServiceBroker.h"
+#include "commons/Exception.h"
+#include "library/AddonBackend.h"
+#include "library/LibraryManager.h"
+#include "media/LibraryItemReference.h"
+#include "media/LibraryQuery.h"
+#include "music/tags/MusicInfoTag.h"
+#include "utils/SortUtils.h"
+#include "utils/Variant.h"
+#include "utils/log.h"
+#include "video/VideoInfoTag.h"
+
+#include <map>
+#include <mutex>
+
+using namespace std::chrono_literals;
+
+namespace XBMCAddon
+{
+namespace kodilibrary
+{
+namespace
+{
+//! How long Kodi waits for a backend to answer
+constexpr auto CALL_TIMEOUT{30s};
+
+bool IsMusic(KODI::MEDIA::TYPE type)
+{
+  using enum KODI::MEDIA::TYPE;
+  return type == ARTIST || type == ALBUM || type == SONG;
+}
+
+String NameOf(const KODI::LIBRARIES::Kind& kind)
+{
+  switch (kind.facet)
+  {
+    case KODI::LIBRARIES::Facet::PERSON:
+      return "person";
+    case KODI::LIBRARIES::Facet::YEAR:
+      return "year";
+    default:
+      return KODI::MEDIA::NameOf(kind.type);
+  }
+}
+
+//! As JSON-RPC names these properties
+std::vector<String> NamesOf(const std::set<KODI::LIBRARIES::Detail>& details)
+{
+  using enum KODI::LIBRARIES::Detail;
+  static const std::map<KODI::LIBRARIES::Detail, String> names{
+      {CAST, "cast"},
+      {RATINGS, "ratings"},
+      {TAGS, "tag"},
+      {UNIQUE_IDS, "uniqueid"},
+      {STREAM_DETAILS, "streamdetails"},
+      {SHOW_LINKS, "showlink"},
+      {BOOKMARK, "bookmark"},
+  };
+  std::vector<String> wanted;
+  for (const KODI::LIBRARIES::Detail detail : details)
+    wanted.push_back(names.at(detail));
+  return wanted;
+}
+} // namespace
+
+/*!
+ * \brief Kodi's side of a registered backend: queues Kodi's calls for the thread that serves the
+ * backend, and waits for the answer.
+ */
+class CBackendConnection : public KODI::LIBRARIES::IAddonBackendConnection
+{
+public:
+  explicit CBackendConnection(Backend* backend) : m_backend(backend) {}
+
+  bool List(const std::string& backendId,
+            const KODI::LIBRARIES::ListRequest& request,
+            CFileItemList& items) override
+  {
+    AddonClass::Ref<ListRequest> call{new ListRequest(request, backendId)};
+    {
+      std::unique_lock lock(m_lock);
+      if (!m_backend ||
+          !m_backend->Queue(new CallbackFunction<Backend, AddonClass::Ref<ListRequest>>(
+              m_backend, &Backend::CallList, call)))
+        return false;
+    }
+
+    for (auto waited = 0ms; waited < CALL_TIMEOUT; waited += 100ms)
+    {
+      if (const auto result{call->Wait(100ms)})
+      {
+        if (*result != ListRequest::Result::ANSWERED)
+          return false;
+        for (const auto& item : call->GetItems())
+          items.Add(item);
+        return true;
+      }
+      if (!IsConnected())
+        break;
+    }
+    call->Cancel();
+    CLog::Log(LOGWARNING, "Library backend {} didn't answer in time", backendId);
+    return false;
+  }
+
+  std::shared_ptr<CFileItem> GetItem(const std::string& backendId,
+                                     const KODI::MEDIA::ItemReference& reference,
+                                     const std::set<KODI::LIBRARIES::Detail>& details) override
+  {
+    AddonClass::Ref<ItemRequest> call{new ItemRequest(reference, backendId, details)};
+    {
+      std::unique_lock lock(m_lock);
+      if (!m_backend ||
+          !m_backend->Queue(new CallbackFunction<Backend, AddonClass::Ref<ItemRequest>>(
+              m_backend, &Backend::CallGetItem, call)))
+        return nullptr;
+    }
+
+    for (auto waited = 0ms; waited < CALL_TIMEOUT; waited += 100ms)
+    {
+      if (const auto answered{call->Wait(100ms)})
+        return *answered ? call->GetItem() : nullptr;
+      if (!IsConnected())
+        break;
+    }
+    CLog::Log(LOGWARNING, "Library backend {} didn't give an item in time", backendId);
+    return nullptr;
+  }
+
+  void Detach()
+  {
+    std::unique_lock lock(m_lock);
+    m_backend = nullptr;
+  }
+
+private:
+  bool IsConnected() const
+  {
+    std::unique_lock lock(m_lock);
+    return m_backend != nullptr;
+  }
+
+  mutable CCriticalSection m_lock;
+  Backend* m_backend;
+};
+
+Reference::Reference(const String& type, const String& id) : m_type(type), m_id(id)
+{
+}
+
+Reference::~Reference() = default;
+
+Sort::Sort(const String& field, bool descending) : m_field(field), m_descending(descending)
+{
+}
+
+Sort::~Sort() = default;
+
+Item::Item(const String& id, const String& type)
+  : m_item(std::make_shared<CFileItem>()),
+    m_id(id),
+    m_type(KODI::MEDIA::MediaType::Of(type))
+{
+  if (IsMusic(m_type))
+    m_item->GetMusicInfoTag()->SetType(m_type);
+  else if (m_type != KODI::MEDIA::TYPE::NONE && !m_type.IsCustom())
+    m_item->GetVideoInfoTag()->SetMediaType(m_type);
+}
+
+Item::~Item() = default;
+
+void Item::setLabel(const String& label)
+{
+  m_item->SetLabel(label);
+}
+
+void Item::setArt(const Properties& art)
+{
+  for (const auto& [type, url] : art)
+    m_item->SetArt(type, url);
+}
+
+void Item::setProperty(const String& key, const String& value)
+{
+  m_item->SetProperty(key, CVariant{value});
+}
+
+xbmc::InfoTagVideo* Item::getVideoInfoTag()
+{
+  return new xbmc::InfoTagVideo(m_item->GetVideoInfoTag(), true);
+}
+
+xbmc::InfoTagMusic* Item::getMusicInfoTag()
+{
+  return new xbmc::InfoTagMusic(m_item->GetMusicInfoTag(), true);
+}
+
+std::shared_ptr<CFileItem> Item::ToFileItem(const std::string& backendId) const
+{
+  auto item{std::make_shared<CFileItem>(*m_item)};
+  KODI::MEDIA::SetReference(*item, {backendId, m_type, m_id});
+  if (item->HasVideoInfoTag())
+    item->SetOverlayImage(item->GetVideoInfoTag()->GetPlayCount() > 0
+                              ? CGUIListItem::ICON_OVERLAY_WATCHED
+                              : CGUIListItem::ICON_OVERLAY_UNWATCHED);
+  return item;
+}
+
+ListRequest::ListRequest(const KODI::LIBRARIES::ListRequest& request, std::string backendId)
+  : m_request(request),
+    m_backendId(std::move(backendId))
+{
+  if (request.query)
+    request.query->SaveAsJson(m_query);
+  m_request.query = nullptr;
+}
+
+ListRequest::~ListRequest() = default;
+
+std::vector<String> ListRequest::getDetails() const
+{
+  return NamesOf(m_request.details);
+}
+
+String ListRequest::getKind() const
+{
+  return NameOf(m_request.kind);
+}
+
+String ListRequest::getRole() const
+{
+  return m_request.kind.role;
+}
+
+String ListRequest::getMediaType() const
+{
+  return KODI::MEDIA::NameOf(m_request.of);
+}
+
+Reference* ListRequest::getParent() const
+{
+  if (!m_request.parent)
+    return nullptr;
+  return new Reference(NameOf(m_request.parent->kind), m_request.parent->reference.id);
+}
+
+String ListRequest::getQuery() const
+{
+  return m_query;
+}
+
+Sort* ListRequest::getSort() const
+{
+  return new Sort(SortUtils::SortMethodToString(m_request.sorting.sortBy),
+                  m_request.sorting.sortOrder == SortOrder::DESCENDING);
+}
+
+int ListRequest::getStart() const
+{
+  return m_request.sorting.limitStart;
+}
+
+int ListRequest::getEnd() const
+{
+  return m_request.sorting.limitEnd;
+}
+
+bool ListRequest::isCancelled() const
+{
+  return m_cancelled;
+}
+
+void ListRequest::addItem(const Item* item)
+{
+  if (item)
+    m_items.push_back(item->ToFileItem(m_backendId));
+}
+
+void ListRequest::refuse()
+{
+  m_refused = true;
+  m_items.clear();
+}
+
+void ListRequest::Finish(Result result)
+{
+  m_result = result == Result::ANSWERED && m_refused ? Result::REFUSED : result;
+  m_finished.Set();
+}
+
+std::optional<ListRequest::Result> ListRequest::Wait(std::chrono::milliseconds timeout)
+{
+  if (!m_finished.Wait(timeout))
+    return std::nullopt;
+  return m_result;
+}
+
+ItemRequest::ItemRequest(const KODI::MEDIA::ItemReference& reference,
+                         std::string backendId,
+                         std::set<KODI::LIBRARIES::Detail> details)
+  : m_reference(reference),
+    m_backendId(std::move(backendId)),
+    m_details(std::move(details))
+{
+}
+
+ItemRequest::~ItemRequest() = default;
+
+std::vector<String> ItemRequest::getDetails() const
+{
+  return NamesOf(m_details);
+}
+
+Reference* ItemRequest::getReference() const
+{
+  return new Reference(KODI::MEDIA::NameOf(m_reference.type), m_reference.id);
+}
+
+void ItemRequest::setItem(const Item* item)
+{
+  m_item = item ? item->ToFileItem(m_backendId) : nullptr;
+}
+
+void ItemRequest::Finish(bool answered)
+{
+  m_answered = answered;
+  m_finished.Set();
+}
+
+std::optional<bool> ItemRequest::Wait(std::chrono::milliseconds timeout)
+{
+  if (!m_finished.Wait(timeout))
+    return std::nullopt;
+  return m_answered;
+}
+
+Backend::Backend() = default;
+
+Backend::~Backend()
+{
+  deallocating();
+  Disconnect();
+}
+
+void Backend::list(ListRequest* request)
+{
+  request->refuse();
+}
+
+void Backend::getItem(ItemRequest* request)
+{
+  throw UnimplementedException("Backend", "getItem");
+}
+
+void Backend::serve()
+{
+  if (!m_monitor)
+  {
+    // receives the script's abort request; AddonClass() takes the thread's hook from there
+    if (languageHook)
+      LanguageHook::SetLanguageHook(languageHook);
+    m_monitor = new xbmc::Monitor();
+  }
+  while (!m_monitor->abortRequested())
+  {
+    {
+      DelayedCallGuard guard(languageHook);
+      m_wake.Wait(100ms);
+    }
+    if (languageHook)
+      languageHook->MakePendingCalls();
+  }
+  Disconnect();
+}
+
+bool Backend::Register(const String& instanceId)
+{
+  const String addonId{languageHook ? languageHook->GetAddonId() : String{}};
+  if (addonId.empty())
+    return false;
+
+  auto connection{std::make_shared<CBackendConnection>(this)};
+  if (!CServiceBroker::GetLibraryManager().ConnectAddonBackend(addonId, instanceId, connection))
+    return false;
+  Disconnect();
+  m_connection = std::move(connection);
+  m_addonId = addonId;
+  return true;
+}
+
+bool Backend::Queue(Callback* call)
+{
+  // Without a handler the call would run on Kodi's thread
+  if (!hasHandler())
+  {
+    AddonClass::Ref<Callback> discard(call);
+    return false;
+  }
+  invokeCallback(call);
+  m_wake.Set();
+  return true;
+}
+
+void Backend::CallList(ListRequest* request)
+{
+  if (request->isCancelled())
+  {
+    request->Finish(ListRequest::Result::FAILED);
+    return;
+  }
+  try
+  {
+    list(request);
+    request->Finish(ListRequest::Result::ANSWERED);
+  }
+  catch (const XbmcCommons::Exception& e)
+  {
+    e.LogThrowMessage();
+    request->Finish(ListRequest::Result::FAILED);
+  }
+  catch (...)
+  {
+    CLog::Log(LOGERROR, "Library backend {} failed to list", m_addonId);
+    request->Finish(ListRequest::Result::FAILED);
+  }
+}
+
+void Backend::CallGetItem(ItemRequest* request)
+{
+  try
+  {
+    getItem(request);
+    request->Finish(true);
+  }
+  catch (const XbmcCommons::Exception& e)
+  {
+    e.LogThrowMessage();
+    request->Finish(false);
+  }
+  catch (...)
+  {
+    CLog::Log(LOGERROR, "Library backend {} failed to give an item", m_addonId);
+    request->Finish(false);
+  }
+}
+
+void Backend::Disconnect()
+{
+  if (!m_connection)
+    return;
+  m_connection->Detach();
+  CServiceBroker::GetLibraryManager().DisconnectAddonBackend(m_addonId, *m_connection);
+  m_connection.reset();
+}
+
+} // namespace kodilibrary
+} // namespace XBMCAddon

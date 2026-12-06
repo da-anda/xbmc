@@ -25,11 +25,18 @@ struct AddonEvent;
 
 namespace KODI::LIBRARIES
 {
+class CAddonBackend;
 class CLibraryManager;
+class IAddonBackendConnection;
 
 /*!
  * \brief Registers a library backend for every enabled library backend add-on, and keeps them in
  * step with the add-ons being enabled, disabled and uninstalled.
+ *
+ * A backend's instance id is the one its add-on declares when it connects, so that paths naming
+ * it (favourites, library nodes, smart playlists) keep working when the add-on is reinstalled.
+ * Kodi remembers the declared id, so these paths resolve while the add-on isn't connected, e.g.
+ * while its server is offline. Until an add-on has declared one, the instance id is "0".
  */
 class CAddonBackends
 {
@@ -47,16 +54,42 @@ public:
   static std::vector<std::string> ContentTypesOf(std::string_view declared,
                                                  std::vector<std::string>& unknown);
 
+  /*!
+   * \brief An add-on serves its backend from now on, as the instance it declares.
+   * \return false if the add-on isn't an enabled library backend add-on, or the id is invalid
+   */
+  bool Connect(const std::string& addonId,
+               const std::string& instanceId,
+               std::shared_ptr<IAddonBackendConnection> connection);
+
+  //! \brief The add-on no longer serves its backend through \p connection.
+  void Disconnect(const std::string& addonId, const IAddonBackendConnection& connection);
+
+  /*!
+   * \brief Whether an add-on may declare \p id as its instance id: [a-z0-9._-], at most 64
+   * characters and not only digits, so it can't clash with a numbered instance.
+   */
+  static bool IsValidInstanceId(std::string_view id);
+
 private:
   void OnEvent(const ADDON::AddonEvent& event);
   void Add(const std::shared_ptr<ADDON::IAddon>& addon);
   void Remove(const std::string& addonId);
 
+  std::map<std::string, std::string, std::less<>> LoadDeclaredIds() const;
+  void SaveDeclaredIds(const std::map<std::string, std::string, std::less<>>& ids) const;
+
   ADDON::CAddonMgr& m_addonMgr;
   CLibraryManager& m_manager;
   mutable CCriticalSection m_lock;
-  //! The backend id of each add-on's registered backend
-  std::map<std::string, std::string, std::less<>> m_backends;
+  struct Registered
+  {
+    std::shared_ptr<CAddonBackend> backend;
+    std::string name;
+    std::shared_ptr<IAddonBackendConnection> connection;
+  };
+  //! The backend of each enabled add-on
+  std::map<std::string, Registered, std::less<>> m_backends;
 };
 
 } // namespace KODI::LIBRARIES

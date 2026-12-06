@@ -1,0 +1,63 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+%module(directors="1") kodilibrary
+
+%{
+#if defined(TARGET_WINDOWS)
+#  include <windows.h>
+#endif
+
+#include "interfaces/legacy/LibraryBackend.h"
+#include "interfaces/legacy/ModuleKodilibrary.h"
+#include "utils/log.h"
+
+using namespace XBMCAddon;
+using namespace kodilibrary;
+
+#if defined(__GNUG__)
+#pragma GCC diagnostic ignored "-Wstrict-aliasing"
+#endif
+
+%}
+
+%include "kodi_common.i"
+
+// construction in tp_new; see kodi_construct.i
+KODI_CONSTRUCT(XBMCAddon::kodilibrary, Backend)
+KODI_CONSTRUCT(XBMCAddon::kodilibrary, Item)
+KODI_CONSTRUCT(XBMCAddon::kodilibrary, Reference)
+KODI_CONSTRUCT(XBMCAddon::kodilibrary, Sort)
+
+// The tags are the xbmc module's; see AddonModuleXbmcgui.i for why these are spelled out
+namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; } }
+
+/* callee allocates: caller owns */
+%newobject XBMCAddon::kodilibrary::Item::getVideoInfoTag;
+%newobject XBMCAddon::kodilibrary::Item::getMusicInfoTag;
+%newobject XBMCAddon::kodilibrary::ListRequest::getParent;
+%newobject XBMCAddon::kodilibrary::ListRequest::getSort;
+%newobject XBMCAddon::kodilibrary::ItemRequest::getReference;
+
+/* one line per shape crossing the boundary in this module */
+%template() std::vector<std::string>;
+%template() XBMCAddon::Dictionary<std::string>;
+
+%include "interfaces/legacy/swighelper.h"
+%include "interfaces/legacy/AddonString.h"
+%include "interfaces/legacy/Dictionary.h"
+
+%feature("director") Backend;
+// Kodi creates requests; python only gets them
+%nodefaultctor XBMCAddon::kodilibrary::ListRequest;
+%nodefaultctor XBMCAddon::kodilibrary::ItemRequest;
+
+%include "interfaces/legacy/LibraryBackend.h"
+
+%rename ("register") XBMCAddon::kodilibrary::register_;
+%include "interfaces/legacy/ModuleKodilibrary.h"
