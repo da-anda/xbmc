@@ -1,0 +1,107 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#include "DatabaseBackend.h"
+
+#include "ServiceBroker.h"
+#include "media/LibraryItemReference.h"
+#include "music/MusicDatabase.h"
+#include "resources/LocalizeStrings.h"
+#include "resources/ResourcesComponent.h"
+#include "video/VideoDatabase.h"
+
+namespace KODI::LIBRARIES
+{
+namespace
+{
+} // namespace
+
+CDatabaseBackend::CDatabaseBackend(Database database)
+  : m_database(database),
+    m_id(database == Database::MUSIC ? MEDIA::LOCAL_MUSIC_LIBRARY : MEDIA::LOCAL_VIDEO_LIBRARY)
+{
+}
+
+const std::string& CDatabaseBackend::GetId() const
+{
+  return m_id;
+}
+
+bool CDatabaseBackend::Keeps(MEDIA::TYPE type) const
+{
+  return MEDIA::LocalLibraryOf(type) == m_id;
+}
+
+std::string CDatabaseBackend::GetName() const
+{
+  return CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(
+      m_database == Database::MUSIC ? 14237 : 14236);
+}
+
+std::optional<bool> CDatabaseBackend::HasContent(Content content)
+{
+  const bool video{content == Content::MOVIES || content == Content::MOVIE_SETS ||
+                   content == Content::TV_SHOWS || content == Content::MUSIC_VIDEOS};
+  if (video != (m_database == Database::VIDEO))
+    return std::nullopt;
+
+  switch (content)
+  {
+    case Content::MOVIES:
+    case Content::MOVIE_SETS:
+    case Content::TV_SHOWS:
+    case Content::MUSIC_VIDEOS:
+    {
+      CVideoDatabase db;
+      if (!db.Open())
+        return std::nullopt;
+      switch (content)
+      {
+        case Content::MOVIES:
+          return db.HasContent(VideoDbContentType::MOVIES);
+        case Content::MOVIE_SETS:
+          return db.HasSets();
+        case Content::TV_SHOWS:
+          return db.HasContent(VideoDbContentType::TVSHOWS);
+        default:
+          return db.HasContent(VideoDbContentType::MUSICVIDEOS);
+      }
+    }
+    default:
+      break;
+  }
+
+  CMusicDatabase db;
+  if (!db.Open())
+    return std::nullopt;
+  switch (content)
+  {
+    case Content::SONGS:
+      return db.GetSongsCount() > 0;
+    case Content::SINGLES:
+      return db.GetSinglesCount() > 0;
+    case Content::COMPILATIONS:
+      return db.GetCompilationAlbumsCount() > 0;
+    case Content::BOXSETS:
+      return db.GetBoxsetsCount() > 0;
+    default:
+      return std::nullopt;
+  }
+}
+
+std::optional<int> CDatabaseBackend::CountArtistsInRole(const std::string& role)
+{
+  if (m_database != Database::MUSIC)
+    return std::nullopt;
+  CMusicDatabase db;
+  if (!db.Open())
+    return std::nullopt;
+  return db.GetArtistCountForRole(role);
+}
+
+} // namespace KODI::LIBRARIES
