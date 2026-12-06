@@ -8,6 +8,7 @@
 
 #include "LibraryManager.h"
 
+#include "FileItemList.h"
 #include "library/ILibraryBackend.h"
 #include "utils/log.h"
 
@@ -34,6 +35,39 @@ std::vector<std::shared_ptr<ILibraryBackend>> CLibraryManager::GetBackends() con
 {
   std::unique_lock lock(m_lock);
   return m_backends;
+}
+
+bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) const
+{
+  // Every backend lists the first items up to the page's end; the page is cut from the merge
+  ListRequest each{request};
+  each.sorting.limitStart = 0;
+
+  int answered{0};
+  CFileItemList merged;
+  for (const auto& backend : GetBackends())
+  {
+    CFileItemList backendItems;
+    if (backend->List(each, backendItems))
+    {
+      merged.Append(backendItems);
+      ++answered;
+    }
+  }
+
+  if (answered > 1)
+  {
+    SortDescription order{request.sorting};
+    order.limitStart = 0;
+    order.limitEnd = -1;
+    merged.Sort(order);
+  }
+  const int start{std::max(request.sorting.limitStart, 0)};
+  const int end{request.sorting.limitEnd >= 0 ? std::min(request.sorting.limitEnd, merged.Size())
+                                              : merged.Size()};
+  for (int i = start; i < end; ++i)
+    items.Add(merged[i]);
+  return answered > 0;
 }
 
 std::optional<bool> CLibraryManager::HasContent(Content content) const

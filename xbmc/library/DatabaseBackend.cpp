@@ -8,12 +8,20 @@
 
 #include "DatabaseBackend.h"
 
+#include "FileItem.h"
+#include "FileItemList.h"
 #include "ServiceBroker.h"
 #include "media/LibraryItemReference.h"
+#include "music/Album.h"
 #include "music/MusicDatabase.h"
+#include "music/MusicDbPaths.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
+#include "utils/StringUtils.h"
 #include "video/VideoDatabase.h"
+
+#include <memory>
+#include <vector>
 
 namespace KODI::LIBRARIES
 {
@@ -41,6 +49,52 @@ std::string CDatabaseBackend::GetName() const
 {
   return CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(
       m_database == Database::MUSIC ? 14237 : 14236);
+}
+
+bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
+{
+  if (!Keeps(request.type))
+    return false;
+
+  using enum MEDIA::TYPE;
+
+  // The items added last are the only listing asked of the databases so far
+  const SortDescription& sorting{request.sorting};
+  if (sorting.sortBy != SortBy::DATE_ADDED || sorting.sortOrder != SortOrder::DESCENDING ||
+      sorting.limitStart != 0)
+    return false;
+
+  const unsigned int count{sorting.limitEnd > 0 ? static_cast<unsigned int>(sorting.limitEnd) : 0};
+  switch (request.type)
+  {
+    case MOVIE:
+    case EPISODE:
+    case MUSIC_VIDEO:
+    {
+      CVideoDatabase db;
+      return db.Open() && db.GetRecentlyAdded(request.type, items, count);
+    }
+    case SONG:
+    {
+      CMusicDatabase db;
+      return db.Open() && db.GetRecentlyAddedAlbumSongs(MUSIC::DB_PATH::SONGS, items, count);
+    }
+    case ALBUM:
+    {
+      CMusicDatabase db;
+      std::vector<CAlbum> albums;
+      if (!db.Open() || !db.GetRecentlyAddedAlbums(albums, count))
+        return false;
+      for (const CAlbum& album : albums)
+      {
+        items.Add(std::make_shared<CFileItem>(
+            StringUtils::Format("{}{}/", MUSIC::DB_PATH::ALBUMS, album.idAlbum), album));
+      }
+      return true;
+    }
+    default:
+      return false;
+  }
 }
 
 std::optional<bool> CDatabaseBackend::HasContent(Content content)
