@@ -36,6 +36,13 @@ public:
   std::vector<std::shared_ptr<ILibraryBackend>> GetBackends() const;
 
   /*!
+   * \brief Lists what a request asks for from every backend that can answer it. The answers of
+   * several backends are merged into one listing of the requested order and size.
+   * \return false if no backend answered
+   */
+  bool List(const ListRequest& request, CFileItemList& items) const;
+
+  /*!
    * \brief Whether any backend has content of a kind.
    * \return nullopt if no backend could tell
    */

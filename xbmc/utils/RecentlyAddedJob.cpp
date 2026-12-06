@@ -15,6 +15,8 @@
 #include "guilib/GUIWindow.h"
 #include "guilib/GUIWindowManager.h"
 #include "guilib/WindowIDs.h"
+#include "library/LibraryManager.h"
+#include "media/LibraryItemReference.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbPaths.h"
 #include "music/MusicDbUrl.h"
@@ -38,6 +40,19 @@ using KODI::MEDIA::NameOf;
 
 #define NUM_ITEMS 10
 
+namespace
+{
+//! Lists the items of a type added last to every library, newest first
+bool ListAddedLast(KODI::MEDIA::TYPE type, CFileItemList& items)
+{
+  const KODI::LIBRARIES::ListRequest request{.type = type,
+                                             .sorting = {.sortBy = SortBy::DATE_ADDED,
+                                                         .sortOrder = SortOrder::DESCENDING,
+                                                         .limitEnd = NUM_ITEMS}};
+  return CServiceBroker::GetLibraryManager().List(request, items);
+}
+} // namespace
+
 CRecentlyAddedJob::CRecentlyAddedJob(int flag)
 {
   m_flag = flag;
@@ -54,13 +69,10 @@ bool CRecentlyAddedJob::UpdateVideo()
 
   int            i = 0;
   CFileItemList  items;
-  CVideoDatabase videodatabase;
   CVideoThumbLoader loader;
   loader.OnLoaderStart();
 
-  videodatabase.Open();
-
-  if (videodatabase.GetRecentlyAdded(KODI::MEDIA::TYPE::MOVIE, items, NUM_ITEMS))
+  if (ListAddedLast(KODI::MEDIA::TYPE::MOVIE, items))
   {
     for (; i < items.Size(); ++i)
     {
@@ -103,7 +115,7 @@ bool CRecentlyAddedJob::UpdateVideo()
   i = 0;
   CFileItemList  TVShowItems;
 
-  if (videodatabase.GetRecentlyAdded(KODI::MEDIA::TYPE::EPISODE, TVShowItems, NUM_ITEMS))
+  if (ListAddedLast(KODI::MEDIA::TYPE::EPISODE, TVShowItems))
   {
     for (; i < TVShowItems.Size(); ++i)
     {
@@ -160,7 +172,7 @@ bool CRecentlyAddedJob::UpdateVideo()
   i = 0;
   CFileItemList MusicVideoItems;
 
-  if (videodatabase.GetRecentlyAdded(KODI::MEDIA::TYPE::MUSIC_VIDEO, MusicVideoItems, NUM_ITEMS))
+  if (ListAddedLast(KODI::MEDIA::TYPE::MUSIC_VIDEO, MusicVideoItems))
   {
     for (; i < MusicVideoItems.Size(); ++i)
     {
@@ -196,7 +208,6 @@ bool CRecentlyAddedJob::UpdateVideo()
     home->SetProperty("LatestMusicVideo." + value + ".Fanart"      , "");
   }
 
-  videodatabase.Close();
   return true;
 }
 
@@ -217,7 +228,7 @@ bool CRecentlyAddedJob::UpdateMusic()
 
   musicdatabase.Open();
 
-  if (musicdatabase.GetRecentlyAddedAlbumSongs(KODI::MUSIC::DB_PATH::SONGS, musicItems, NUM_ITEMS))
+  if (ListAddedLast(KODI::MEDIA::TYPE::SONG, musicItems))
   {
     int idAlbum = -1;
     std::string strAlbumThumb;
@@ -270,22 +281,22 @@ bool CRecentlyAddedJob::UpdateMusic()
   }
 
   i = 0;
-  std::vector<CAlbum> albums;
+  CFileItemList albums;
 
-  if (musicdatabase.GetRecentlyAddedAlbums(albums, NUM_ITEMS))
+  if (ListAddedLast(KODI::MEDIA::TYPE::ALBUM, albums))
   {
-    size_t j = 0;
-    for (; j < albums.size(); ++j)
+    for (; i < albums.Size(); ++i)
     {
-      auto& album=albums[j];
-      std::string value = std::to_string(j + 1);
-      std::string strThumb;
-      std::string strFanart;
-      bool artfound = false;
+      const auto& album{albums.Get(i)};
+      const MUSIC_INFO::CMusicInfoTag& tag{*album->GetMusicInfoTag()};
+      std::string value = std::to_string(i + 1);
+      std::string strThumb{album->GetArt(KODI::ART::TYPE::THUMB)};
+      std::string strFanart{album->GetArt(KODI::ART::TYPE::FANART)};
       std::vector<ArtForThumbLoader> art;
       // Get album thumb and fanart for first album artist
-      artfound = musicdatabase.GetArtForItem(-1, album.idAlbum, -1, true, art);
-      if (artfound)
+      const std::optional<KODI::MEDIA::ItemReference> reference{KODI::MEDIA::ReferenceOf(*album)};
+      if (reference && reference->IsLocal() &&
+          musicdatabase.GetArtForItem(-1, tag.GetDatabaseId(), -1, true, art))
       {
         for (const auto& artitem : art)
         {
@@ -298,18 +309,14 @@ bool CRecentlyAddedJob::UpdateMusic()
         }
       }
 
-      std::string strDBpath =
-          StringUtils::Format("{}{}/", KODI::MUSIC::DB_PATH::ALBUMS, album.idAlbum);
-
-      home->SetProperty("LatestAlbum." + value + ".Title"   , album.strAlbum);
-      home->SetProperty("LatestAlbum." + value + ".Year"    , album.strReleaseDate);
-      home->SetProperty("LatestAlbum." + value + ".Artist"  , album.GetAlbumArtistString());
-      home->SetProperty("LatestAlbum." + value + ".Rating"  , album.fRating);
-      home->SetProperty("LatestAlbum." + value + ".Path"    , strDBpath);
+      home->SetProperty("LatestAlbum." + value + ".Title", tag.GetAlbum());
+      home->SetProperty("LatestAlbum." + value + ".Year", tag.GetReleaseDate());
+      home->SetProperty("LatestAlbum." + value + ".Artist", tag.GetAlbumArtistString());
+      home->SetProperty("LatestAlbum." + value + ".Rating", tag.GetRating());
+      home->SetProperty("LatestAlbum." + value + ".Path", album->GetPath());
       home->SetProperty("LatestAlbum." + value + ".Thumb"   , strThumb);
       home->SetProperty("LatestAlbum." + value + ".Fanart"  , strFanart);
     }
-    i = j;
   }
   for (; i < NUM_ITEMS; ++i)
   {
