@@ -258,6 +258,8 @@ bool CServiceManager::InitStageThree(const std::shared_ptr<CProfileManager>& pro
 
   m_contextMenuManager->Init();
 
+  m_libraryManager->StartAddonBackends(*m_addonMgr);
+
   // Init PVR manager after login, not already on login screen
   if (!profileManager->UsingLoginScreen())
     m_PVRManager->Init();
@@ -284,6 +286,7 @@ void CServiceManager::DeinitStageThree()
   m_DetectDVDType.reset();
 #endif
   m_playerCoreFactory.reset();
+  m_libraryManager->StopAddonBackends();
   m_PVRManager->Deinit();
   m_contextMenuManager->Deinit();
   m_gameServices->Deinitialize();
