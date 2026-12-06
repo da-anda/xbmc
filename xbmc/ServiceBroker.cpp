@@ -194,6 +194,11 @@ CFavouritesService& CServiceBroker::GetFavouritesService()
   return g_application.m_ServiceManager->GetFavouritesService();
 }
 
+KODI::LIBRARIES::CLibraryManager& CServiceBroker::GetLibraryManager()
+{
+  return g_application.m_ServiceManager->GetLibraryManager();
+}
+
 ADDON::CServiceAddonManager& CServiceBroker::GetServiceAddons()
 {
   return g_application.m_ServiceManager->GetServiceAddons();
