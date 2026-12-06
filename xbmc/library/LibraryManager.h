@@ -18,8 +18,14 @@
 #include <string_view>
 #include <vector>
 
+namespace ADDON
+{
+class CAddonMgr;
+}
+
 namespace KODI::LIBRARIES
 {
+class CAddonBackends;
 
 /*!
  * \brief Knows the library backends and asks them on behalf of the rest of Kodi.
@@ -36,6 +42,10 @@ public:
   void Register(const std::shared_ptr<ILibraryBackend>& backend);
 
   void Unregister(std::string_view id);
+
+  //! \brief Registers the library backend add-ons, and follows them being enabled and disabled.
+  void StartAddonBackends(ADDON::CAddonMgr& addonMgr);
+  void StopAddonBackends();
 
   //! \brief The backend with this id; null if there is none.
   std::shared_ptr<ILibraryBackend> GetBackend(std::string_view id) const;
@@ -68,6 +78,8 @@ public:
 private:
   mutable CCriticalSection m_lock;
   std::vector<std::shared_ptr<ILibraryBackend>> m_backends;
+  //! Last, as it unregisters its backends when it goes
+  std::unique_ptr<CAddonBackends> m_addonBackends;
 };
 
 } // namespace KODI::LIBRARIES

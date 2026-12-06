@@ -16467,7 +16467,11 @@ msgctxt "#24082"
 msgid "Add-on libraries"
 msgstr ""
 
-#empty string with id 24083
+#. The label in the add-ons manager for add-ons that serve a library, such as a media server
+#: xbmc/addons/addoninfo/AddonInfo.cpp
+msgctxt "#24083"
+msgid "Library backends"
+msgstr ""
 
 #: xbmc/addons/AddonInstaller.cpp
 msgctxt "#24084"
