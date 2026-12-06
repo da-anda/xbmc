@@ -80,6 +80,7 @@ AddonPtr CAddonBuilder::Generate(const AddonInfoPtr& info, AddonType type)
     case AddonType::PLUGIN:
     case AddonType::SCRIPT:
       return std::make_shared<CPluginSource>(info, type);
+    case AddonType::LIBRARY_BACKEND:
     case AddonType::SCRIPT_LIBRARY:
     case AddonType::SCRIPT_LYRICS:
     case AddonType::SCRIPT_MODULE:

@@ -1,9 +1,13 @@
-set(SOURCES DatabaseBackend.cpp
+set(SOURCES AddonBackend.cpp
+            AddonBackends.cpp
+            DatabaseBackend.cpp
             LibraryManager.cpp
             LibrarySortOptions.cpp
             MediaPath.cpp)
 
-set(HEADERS DatabaseBackend.h
+set(HEADERS AddonBackend.h
+            AddonBackends.h
+            DatabaseBackend.h
             ILibraryBackend.h
             LibraryManager.h
             LibraryNode.h
