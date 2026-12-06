@@ -1,4 +1,5 @@
-set(SOURCES TestLibraryManager.cpp
+set(SOURCES TestAddonBackend.cpp
+            TestLibraryManager.cpp
             TestLibrarySortOptions.cpp
             TestMediaPath.cpp)
 

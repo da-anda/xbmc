@@ -64,6 +64,7 @@
 
 extern "C"
 {
+  PyObject* PyInit_kodilibrary(void);
   PyObject* PyInit_xbmcdrm(void);
   PyObject* PyInit_xbmcgui(void);
   PyObject* PyInit_xbmc(void);
@@ -77,6 +78,7 @@ namespace
 // clang-format off
 const _inittab PythonModules[] =
   {
+    { "kodilibrary", PyInit_kodilibrary },
     { "xbmcdrm",    PyInit_xbmcdrm    },
     { "xbmcgui",    PyInit_xbmcgui    },
     { "xbmc",       PyInit_xbmc       },

@@ -15,7 +15,9 @@ set(SOURCES AddonCallback.cpp
             InfoTagVideo.cpp
             Keyboard.cpp
             LanguageHook.cpp
+            LibraryBackend.cpp
             ListItem.cpp
+            ModuleKodilibrary.cpp
             ModuleXbmc.cpp
             ModuleXbmcgui.cpp
             ModuleXbmcplugin.cpp
@@ -52,8 +54,10 @@ set(HEADERS Addon.h
             InfoTagVideo.h
             Keyboard.h
             LanguageHook.h
+            LibraryBackend.h
             List.h
             ListItem.h
+            ModuleKodilibrary.h
             ModuleXbmc.h
             ModuleXbmcgui.h
             ModuleXbmcplugin.h

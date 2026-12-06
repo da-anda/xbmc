@@ -8,6 +8,10 @@
 
 #include "AddonBackend.h"
 
+#include "FileItemList.h"
+
+#include <mutex>
+
 namespace KODI::LIBRARIES
 {
 
@@ -19,6 +23,33 @@ CAddonBackend::CAddonBackend(const std::string& addonId,
     m_name(std::move(name)),
     m_contentTypes(std::move(contentTypes))
 {
+}
+
+bool CAddonBackend::List(const ListRequest& request, CFileItemList& items)
+{
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  return connection && connection->List(m_id, request, items);
+}
+
+std::shared_ptr<CFileItem> CAddonBackend::GetItem(const MEDIA::ItemReference& reference,
+                                                  const std::set<Detail>& details)
+{
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  return connection ? connection->GetItem(m_id, reference, details) : nullptr;
+}
+
+void CAddonBackend::Connect(std::shared_ptr<IAddonBackendConnection> connection)
+{
+  std::unique_lock lock(m_lock);
+  m_connection = std::move(connection);
 }
 
 } // namespace KODI::LIBRARIES
