@@ -66,6 +66,12 @@ public:
   std::vector<std::shared_ptr<ILibraryBackend>> GetBackends() const;
 
   /*!
+   * \brief Whether the local library is the only backend serving a content type. Until another one
+   * is enabled, the listings of its section report the local library's paths.
+   */
+  bool IsLocalOnly(std::string_view contentType) const;
+
+  /*!
    * \brief Lists what a request asks for from every backend serving its section that can answer
    * it. The answers of several backends are merged into one listing of the requested order and
    * page; values such as genres or years are merged by name. A parent without a backend is such a
