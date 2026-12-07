@@ -54,10 +54,12 @@ public:
   CAddonBackend(const std::string& addonId,
                 const std::string& instance,
                 std::string name,
+                std::string icon,
                 std::vector<std::string> contentTypes);
 
   const std::string& GetId() const override { return m_id; }
   std::string GetName() const override { return m_name; }
+  std::string GetIcon() const override { return m_icon; }
   std::vector<std::string> GetContentTypes() const override { return m_contentTypes; }
   bool List(const ListRequest& request, CFileItemList& items) override;
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
@@ -69,6 +71,7 @@ public:
 private:
   std::string m_id;
   std::string m_name;
+  std::string m_icon;
   std::vector<std::string> m_contentTypes;
   mutable CCriticalSection m_lock;
   std::shared_ptr<IAddonBackendConnection> m_connection;
