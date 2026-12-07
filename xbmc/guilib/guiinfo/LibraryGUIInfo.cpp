@@ -132,6 +132,9 @@ bool CLibraryGUIInfo::GetLabel(std::string& value,
     case LISTITEM_BACKEND_NAME:
     case LISTITEM_BACKEND_ICON:
       break;
+    case LISTITEM_LIBRARY_PATH:
+      value = item ? KODI::LIBRARIES::CLibraryManager::ChildrenPathOf(*item) : "";
+      return true;
     default:
       return false;
   }
