@@ -11,9 +11,11 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "library/AddonBackends.h"
+#include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/ListingCache.h"
 #include "library/MediaPath.h"
+#include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryType.h"
 #include "utils/StringUtils.h"
@@ -233,6 +235,16 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
 {
   const std::shared_ptr<ILibraryBackend> backend{GetBackend(reference.backend)};
   return backend ? backend->GetItem(reference, details) : nullptr;
+}
+
+std::string CLibraryManager::ChildrenPathOf(const CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference || !CMediaPath::HasChildren(reference->type))
+    return {};
+  if (reference->IsLocal())
+    return CDatabaseBackend::ChildrenPathOf(item).value_or("");
+  return CMediaPath::IdentityPath(*reference, true);
 }
 
 std::optional<bool> CLibraryManager::HasContent(Content content) const

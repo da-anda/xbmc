@@ -14,6 +14,7 @@
 #include "library/LibraryManager.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
+#include "music/tags/MusicInfoTag.h"
 #include "video/VideoInfoTag.h"
 
 #include <gtest/gtest.h>
@@ -78,4 +79,36 @@ TEST(TestListItemBackend, AnItemOfNoLibraryHasNone)
   const CFileItem item{"/movies/a.mkv", false};
   EXPECT_EQ("", Label(item, LISTITEM_BACKEND));
   EXPECT_EQ("", Label(item, LISTITEM_BACKEND_NAME));
+}
+
+TEST(TestListItemBackend, TheLibraryPathListsALocalItemsChildren)
+{
+  CFileItem show{"videodb://inprogresstvshows/7/", true};
+  show.GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::TV_SHOW);
+  show.GetVideoInfoTag()->m_iDbId = 7;
+  EXPECT_EQ("videodb://tvshows/titles/7/", Label(show, LISTITEM_LIBRARY_PATH));
+
+  CFileItem season{"videodb://tvshows/titles/7/2/", true};
+  season.GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::SEASON);
+  season.GetVideoInfoTag()->m_iDbId = 30;
+  season.GetVideoInfoTag()->m_iIdShow = 7;
+  season.GetVideoInfoTag()->m_iSeason = 2;
+  EXPECT_EQ("videodb://tvshows/titles/7/2/", Label(season, LISTITEM_LIBRARY_PATH));
+
+  CFileItem album{"special://skin/playlists/random_albums.xsp/12/", true};
+  album.GetMusicInfoTag()->SetDatabaseId(12, MEDIA::TYPE::ALBUM);
+  EXPECT_EQ("musicdb://albums/12/", Label(album, LISTITEM_LIBRARY_PATH));
+
+  CFileItem movie{"videodb://movies/titles/1", false};
+  movie.GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::MOVIE);
+  movie.GetVideoInfoTag()->m_iDbId = 1;
+  EXPECT_EQ("", Label(movie, LISTITEM_LIBRARY_PATH));
+}
+
+TEST(TestListItemBackend, TheLibraryPathOfABackendItemIsItsIdentity)
+{
+  CFileItem set{"media://movies/sets/", true};
+  MEDIA::SetReference(set, {"library.backend.fake/1", MEDIA::TYPE::VIDEO_COLLECTION, "s1"});
+  EXPECT_EQ("media://backends/library.backend.fake/1/items/set/s1/",
+            Label(set, LISTITEM_LIBRARY_PATH));
 }
