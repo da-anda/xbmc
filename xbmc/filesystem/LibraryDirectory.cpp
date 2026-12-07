@@ -135,7 +135,24 @@ bool CLibraryDirectory::GetDirectory(const CURL& url, CFileItemList &items)
       // create item
       URIUtils::RemoveSlashAtEnd(xml);
       std::string folder = URIUtils::GetFileName(xml);
-      CFileItemPtr item(new CFileItem(URIUtils::AddFileToFolder(basePath, folder), true));
+      const std::string path{URIUtils::AddFileToFolder(basePath, folder)};
+
+      // A node folder can show its nodes in its place instead of itself
+      if (nodes[i]->IsFolder() && node->BoolAttribute("inline"))
+      {
+        CFileItemList children;
+        if (CDirectory::GetDirectory(path + "/", children, "", DIR_FLAG_DEFAULTS))
+        {
+          for (const auto& child : children)
+          {
+            child->SetProgramCount(order);
+            items.Add(child);
+          }
+        }
+        continue;
+      }
+
+      CFileItemPtr item(new CFileItem(path, true));
 
       item->SetLabel(label);
       if (!icon.empty() && CServiceBroker::GetGUI()->GetTextureManager().HasTexture(icon))
