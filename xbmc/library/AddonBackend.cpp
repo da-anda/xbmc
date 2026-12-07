@@ -9,11 +9,33 @@
 #include "AddonBackend.h"
 
 #include "FileItemList.h"
+#include "library/MediaPath.h"
 
+#include <algorithm>
+#include <array>
 #include <mutex>
 
 namespace KODI::LIBRARIES
 {
+namespace
+{
+//! How a backend is asked whether it has a kind of content: for one item of it
+struct ContentRequest
+{
+  Content content;
+  MEDIA::TYPE kind;
+  MEDIA::TYPE of;
+};
+
+// Singles, compilations and box sets would need a query each; they stay unknown
+constexpr std::array CONTENT_REQUESTS{
+    ContentRequest{Content::MOVIES, MEDIA::TYPE::MOVIE, MEDIA::TYPE::MOVIE},
+    ContentRequest{Content::MOVIE_SETS, MEDIA::TYPE::VIDEO_COLLECTION, MEDIA::TYPE::MOVIE},
+    ContentRequest{Content::TV_SHOWS, MEDIA::TYPE::TV_SHOW, MEDIA::TYPE::TV_SHOW},
+    ContentRequest{Content::MUSIC_VIDEOS, MEDIA::TYPE::MUSIC_VIDEO, MEDIA::TYPE::MUSIC_VIDEO},
+    ContentRequest{Content::SONGS, MEDIA::TYPE::SONG, MEDIA::TYPE::SONG},
+};
+} // namespace
 
 CAddonBackend::CAddonBackend(const std::string& addonId,
                              const std::string& instance,
@@ -48,10 +70,50 @@ std::shared_ptr<CFileItem> CAddonBackend::GetItem(const MEDIA::ItemReference& re
   return connection ? connection->GetItem(m_id, reference, details) : nullptr;
 }
 
+std::optional<bool> CAddonBackend::HasContent(Content content)
+{
+  std::unique_lock lock(m_lock);
+  const auto it{m_content.find(content)};
+  if (it == m_content.end())
+    return std::nullopt;
+  return it->second;
+}
+
 void CAddonBackend::Connect(std::shared_ptr<IAddonBackendConnection> connection)
 {
   std::unique_lock lock(m_lock);
   m_connection = std::move(connection);
+  m_content.clear();
+}
+
+void CAddonBackend::LearnContent()
+{
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  if (!connection)
+    return;
+
+  std::map<Content, bool> content;
+  for (const auto& asked : CONTENT_REQUESTS)
+  {
+    if (!Serves(CMediaPath::SectionOf(asked.of)))
+      continue;
+    ListRequest request;
+    request.kind = Kind{asked.kind};
+    request.of = asked.of;
+    request.sorting.limitEnd = 1;
+    CFileItemList items;
+    if (connection->List(m_id, request, items))
+      content[asked.content] = !items.IsEmpty();
+  }
+
+  std::unique_lock lock(m_lock);
+  // Answers of a connection that went away are no longer the add-on's
+  if (m_connection == connection)
+    m_content = std::move(content);
 }
 
 } // namespace KODI::LIBRARIES

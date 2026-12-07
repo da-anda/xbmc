@@ -8,6 +8,7 @@
 
 #include "AddonBackends.h"
 
+#include "ServiceBroker.h"
 #include "addons/Addon.h"
 #include "addons/AddonEvents.h"
 #include "addons/AddonManager.h"
@@ -15,6 +16,7 @@
 #include "addons/addoninfo/AddonInfo.h"
 #include "addons/addoninfo/AddonType.h"
 #include "filesystem/File.h"
+#include "jobs/JobManager.h"
 #include "library/AddonBackend.h"
 #include "library/LibraryManager.h"
 #include "library/MediaPath.h"
@@ -171,6 +173,15 @@ bool CAddonBackends::Connect(const std::string& addonId,
   }
   registered.connection = connection;
   registered.backend->Connect(std::move(connection));
+  m_manager.NotifyBackendChanged();
+
+  // The add-on answers on its own thread, once its script serves
+  CServiceBroker::GetJobManager()->Submit(
+      [backend = registered.backend, &manager = m_manager]
+      {
+        backend->LearnContent();
+        manager.NotifyBackendChanged();
+      });
   return true;
 }
 
@@ -183,6 +194,7 @@ void CAddonBackends::Disconnect(const std::string& addonId,
     return;
   it->second.connection.reset();
   it->second.backend->Connect(nullptr);
+  m_manager.NotifyBackendChanged();
 }
 
 bool CAddonBackends::IsValidInstanceId(std::string_view id)
