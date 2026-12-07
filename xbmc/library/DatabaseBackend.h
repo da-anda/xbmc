@@ -11,6 +11,7 @@
 #include "library/ILibraryBackend.h"
 #include "media/MediaType.h"
 
+#include <optional>
 #include <string>
 
 namespace KODI::LIBRARIES
@@ -40,6 +41,14 @@ public:
                                      const std::set<Detail>& details) override;
   std::optional<bool> HasContent(Content content) override;
   std::optional<int> CountArtistsInRole(const std::string& role) override;
+
+  /*!
+   * \brief The database path that lists what a request asks for: the items of a type or their
+   * groups, narrowed by the request's query.
+   * \return nullopt if the databases have no such listing, for a request with a parent, or if the
+   * query can't be written
+   */
+  static std::optional<std::string> PathOf(const ListRequest& request);
 
 private:
   //! Whether items of a type are kept in its database
