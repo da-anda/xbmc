@@ -13734,14 +13734,14 @@ bool CVideoDatabase::CommitTransaction()
   if (!CDatabase::CommitTransaction())
     return false;
 
-  // number of items in the db has likely changed, so recalculate
+  // number of items in the db has likely changed, so ask the library backends again
   if (CGUIComponent* gui = CServiceBroker::GetGUI())
   {
     GUIINFO::CLibraryGUIInfo& guiInfo =
         gui->GetInfoManager().GetInfoProviders().GetLibraryInfoProvider();
-    guiInfo.SetLibraryBool(LIBRARY_HAS_MOVIES, HasContent(VideoDbContentType::MOVIES));
-    guiInfo.SetLibraryBool(LIBRARY_HAS_TVSHOWS, HasContent(VideoDbContentType::TVSHOWS));
-    guiInfo.SetLibraryBool(LIBRARY_HAS_MUSICVIDEOS, HasContent(VideoDbContentType::MUSICVIDEOS));
+    guiInfo.ResetLibraryBool(LIBRARY_HAS_MOVIES);
+    guiInfo.ResetLibraryBool(LIBRARY_HAS_TVSHOWS);
+    guiInfo.ResetLibraryBool(LIBRARY_HAS_MUSICVIDEOS);
   }
   return true;
 }

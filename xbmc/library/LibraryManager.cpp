@@ -91,18 +91,31 @@ CLibraryManager::~CLibraryManager() = default;
 
 void CLibraryManager::Register(const std::shared_ptr<ILibraryBackend>& backend)
 {
-  std::unique_lock lock(m_lock);
-  std::erase_if(m_backends,
-                [&backend](const auto& known) { return known->GetId() == backend->GetId(); });
-  m_backends.push_back(backend);
+  {
+    std::unique_lock lock(m_lock);
+    std::erase_if(m_backends,
+                  [&backend](const auto& known) { return known->GetId() == backend->GetId(); });
+    m_backends.push_back(backend);
+  }
   CLog::Log(LOGINFO, "Library backend {} ({}) registered", backend->GetId(), backend->GetName());
+  NotifyBackendChanged();
 }
 
 void CLibraryManager::Unregister(std::string_view id)
 {
-  std::unique_lock lock(m_lock);
-  if (std::erase_if(m_backends, [id](const auto& known) { return known->GetId() == id; }) > 0)
-    CLog::Log(LOGINFO, "Library backend {} unregistered", id);
+  {
+    std::unique_lock lock(m_lock);
+    if (std::erase_if(m_backends, [id](const auto& known) { return known->GetId() == id; }) == 0)
+      return;
+  }
+  CLog::Log(LOGINFO, "Library backend {} unregistered", id);
+  NotifyBackendChanged();
+}
+
+void CLibraryManager::NotifyBackendChanged()
+{
+  ++m_changes;
+  m_events.HandleEvent(BackendsChanged{});
 }
 
 void CLibraryManager::StartAddonBackends(ADDON::CAddonMgr& addonMgr)

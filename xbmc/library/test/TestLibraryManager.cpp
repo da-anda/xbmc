@@ -28,6 +28,23 @@ TEST(TestLibraryManager, RegisteringTheSameIdReplaces)
   EXPECT_EQ(replacement, backends[0]);
 }
 
+TEST(TestLibraryManager, TellsWhenTheBackendsChange)
+{
+  CLibraryManager manager;
+  int published{0};
+  manager.Events().Subscribe(&published, [&published](const BackendsChanged&) { ++published; });
+  const unsigned int before{manager.GetChangeCount()};
+
+  manager.Register(std::make_shared<CFakeLibraryBackend>("provider/1"));
+  manager.NotifyBackendChanged();
+  manager.Unregister("provider/1");
+  manager.Unregister("provider/1");
+  manager.Events().Unsubscribe(&published);
+
+  EXPECT_EQ(3, published);
+  EXPECT_EQ(before + 3, manager.GetChangeCount());
+}
+
 TEST(TestLibraryManager, HasContentIfAnyBackendHas)
 {
   CLibraryManager manager;

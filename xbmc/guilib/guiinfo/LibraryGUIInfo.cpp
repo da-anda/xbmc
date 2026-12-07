@@ -76,10 +76,10 @@ bool CLibraryGUIInfo::GetLibraryBool(int condition) const
   return value;
 }
 
-void CLibraryGUIInfo::SetLibraryBool(int condition, bool value)
+void CLibraryGUIInfo::ResetLibraryBool(int condition)
 {
   if (const std::optional<std::size_t> kind{KindOf(condition)})
-    m_libraryHas[*kind] = value ? 1 : 0;
+    m_libraryHas[*kind] = -1;
 }
 
 void CLibraryGUIInfo::ResetLibraryBools()
@@ -88,10 +88,21 @@ void CLibraryGUIInfo::ResetLibraryBools()
   m_libraryRoleCounts.clear();
 }
 
+void CLibraryGUIInfo::ForgetOutdated() const
+{
+  const unsigned int changes{CServiceBroker::GetLibraryManager().GetChangeCount()};
+  if (changes == m_backendChanges)
+    return;
+  m_backendChanges = changes;
+  m_libraryHas.fill(-1);
+  m_libraryRoleCounts.clear();
+}
+
 bool CLibraryGUIInfo::HasContent(std::size_t kind) const
 {
   static_assert(CONTENTS.size() == std::tuple_size_v<decltype(m_libraryHas)>);
 
+  ForgetOutdated();
   int& has{m_libraryHas[kind]};
   // A library that cannot tell is asked again next time
   if (has < 0)
@@ -180,6 +191,7 @@ bool CLibraryGUIInfo::GetBool(bool& value,
     case LIBRARY_HAS_ROLE:
     {
       std::string strRole = info.GetData3();
+      ForgetOutdated();
       // Find value for role if already stored
       int artistcount = -1;
       for (const auto& [role, artists] : m_libraryRoleCounts)

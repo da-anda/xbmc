@@ -6,21 +6,40 @@
  *  See LICENSES/README.md for more information.
  */
 
+#include "ServiceBroker.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
 #include "guilib/guiinfo/LibraryGUIInfo.h"
+#include "library/LibraryManager.h"
+#include "library/test/FakeLibraryBackend.h"
 
 #include <gtest/gtest.h>
 
+using namespace KODI;
 using namespace KODI::GUILIB::GUIINFO;
 
-// What a scan or a clean has found out is answered without asking the database
-TEST(TestLibraryGUIInfo, AKnownAnswerIsGivenWithoutAskingTheDatabase)
+// An answer is kept until a database write or a change of the backends
+TEST(TestLibraryGUIInfo, AnAnswerIsKeptUntilTheLibraryChanges)
 {
-  CLibraryGUIInfo info;
-  info.SetLibraryBool(LIBRARY_HAS_MOVIES, true);
-  info.SetLibraryBool(LIBRARY_HAS_BOXSETS, false);
+  auto& manager{CServiceBroker::GetLibraryManager()};
+  const auto backend{
+      std::make_shared<LIBRARIES::TEST::CFakeLibraryBackend>("library.backend.fake/1")};
+  backend->hasContent = true;
+  manager.Register(backend);
 
-  EXPECT_TRUE(info.GetLibraryBool(LIBRARY_HAS_MOVIES));
-  EXPECT_FALSE(info.GetLibraryBool(LIBRARY_HAS_BOXSETS));
-  EXPECT_TRUE(info.GetLibraryBool(LIBRARY_HAS_VIDEO));
+  CLibraryGUIInfo info;
+  const bool asked{info.GetLibraryBool(LIBRARY_HAS_MOVIES)};
+  backend->hasContent = false;
+  const bool kept{info.GetLibraryBool(LIBRARY_HAS_MOVIES)};
+  backend->hasContent = true;
+  info.ResetLibraryBool(LIBRARY_HAS_MOVIES);
+  const bool afterWrite{info.GetLibraryBool(LIBRARY_HAS_MOVIES)};
+  backend->hasContent = false;
+  manager.NotifyBackendChanged();
+  const bool afterChange{info.GetLibraryBool(LIBRARY_HAS_MOVIES)};
+  manager.Unregister("library.backend.fake/1");
+
+  EXPECT_TRUE(asked);
+  EXPECT_TRUE(kept);
+  EXPECT_TRUE(afterWrite);
+  EXPECT_FALSE(afterChange);
 }
