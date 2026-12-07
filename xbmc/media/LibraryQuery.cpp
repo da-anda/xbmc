@@ -8,11 +8,14 @@
 
 #include "LibraryQuery.h"
 
+#include "ServiceBroker.h"
 #include "URL.h"
 #include "Util.h"
 #include "media/LibraryQueryReferences.h"
 #include "music/MusicLibraryQuery.h"
+#include "settings/AdvancedSettings.h"
 #include "settings/MediaSettings.h"
+#include "settings/SettingsComponent.h"
 #include "utils/JSONVariantParser.h"
 #include "utils/JSONVariantWriter.h"
 #include "utils/StringUtils.h"
@@ -249,8 +252,10 @@ bool CLibraryQuery::LoadFromXML(const tinyxml2::XMLNode* root)
   }
 
   // now any limits
-  // format is <limit>25</limit>
+  // format is <limit>25</limit>, or <limit setting="videolibrary.recentlyaddeditems">25</limit>
   XMLUtils::GetUInt(root, "limit", m_limit);
+  const auto* limit{root->FirstChildElement("limit")};
+  m_limitSetting = limit ? XMLUtils::GetAttribute(limit, "setting") : "";
 
   // and order
   // format is <order direction="ascending">field</order>
@@ -324,7 +329,11 @@ bool CLibraryQuery::Save(const std::string& path) const
 
   // add <limit> tag
   if (m_limit)
-    XMLUtils::SetInt(pRoot, "limit", m_limit);
+  {
+    tinyxml2::XMLNode* node{XMLUtils::SetInt(pRoot, "limit", m_limit)};
+    if (auto* limit{node ? node->ToElement() : nullptr}; limit && !m_limitSetting.empty())
+      limit->SetAttribute("setting", m_limitSetting.c_str());
+  }
 
   // add <order> tag
   if (m_orderField != SortBy::NONE)
@@ -367,8 +376,8 @@ bool CLibraryQuery::Save(CVariant& obj, bool full /* = true */) const
   }
 
   // add "limit"
-  if (full && m_limit)
-    obj["limit"] = m_limit;
+  if (full && GetLimit())
+    obj["limit"] = GetLimit();
 
   // add "order"
   if (full && m_orderField != SortBy::NONE)
@@ -396,10 +405,23 @@ bool CLibraryQuery::SaveAsJson(std::string& json, bool full /* = true */) const
   return CJSONVariantWriter::Write(xsp, json, true) && !json.empty();
 }
 
+unsigned int CLibraryQuery::GetLimit() const
+{
+  if (!m_limitSetting.empty())
+  {
+    const auto settings{CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()};
+    if (const std::optional<int> limit{settings ? settings->GetInt(m_limitSetting) : std::nullopt};
+        limit && *limit > 0)
+      return static_cast<unsigned int>(*limit);
+  }
+  return m_limit;
+}
+
 void CLibraryQuery::Reset()
 {
   m_ruleCombination.clear();
   m_limit = 0;
+  m_limitSetting.clear();
   m_orderField = SortBy::NONE;
   m_orderDirection = SortOrder::NONE;
   m_orderAttributes = SortAttributeNone;
@@ -438,9 +460,9 @@ std::optional<std::string> CLibraryQuery::GetWhereClause(
 
 void CLibraryQuery::ApplyOrder(SortDescription& sorting, bool ignoreArticle) const
 {
-  if (m_limit > 0)
+  if (GetLimit() > 0)
   {
-    sorting.limitEnd = m_limit;
+    sorting.limitEnd = GetLimit();
   }
   if (m_orderField != SortBy::NONE)
   {

@@ -19,7 +19,9 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -146,6 +148,13 @@ class CAdvancedSettings : public ISettingCallback, public ISettingsHandler
      * \param[in] handle callback handle
      */
     void UnregisterSettingsLoadedCallback(int handle);
+
+    /*!
+     * \brief The value of an integer setting by its place in advancedsettings.xml, such as
+     * "videolibrary.recentlyaddeditems", for files that refer to a setting, e.g. a library node's
+     * limit. Nullopt for a setting that can't be looked up this way.
+     */
+    std::optional<int> GetInt(std::string_view path) const;
 
     static void GetCustomTVRegexps(const TiXmlElement* pRootElement, SETTINGS_TVSHOWLIST& settings);
     static void GetCustomRegexps(const TiXmlElement* pRootElement,
