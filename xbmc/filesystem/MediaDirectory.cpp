@@ -45,19 +45,6 @@ std::string Localized(int id)
   return CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(id);
 }
 
-//! The label of a section or a section's node
-std::string LabelOf(std::string_view name)
-{
-  static const std::map<std::string_view, int, std::less<>> labels{
-      {"movies", 342},      {"tvshows", 20343}, {"musicvideos", 20389}, {"music", 2},
-      {"titles", 10024},    {"genres", 135},    {"years", 652},         {"actors", 344},
-      {"directors", 20348}, {"writers", 20418}, {"studios", 20388},     {"countries", 20451},
-      {"sets", 20434},      {"tags", 20459},    {"artists", 133},       {"albums", 132},
-      {"songs", 134},       {"content", 14022},
-  };
-  const auto it{labels.find(name)};
-  return it != labels.end() ? Localized(it->second) : std::string{name};
-}
 
 void AddFolder(CFileItemList& items, const std::string& path, const std::string& label)
 {
@@ -196,6 +183,19 @@ bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFile
 }
 } // namespace
 
+std::string CMediaDirectory::LabelOf(std::string_view name)
+{
+  static const std::map<std::string_view, int, std::less<>> labels{
+      {"movies", 342},      {"tvshows", 20343}, {"musicvideos", 20389}, {"music", 2},
+      {"titles", 10024},    {"genres", 135},    {"years", 652},         {"actors", 344},
+      {"directors", 20348}, {"writers", 20418}, {"studios", 20388},     {"countries", 20451},
+      {"sets", 20434},      {"tags", 20459},    {"artists", 133},       {"albums", 132},
+      {"songs", 134},       {"content", 14022},
+  };
+  const auto it{labels.find(name)};
+  return it != labels.end() ? Localized(it->second) : std::string{name};
+}
+
 bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
 {
   const std::optional<CMediaPath> path{CMediaPath::Parse(url.Get())};
@@ -233,7 +233,7 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
   {
     case CMediaPath::Level::INSTANCE:
       AddFolder(items, CMediaPath::OfBackend(backend->GetId()).ToString() + "content/",
-                LabelOf("content"));
+                CMediaDirectory::LabelOf("content"));
       return true;
 
     case CMediaPath::Level::CONTENT:
@@ -241,7 +241,7 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
       {
         if (backend->Offers(section))
           AddFolder(items, CMediaPath::OfBackend(backend->GetId(), section).ToString(),
-                    LabelOf(section));
+                    CMediaDirectory::LabelOf(section));
       }
       return true;
 
@@ -250,7 +250,7 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
       {
         AddFolder(items,
                   CMediaPath::OfBackend(backend->GetId(), path->GetSection(), node).ToString(),
-                  LabelOf(node));
+                  CMediaDirectory::LabelOf(node));
       }
       return true;
 

@@ -45,6 +45,16 @@ inline constexpr std::string_view WRITER{"writer"};
 inline constexpr std::string_view ARTIST{"artist"};
 } // namespace ROLE
 
+/*!
+ * \brief The kind of media a content type is, which decides where Kodi shows it (the video or the
+ * music library), not how its items play. Pictures and games join with their content types.
+ */
+enum class MediaGroup
+{
+  VIDEO,
+  AUDIO,
+};
+
 //! \brief A kind of node that is no media type.
 enum class Facet
 {
