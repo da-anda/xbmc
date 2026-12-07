@@ -75,8 +75,17 @@ public:
   }
   void RemoveRule(int index) { m_ruleCombination.RemoveRule(index); }
 
-  void SetLimit(unsigned int limit) { m_limit = limit; }
-  unsigned int GetLimit() const { return m_limit; }
+  //! \brief Sets the limit, replacing the advanced setting the query took it from.
+  void SetLimit(unsigned int limit)
+  {
+    m_limit = limit;
+    m_limitSetting.clear();
+  }
+  /*!
+   * \brief The limit: the advanced setting the query names for it (<limit setting="...">), as it
+   * is set now, or else its own value.
+   */
+  unsigned int GetLimit() const;
 
   void SetOrder(SortBy order) { m_orderField = order; }
   SortBy GetOrder() const { return m_orderField; }
@@ -157,6 +166,8 @@ private:
 
   // order information
   unsigned int m_limit;
+  //! The advanced setting the limit comes from, e.g. "videolibrary.recentlyaddeditems"
+  std::string m_limitSetting;
   SortBy m_orderField;
   SortOrder m_orderDirection;
   SortAttribute m_orderAttributes;

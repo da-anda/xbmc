@@ -661,6 +661,18 @@ bool CAdvancedSettings::Load(const CProfileManager &profileManager)
   return true;
 }
 
+std::optional<int> CAdvancedSettings::GetInt(std::string_view path) const
+{
+  //! @todo Only the settings other files refer to are listed. Once the parser reads settings from
+  //! a table (name, member, range), this lookup could come from that table, or become the way to
+  //! read advanced settings, as the settings system does by setting id.
+  if (path == "videolibrary.recentlyaddeditems")
+    return m_iVideoLibraryRecentlyAddedItems;
+  if (path == "musiclibrary.recentlyaddeditems")
+    return m_iMusicLibraryRecentlyAddedItems;
+  return std::nullopt;
+}
+
 void CAdvancedSettings::ParseSettingsFile(const std::string &file)
 {
   CXBMCTinyXML advancedXML;
