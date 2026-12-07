@@ -6,6 +6,7 @@
  *  See LICENSES/README.md for more information.
  */
 
+#include "ServiceBroker.h"
 #include "URL.h"
 #include "dbwrappers/test/DatabaseTestUtils.h"
 #include "filesystem/Directory.h"
@@ -14,7 +15,9 @@
 #include "media/LibraryQueryReferences.h"
 #include "media/MediaSection.h"
 #include "music/MusicDatabase.h"
+#include "settings/AdvancedSettings.h"
 #include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 #include "test/TestUtils.h"
 #include "utils/URIUtils.h"
 #include "utils/XBMCTinyXML2.h"
@@ -112,6 +115,45 @@ TEST_F(TestLibraryQueryFile, AnXspFileLoadsAndSavesAsItWas)
   std::string json;
   ASSERT_TRUE(playlist.SaveAsJson(json));
   EXPECT_EQ(FULL_JSON, json) << "JSON has no name";
+}
+
+TEST_F(TestLibraryQueryFile, ALimitCanComeFromAnAdvancedSetting)
+{
+  auto& settings{*CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()};
+  const int saved{settings.m_iVideoLibraryRecentlyAddedItems};
+  settings.m_iVideoLibraryRecentlyAddedItems = 7;
+  Write("in.xsp", R"(<smartplaylist type="movies">
+    <limit setting="videolibrary.recentlyaddeditems">25</limit>
+</smartplaylist>
+)");
+
+  MEDIA::CLibraryQuery playlist;
+  ASSERT_TRUE(playlist.Load(PathOf("in.xsp")));
+  const unsigned int limit{playlist.GetLimit()};
+  ASSERT_TRUE(playlist.Save(PathOf("out.xsp")));
+  std::string json;
+  ASSERT_TRUE(playlist.SaveAsJson(json));
+  settings.m_iVideoLibraryRecentlyAddedItems = saved;
+
+  EXPECT_EQ(7u, limit);
+  EXPECT_NE(std::string::npos,
+            Read("out.xsp").find(R"(<limit setting="videolibrary.recentlyaddeditems">25</limit>)"))
+      << "saved as it was";
+  EXPECT_NE(std::string::npos, json.find(R"("limit":7)")) << "JSON carries the value";
+
+  playlist.SetLimit(30);
+  EXPECT_EQ(30u, playlist.GetLimit()) << "a limit set replaces the setting";
+}
+
+TEST_F(TestLibraryQueryFile, ALimitOfAnUnknownSettingIsItsOwnValue)
+{
+  Write(
+      "in.xsp",
+      R"(<smartplaylist type="movies"><limit setting="nosuch.setting">10</limit></smartplaylist>)");
+
+  MEDIA::CLibraryQuery playlist;
+  ASSERT_TRUE(playlist.Load(PathOf("in.xsp")));
+  EXPECT_EQ(10u, playlist.GetLimit());
 }
 
 TEST_F(TestLibraryQueryFile, AnXspFileWithOnlyATypeSavesItsDefaults)
