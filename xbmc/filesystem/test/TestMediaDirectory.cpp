@@ -15,8 +15,10 @@
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
+#include "test/TestLibrary.h"
 #include "utils/ItemProperties.h"
 #include "video/VideoDatabase.h"
+#include "video/VideoInfoTag.h"
 
 #include <gtest/gtest.h>
 
@@ -60,12 +62,27 @@ protected:
 };
 } // namespace
 
-TEST_F(TestMediaDirectory, ListsTheBackendsButTheDatabase)
+TEST_F(TestMediaDirectory, ListsTheBackends)
 {
   CFileItemList items;
   ASSERT_TRUE(List("media://backends/", items));
-  EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/srv1/"}),
+  EXPECT_EQ((std::vector<std::string>{"media://backends/database/video/",
+                                      "media://backends/database/music/",
+                                      "media://backends/library.backend.fake/srv1/"}),
             Paths(items));
+}
+
+TEST_F(TestMediaDirectory, TheDatabasesItemsKeepTheirPaths)
+{
+  CTestLibrary library{"TestMediaDirectory"};
+  const int idMovie{library.AddMovie("Movie one")};
+  ASSERT_GT(idMovie, 0);
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/database/video/content/movies/titles/", items));
+  ASSERT_EQ(1, items.Size());
+  EXPECT_EQ(idMovie, items[0]->GetVideoInfoTag()->m_iDbId);
+  EXPECT_FALSE(items[0]->GetPath().starts_with("media://"));
 }
 
 TEST_F(TestMediaDirectory, ListsTheSectionsABackendServes)
