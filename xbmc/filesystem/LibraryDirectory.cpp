@@ -23,6 +23,7 @@
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
+#include "media/LibraryQueryType.h"
 #include "profiles/ProfileManager.h"
 #include "utils/ArtTypes.h"
 #include "utils/FileUtils.h"
@@ -129,7 +130,16 @@ bool CLibraryDirectory::GetDirectory(const CURL& url, CFileItemList &items)
             CSmartPlaylistDirectory::GetDirectory(playlist, items))
         {
           items.SetProperty(ITEM::PROPERTY::LIBRARY_FILTER, "true");
-          items.SetPath(items.GetProperty(ITEM::PROPERTY::PATH_DB).asString());
+          // Until another backend serves its media, the node is the local library's listing.
+          // Then it keeps its own path, which lists from every backend again.
+          const auto sources{MEDIA::LIBRARY_QUERY::SourcesOf(*content)};
+          if (std::ranges::all_of(sources,
+                                  [](const MEDIA::LIBRARY_QUERY::Source& source)
+                                  {
+                                    return CServiceBroker::GetLibraryManager().IsLocalOnly(
+                                        LIBRARIES::CMediaPath::SectionOf(source.itemType));
+                                  }))
+            items.SetPath(items.GetProperty(ITEM::PROPERTY::PATH_DB).asString());
           return true;
         }
       }

@@ -11,6 +11,7 @@
 #include "ServiceBroker.h"
 #include "URL.h"
 #include "filesystem/Directory.h"
+#include "filesystem/LibraryDirectory.h"
 #include "filesystem/SmartPlaylistDirectory.h"
 #include "library/LibraryManager.h"
 #include "library/MediaPath.h"
@@ -18,6 +19,7 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 #include "test/TestLibrary.h"
 #include "test/TestUtils.h"
 #include "utils/ContentNames.h"
@@ -466,4 +468,25 @@ TEST_F(TestSmartPlaylistDirectoryBackends, PeopleLeadToTheirBackend)
   const auto bob{Labelled(items, "Bob Actor")};
   ASSERT_TRUE(bob);
   EXPECT_EQ("media://backends/library.backend.fake/srv/content/movies/actors/p1/", bob->GetPath());
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, AFilterNodeKeepsItsPathWhileAnotherBackendServesIt)
+{
+  // As at startup: library:// looks for the profile's own nodes first
+  const auto profileManager{CServiceBroker::GetSettingsComponent()->GetProfileManager()};
+  ASSERT_TRUE(profileManager);
+  XFILE::IDirectory::RegisterProfileManager(*profileManager);
+
+  XFILE::CLibraryDirectory directory;
+  CFileItemList combined;
+  ASSERT_TRUE(directory.GetDirectory(CURL{"library://video/movies/titles.xml/"}, combined));
+  // Not the local library's path: refreshing the listing lists from every backend again
+  EXPECT_FALSE(combined.GetPath().starts_with("videodb://")) << combined.GetPath();
+  EXPECT_EQ((std::vector<std::string>{"Movie one", "Movie two", "Remote movie"}),
+            SortedLabels(combined));
+
+  CServiceBroker::GetLibraryManager().Unregister(REMOTE);
+  CFileItemList local;
+  ASSERT_TRUE(directory.GetDirectory(CURL{"library://video/movies/titles.xml/"}, local));
+  EXPECT_TRUE(local.GetPath().starts_with("videodb://movies/titles/")) << local.GetPath();
 }

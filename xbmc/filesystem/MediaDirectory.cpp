@@ -12,6 +12,8 @@
 #include "FileItemList.h"
 #include "ServiceBroker.h"
 #include "URL.h"
+#include "filesystem/Directory.h"
+#include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "library/MediaPath.h"
@@ -231,6 +233,31 @@ bool SetCombinedPath(CFileItem& item, const CMediaPath& path, const LIBRARIES::K
   return true;
 }
 
+/*!
+ * \brief The local library's path a combined path stands for: its section, or a node of it.
+ * Nullopt for a value, which the local library's listings don't lead to.
+ */
+std::optional<std::string> DatabasePathOf(const CMediaPath& path)
+{
+  if (path.GetLevel() == CMediaPath::Level::SECTION)
+  {
+    static const std::map<std::string_view, std::string_view, std::less<>> sections{
+        {"movies", "videodb://movies/"},
+        {"tvshows", "videodb://tvshows/"},
+        {"musicvideos", "videodb://musicvideos/"},
+        {"music", "musicdb://"},
+    };
+    const auto it{sections.find(path.GetSection())};
+    return it != sections.end() ? std::optional{std::string{it->second}} : std::nullopt;
+  }
+
+  MEDIA::CLibraryQuery query;
+  const std::optional<LIBRARIES::ListRequest> request{RequestOf(path, query)};
+  if (!request || request->parent)
+    return std::nullopt;
+  return LIBRARIES::CDatabaseBackend::PathOf(*request);
+}
+
 //! Lists a node of a section from every backend serving it
 bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
 {
@@ -303,6 +330,15 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
 
   if (path->IsCombined())
   {
+    // Until another backend serves the section, its listings are the local library's
+    if (manager.IsLocalOnly(path->GetSection()))
+    {
+      if (const std::optional<std::string> local{DatabasePathOf(*path)})
+      {
+        items.SetPath(*local);
+        return CDirectory::GetDirectory(*local, items, "", DIR_FLAG_DEFAULTS);
+      }
+    }
     if (path->GetLevel() == CMediaPath::Level::NODE)
       return ListCombinedNode(*path, items);
     items.SetLabel(LabelOf(path->GetSection()));
