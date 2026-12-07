@@ -12,6 +12,8 @@
 #include "filesystem/Directory.h"
 #include "filesystem/File.h"
 #include "filesystem/IDirectory.h"
+#include "library/LibraryManager.h"
+#include "library/test/FakeLibraryBackend.h"
 #include "profiles/ProfileManager.h"
 #include "settings/SettingsComponent.h"
 #include "utils/URIUtils.h"
@@ -22,6 +24,7 @@
 #include <gtest/gtest.h>
 
 using namespace XFILE;
+using KODI::LIBRARIES::TEST::CFakeLibraryBackend;
 
 namespace
 {
@@ -76,4 +79,113 @@ TEST_F(TestLibraryDirectory, AnInlineNodeFolderShowsItsNodesInItsPlace)
                                       "library://test-library-directory/inlined/b.xml/",
                                       "library://test-library-directory/last/"}),
             Paths(items));
+}
+
+namespace
+{
+class TestBackendsNode : public TestLibraryDirectory
+{
+protected:
+  void SetUp() override
+  {
+    TestLibraryDirectory::SetUp();
+    auto& manager{CServiceBroker::GetLibraryManager()};
+    manager.Register(std::make_shared<CFakeLibraryBackend>(
+        "library.backend.fake/v", std::vector<std::string>{"movies", "tvshows", "music"}));
+    manager.Register(std::make_shared<CFakeLibraryBackend>("library.backend.fake/m",
+                                                           std::vector<std::string>{"movies"}));
+    manager.Register(std::make_shared<CFakeLibraryBackend>("library.backend.fake/a",
+                                                           std::vector<std::string>{"music"}));
+  }
+  void TearDown() override
+  {
+    auto& manager{CServiceBroker::GetLibraryManager()};
+    for (const char* id :
+         {"library.backend.fake/v", "library.backend.fake/m", "library.backend.fake/a"})
+      manager.Unregister(id);
+    TestLibraryDirectory::TearDown();
+  }
+
+  static std::vector<std::string> List(const std::string& path)
+  {
+    CFileItemList items;
+    CDirectory::GetDirectory(path, items, "", DIR_FLAG_DEFAULTS);
+    return Paths(items);
+  }
+};
+} // namespace
+
+TEST_F(TestBackendsNode, ListsTheBackendsOfItsGroup)
+{
+  Write("backends.xml",
+        R"(<node order="10" type="backends" group="video"><label>B</label></node>)");
+
+  // A backend with one content type of the group opens it directly
+  EXPECT_EQ((std::vector<std::string>{
+                "library://test-library-directory/backends.xml/library.backend.fake/v/",
+                "media://backends/library.backend.fake/m/content/movies/"}),
+            (List("library://test-library-directory/backends.xml/")));
+  EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/v/content/movies/",
+                                      "media://backends/library.backend.fake/v/content/tvshows/"}),
+            (List("library://test-library-directory/backends.xml/library.backend.fake/v/")));
+  EXPECT_EQ((std::vector<std::string>{"library://test-library-directory/backends.xml/"}),
+            (List("library://test-library-directory/")));
+}
+
+TEST_F(TestBackendsNode, AnInlineNodeListsTheBackendsInItsPlace)
+{
+  Write("first.xml", R"(<node order="10" type="folder"><label>First</label></node>)");
+  Write("backends.xml",
+        R"(<node order="20" type="backends" group="audio" inline="true"><label>B</label></node>)");
+
+  EXPECT_EQ((std::vector<std::string>{"library://test-library-directory/first.xml/",
+                                      "media://backends/library.backend.fake/v/content/music/",
+                                      "media://backends/library.backend.fake/a/content/music/"}),
+            (List("library://test-library-directory/")));
+}
+
+TEST_F(TestBackendsNode, APinnedBackendListsItsContentTypes)
+{
+  Write(
+      "server.xml",
+      R"(<node order="10" type="backends" group="video" backend="library.backend.fake/v"><label>S</label></node>)");
+
+  EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/v/content/movies/",
+                                      "media://backends/library.backend.fake/v/content/tvshows/"}),
+            (List("library://test-library-directory/server.xml/")));
+}
+
+TEST_F(TestBackendsNode, ABackendShowsOnlyTheContentTypesItHasContentOf)
+{
+  const auto some{std::make_shared<CFakeLibraryBackend>(
+      "library.backend.fake/some", std::vector<std::string>{"movies", "tvshows", "music"})};
+  some->hasContentOf[KODI::LIBRARIES::Content::TV_SHOWS] = false;
+  some->hasContentOf[KODI::LIBRARIES::Content::SONGS] = false;
+  auto& manager{CServiceBroker::GetLibraryManager()};
+  manager.Register(some);
+  Write("video.xml", R"(<node order="10" type="backends" group="video"><label>V</label></node>)");
+  Write("audio.xml", R"(<node order="20" type="backends" group="audio"><label>A</label></node>)");
+  const std::vector<std::string> video{List("library://test-library-directory/video.xml/")};
+  const std::vector<std::string> audio{List("library://test-library-directory/audio.xml/")};
+  manager.Unregister("library.backend.fake/some");
+
+  EXPECT_EQ((std::vector<std::string>{
+                "library://test-library-directory/video.xml/library.backend.fake/v/",
+                "media://backends/library.backend.fake/m/content/movies/",
+                "media://backends/library.backend.fake/some/content/movies/"}),
+            video);
+  EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/v/content/music/",
+                                      "media://backends/library.backend.fake/a/content/music/"}),
+            audio);
+}
+
+TEST_F(TestBackendsNode, ANodeWithoutBackendsIsLeftOut)
+{
+  Write("first.xml", R"(<node order="10" type="folder"><label>First</label></node>)");
+  Write(
+      "backends.xml",
+      R"(<node order="20" type="backends" group="video" backend="library.backend.fake/none"><label>B</label></node>)");
+
+  EXPECT_EQ((std::vector<std::string>{"library://test-library-directory/first.xml/"}),
+            (List("library://test-library-directory/")));
 }
