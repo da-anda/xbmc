@@ -8,6 +8,7 @@
 
 #include "library/LibraryManager.h"
 #include "library/test/FakeLibraryBackend.h"
+#include "media/LibraryItemReference.h"
 
 #include <gtest/gtest.h>
 
@@ -218,4 +219,17 @@ TEST(TestLibraryManager, AsksOnlyTheBackendsOfTheSection)
   manager.List({.kind = MEDIA::TYPE::MOVIE, .of = MEDIA::TYPE::MOVIE}, items);
   EXPECT_EQ(1u, video->requests.size());
   EXPECT_TRUE(music->requests.empty());
+}
+
+TEST(TestLibraryManager, AContentTypeIsLocalOnlyUntilAnotherBackendServesIt)
+{
+  CLibraryManager manager;
+  manager.Register(std::make_shared<CFakeLibraryBackend>(
+      std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, std::vector<std::string>{"movies", "tvshows"}));
+  EXPECT_TRUE(manager.IsLocalOnly("movies"));
+
+  manager.Register(
+      std::make_shared<CFakeLibraryBackend>("provider/1", std::vector<std::string>{"movies"}));
+  EXPECT_FALSE(manager.IsLocalOnly("movies"));
+  EXPECT_TRUE(manager.IsLocalOnly("tvshows"));
 }
