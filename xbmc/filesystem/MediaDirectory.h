@@ -10,6 +10,9 @@
 
 #include "IDirectory.h"
 
+#include <string>
+#include <string_view>
+
 namespace XFILE
 {
 /*!
@@ -22,5 +25,8 @@ public:
   bool GetDirectory(const CURL& url, CFileItemList& items) override;
   bool AllowAll() const override { return true; }
   CacheType GetCacheType(const CURL& url) const override { return CacheType::NEVER; }
+
+  //! \brief The label of a section ("movies") or a section's node ("genres"); the name if unknown.
+  static std::string LabelOf(std::string_view name);
 };
 } // namespace XFILE

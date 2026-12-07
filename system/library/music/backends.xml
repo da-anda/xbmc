@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<node order="160" type="backends" group="audio" inline="true">
+	<label>24083</label>
+	<icon>DefaultNetwork.png</icon>
+</node>

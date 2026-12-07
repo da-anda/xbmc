@@ -37,6 +37,7 @@ struct NodeInfo
 struct SectionInfo
 {
   std::string_view name;
+  MediaGroup group;
   MEDIA::TYPE itemType;
   std::vector<NodeInfo> nodes;
 };
@@ -47,6 +48,7 @@ const std::vector<SectionInfo>& SectionTable()
 {
   static const std::vector<SectionInfo> sections{
       {"movies",
+       MediaGroup::VIDEO,
        MOVIE,
        {{TITLES, MOVIE},
         {"genres", GENRE},
@@ -59,6 +61,7 @@ const std::vector<SectionInfo>& SectionTable()
         {"sets", VIDEO_COLLECTION},
         {"tags", TAG}}},
       {"tvshows",
+       MediaGroup::VIDEO,
        TV_SHOW,
        {{TITLES, TV_SHOW},
         {"genres", GENRE},
@@ -67,6 +70,7 @@ const std::vector<SectionInfo>& SectionTable()
         {"studios", STUDIO},
         {"tags", TAG}}},
       {"musicvideos",
+       MediaGroup::VIDEO,
        MUSIC_VIDEO,
        {{TITLES, MUSIC_VIDEO},
         {"genres", GENRE},
@@ -76,6 +80,7 @@ const std::vector<SectionInfo>& SectionTable()
         {"studios", STUDIO},
         {"tags", TAG}}},
       {"music",
+       MediaGroup::AUDIO,
        ALBUM,
        {{"artists", ARTIST},
         {"albums", ALBUM},
@@ -376,6 +381,12 @@ const std::vector<std::string_view>& CMediaPath::Sections()
                                                      return result;
                                                    }()};
   return names;
+}
+
+std::optional<MediaGroup> CMediaPath::GroupOf(std::string_view section)
+{
+  const SectionInfo* info{FindSection(section)};
+  return info ? std::optional{info->group} : std::nullopt;
 }
 
 std::vector<std::string_view> CMediaPath::NodesOf(std::string_view section)

@@ -189,3 +189,11 @@ TEST(TestMediaPath, RequestOfItems)
   ASSERT_TRUE(songs);
   EXPECT_EQ(Kind{SONG}, songs->kind);
 }
+
+TEST(TestMediaPath, KodisContentTypesAreVideoOrAudio)
+{
+  EXPECT_EQ(MediaGroup::VIDEO, CMediaPath::GroupOf("movies"));
+  EXPECT_EQ(MediaGroup::VIDEO, CMediaPath::GroupOf("musicvideos"));
+  EXPECT_EQ(MediaGroup::AUDIO, CMediaPath::GroupOf("music"));
+  EXPECT_EQ(std::nullopt, CMediaPath::GroupOf("homevideos"));
+}

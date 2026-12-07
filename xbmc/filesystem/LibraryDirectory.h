@@ -26,9 +26,22 @@ namespace XFILE
   private:
     /*! \brief parse the given path and return the node corresponding to this path
      \param path the library:// path to parse
+     \param generated if set, also accepts a path below a node that generates its listing (a
+     backends node), and receives the rest of the path
      \return path to the XML file or directory corresponding to this path
      */
-    std::string GetNode(const CURL& path);
+    std::string GetNode(const CURL& path, std::string* generated = nullptr);
+
+    /*! \brief Lists a type="backends" node: the library backends that serve a content type of
+     the node's group ("video", "audio"), or one backend's content types of it (\p backendId, or
+     the node's "backend" attribute).
+     \param nodePath the node's library:// path
+     \return false if there is nothing to list
+     */
+    static bool ListBackends(const tinyxml2::XMLElement& node,
+                             const std::string& nodePath,
+                             const std::string& backendId,
+                             CFileItemList& items);
 
     /*! \brief load the XML file and return a pointer to the <node> root element.
      Checks visible attribute and only returns non-NULL for valid nodes that should be visible.

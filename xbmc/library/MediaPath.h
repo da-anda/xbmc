@@ -105,6 +105,12 @@ public:
   //! \brief The sections there are, in the order they are shown.
   static const std::vector<std::string_view>& Sections();
 
+  /*!
+   * \brief The group of a section's content type: video for movies, TV shows and music videos,
+   * audio for music. Nullopt for no section.
+   */
+  static std::optional<MediaGroup> GroupOf(std::string_view section);
+
   //! \brief The nodes a section has, in the order they are shown.
   static std::vector<std::string_view> NodesOf(std::string_view section);
 

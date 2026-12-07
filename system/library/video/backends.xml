@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<node order="70" type="backends" group="video" inline="true">
+	<label>24083</label>
+	<icon>DefaultNetwork.png</icon>
+</node>

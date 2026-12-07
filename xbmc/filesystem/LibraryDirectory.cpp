@@ -12,11 +12,16 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "GUIInfoManager.h"
+#include "MediaDirectory.h"
 #include "ServiceBroker.h"
 #include "SmartPlaylistDirectory.h"
 #include "URL.h"
 #include "guilib/GUIControlFactory.h" // for label parsing
 #include "guilib/TextureManager.h"
+#include "library/ILibraryBackend.h"
+#include "library/LibraryManager.h"
+#include "library/MediaPath.h"
+#include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "profiles/ProfileManager.h"
 #include "utils/ArtTypes.h"
@@ -27,10 +32,44 @@
 #include "utils/XMLUtils.h"
 #include "utils/log.h"
 
+#include <algorithm>
 #include <cstring>
+#include <optional>
+#include <string_view>
+#include <vector>
 
 using namespace KODI;
 using namespace XFILE;
+
+namespace
+{
+//! The media group a "backends" node's group attribute names: "video" or "audio"
+std::optional<LIBRARIES::MediaGroup> GroupOf(std::string_view name)
+{
+  if (name == "video")
+    return LIBRARIES::MediaGroup::VIDEO;
+  if (name == "audio")
+    return LIBRARIES::MediaGroup::AUDIO;
+  return std::nullopt;
+}
+
+//! The content types of a backend in a media group, without the ones it has nothing of
+std::vector<std::string> ContentTypesOf(LIBRARIES::ILibraryBackend& backend,
+                                        LIBRARIES::MediaGroup group)
+{
+  std::vector<std::string> types{backend.GetContentTypes()};
+  std::erase_if(types, [&backend, group](const std::string& type)
+                { return LIBRARIES::CMediaPath::GroupOf(type) != group || !backend.Offers(type); });
+  return types;
+}
+
+void AddFolder(CFileItemList& items, const std::string& path, const std::string& label)
+{
+  auto item{std::make_shared<CFileItem>(path, true)};
+  item->SetLabel(label);
+  items.Add(item);
+}
+} // namespace
 
 CLibraryDirectory::CLibraryDirectory(void) = default;
 
@@ -38,7 +77,8 @@ CLibraryDirectory::~CLibraryDirectory(void) = default;
 
 bool CLibraryDirectory::GetDirectory(const CURL& url, CFileItemList &items)
 {
-  std::string libNode = GetNode(url);
+  std::string generated;
+  std::string libNode = GetNode(url, &generated);
   if (libNode.empty())
     return false;
 
@@ -48,6 +88,19 @@ bool CLibraryDirectory::GetDirectory(const CURL& url, CFileItemList &items)
     if (node)
     {
       std::string type = XMLUtils::GetAttribute(node, "type");
+      if (type == "backends")
+      {
+        std::string label;
+        if (XMLUtils::GetString(node, "label", label))
+          items.SetLabel(CGUIControlFactory::FilterLabel(label));
+        std::string nodePath{url.Get()};
+        URIUtils::RemoveSlashAtEnd(nodePath);
+        nodePath.resize(nodePath.size() - generated.size());
+        URIUtils::AddSlashAtEnd(nodePath);
+        return ListBackends(*node, nodePath, generated, items);
+      }
+      if (!generated.empty())
+        return false;
       if (type == "filter")
       {
         MEDIA::CLibraryQuery playlist;
@@ -137,7 +190,22 @@ bool CLibraryDirectory::GetDirectory(const CURL& url, CFileItemList &items)
       std::string folder = URIUtils::GetFileName(xml);
       const std::string path{URIUtils::AddFileToFolder(basePath, folder)};
 
-      // A node folder can show its nodes in its place instead of itself
+      CFileItemList backends;
+      const bool listsBackends{XMLUtils::GetAttribute(node, "type") == "backends"};
+      // Without a backend to list, the node is left out
+      if (listsBackends && !ListBackends(*node, path + "/", "", backends))
+        continue;
+
+      // A node folder or a backends node can show its nodes in its place instead of itself
+      if (listsBackends && node->BoolAttribute("inline"))
+      {
+        for (const auto& child : backends)
+        {
+          child->SetProgramCount(order);
+          items.Add(child);
+        }
+        continue;
+      }
       if (nodes[i]->IsFolder() && node->BoolAttribute("inline"))
       {
         CFileItemList children;
@@ -165,6 +233,52 @@ bool CLibraryDirectory::GetDirectory(const CURL& url, CFileItemList &items)
   return true;
 }
 
+bool CLibraryDirectory::ListBackends(const tinyxml2::XMLElement& node,
+                                     const std::string& nodePath,
+                                     const std::string& backendId,
+                                     CFileItemList& items)
+{
+  const std::string groupName{XMLUtils::GetAttribute(&node, "group")};
+  const std::optional<LIBRARIES::MediaGroup> group{GroupOf(groupName)};
+  if (!group)
+  {
+    CLog::Log(LOGERROR, "type=\"backends\" node {} has no group \"video\" or \"audio\"", nodePath);
+    return false;
+  }
+  const std::string pinned{XMLUtils::GetAttribute(&node, "backend")};
+  const auto& manager{CServiceBroker::GetLibraryManager()};
+
+  // One backend: its content types of the group
+  if (!pinned.empty() || !backendId.empty())
+  {
+    if (!pinned.empty() && !backendId.empty())
+      return false;
+    const auto backend{manager.GetBackend(pinned.empty() ? backendId : pinned)};
+    if (!backend || MEDIA::IsLocalLibrary(backend->GetId()))
+      return false;
+    for (const std::string& type : ContentTypesOf(*backend, *group))
+      AddFolder(items, LIBRARIES::CMediaPath::OfBackend(backend->GetId(), type).ToString(),
+                CMediaDirectory::LabelOf(type));
+    return !items.IsEmpty();
+  }
+
+  // Every backend with content types of the group; one with a single one opens it directly
+  for (const auto& backend : manager.GetBackends())
+  {
+    if (MEDIA::IsLocalLibrary(backend->GetId()))
+      continue;
+    const std::vector<std::string> types{ContentTypesOf(*backend, *group)};
+    if (types.empty())
+      continue;
+    AddFolder(items,
+              types.size() == 1
+                  ? LIBRARIES::CMediaPath::OfBackend(backend->GetId(), types.front()).ToString()
+                  : URIUtils::AddFileToFolder(nodePath, backend->GetId() + "/"),
+              backend->GetName());
+  }
+  return !items.IsEmpty();
+}
+
 tinyxml2::XMLElement* CLibraryDirectory::LoadXML(const std::string& xmlFile)
 {
   if (!CFileUtils::Exists(xmlFile))
@@ -189,16 +303,18 @@ tinyxml2::XMLElement* CLibraryDirectory::LoadXML(const std::string& xmlFile)
 
 bool CLibraryDirectory::Exists(const CURL& url)
 {
-  return !GetNode(url).empty();
+  std::string generated;
+  return !GetNode(url, &generated).empty();
 }
 
-std::string CLibraryDirectory::GetNode(const CURL& url)
+std::string CLibraryDirectory::GetNode(const CURL& url, std::string* generated)
 {
-  std::string libDir = URIUtils::AddFileToFolder(m_profileManager->GetLibraryFolder(), url.GetHostName() + "/");
-  if (!CDirectory::Exists(libDir))
-    libDir = URIUtils::AddFileToFolder("special://xbmc/system/library/", url.GetHostName() + "/");
+  std::string root =
+      URIUtils::AddFileToFolder(m_profileManager->GetLibraryFolder(), url.GetHostName() + "/");
+  if (!CDirectory::Exists(root))
+    root = URIUtils::AddFileToFolder("special://xbmc/system/library/", url.GetHostName() + "/");
 
-  libDir = URIUtils::AddFileToFolder(libDir, url.GetFileName());
+  std::string libDir = URIUtils::AddFileToFolder(root, url.GetFileName());
 
   // is this a virtual node (aka actual folder on disk?)
   if (CDirectory::Exists(libDir))
@@ -211,5 +327,22 @@ std::string CLibraryDirectory::GetNode(const CURL& url)
   if (CFileUtils::Exists(xmlNode))
     return xmlNode;
 
+  // or a path below a node that generates its listing, such as a backends node?
+  if (generated)
+  {
+    std::vector<std::string> segments{StringUtils::Split(url.GetFileName(), '/')};
+    std::erase(segments, std::string{});
+    std::string node{root};
+    for (size_t i = 0; i + 1 < segments.size(); ++i)
+    {
+      node = URIUtils::AddFileToFolder(node, segments[i]);
+      if (URIUtils::HasExtension(node, ".xml") && CFileUtils::Exists(node))
+      {
+        *generated = StringUtils::Join(
+            std::vector<std::string>(segments.begin() + i + 1, segments.end()), "/");
+        return node;
+      }
+    }
+  }
   return "";
 }
