@@ -105,6 +105,7 @@ const DatabaseUtils::View* DatabaseUtils::ViewOf(KODI::MEDIA::TYPE mediaType)
       named(Field::TOTAL_DISCS,    "albumview.iDiscTotal",         CMusicDatabase::album_iTotalDiscs),
       named(Field::ALBUM_STATUS,   "albumview.strReleaseStatus",   CMusicDatabase::album_strReleaseStatus),
       named(Field::ALBUM_DURATION, "albumview.iAlbumDuration",     CMusicDatabase::album_iAlbumDuration),
+      named(Field::RELEASE_TYPE,   "albumview.strReleaseType",     CMusicDatabase::album_strReleaseType),
   };
 
   static constexpr std::array SONG_COLUMNS{
@@ -135,6 +136,7 @@ const DatabaseUtils::View* DatabaseUtils::ViewOf(KODI::MEDIA::TYPE mediaType)
       named(Field::DATE_MODIFIED,      "songview.dateModified",       CMusicDatabase::song_dateModified),
       named(Field::DISC_TITLE,         "songview.strDiscSubtitle"),
       named(Field::BPM,                "songview.iBPM",               CMusicDatabase::song_iBPM),
+      named(Field::RELEASE_TYPE,       "songview.strAlbumReleaseType", CMusicDatabase::song_strAlbumReleaseType),
       named(Field::MUSIC_BITRATE,      "songview.iBitRate",           CMusicDatabase::song_iBitRate),
       named(Field::SAMPLE_RATE,        "songview.iSampleRate",        CMusicDatabase::song_iSampleRate),
       named(Field::NUMBER_OF_CHANNELS, "songview.iChannels",          CMusicDatabase::song_iChannels),

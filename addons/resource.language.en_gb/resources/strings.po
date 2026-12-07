@@ -24283,7 +24283,13 @@ msgctxt "#38083"
 msgid "Added to playlist to play next"
 msgstr ""
 
-#empty strings from id 38084 to 38099
+#. A smart playlist rule field: whether an album is an album or a single
+#: xbmc/media/LibraryQueryRule.cpp
+msgctxt "#38084"
+msgid "Release type"
+msgstr ""
+
+#empty strings from id 38085 to 38099
 #strings 38084 to 38099 reserved for music library
 
 #. Description of section #14200 "Player""
