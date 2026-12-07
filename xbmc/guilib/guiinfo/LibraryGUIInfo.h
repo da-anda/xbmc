@@ -44,10 +44,14 @@ public:
                const CGUIInfo& info) const override;
 
   bool GetLibraryBool(int condition) const;
-  void SetLibraryBool(int condition, bool value);
+  //! \brief Forgets whether the library has the content a condition asks about; asked again next.
+  void ResetLibraryBool(int condition);
   void ResetLibraryBools();
 
 private:
+  //! Forgets the answers kept from before the library backends last changed
+  void ForgetOutdated() const;
+
   //! Whether the library has content of a kind, asked of its database the first time
   bool HasContent(std::size_t kind) const;
 
@@ -57,6 +61,9 @@ private:
   //Count of artists in music library contributing to song by role e.g. composers, conductors etc.
   //For checking visibility of custom nodes for a role.
   mutable std::vector<std::pair<std::string, int>> m_libraryRoleCounts;
+
+  //! The library backends' change count the kept answers are from
+  mutable unsigned int m_backendChanges{0};
 };
 
 } // namespace KODI::GUILIB::GUIINFO

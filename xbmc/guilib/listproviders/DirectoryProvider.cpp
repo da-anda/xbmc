@@ -19,6 +19,7 @@
 #include "interfaces/AnnouncementManager.h"
 #include "interfaces/IAnnouncer.h"
 #include "jobs/JobManager.h"
+#include "library/LibraryManager.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/MusicThumbLoader.h"
 #include "pictures/PictureThumbLoader.h"
@@ -216,6 +217,19 @@ public:
   }
 };
 
+//! Lists library content, which changes when a library backend comes online or goes offline
+class CLibrarySubscriber : public CDirectoryProvider::CSubscriber
+{
+public:
+  explicit CLibrarySubscriber(ISubscriberCallback& invalidate)
+    : CDirectoryProvider::CSubscriber(invalidate)
+  {
+    CServiceBroker::GetLibraryManager().Events().Subscribe(
+        this, [this](const LIBRARIES::BackendsChanged& /*event*/) { OnEventPublished(); });
+  }
+  ~CLibrarySubscriber() override { CServiceBroker::GetLibraryManager().Events().Unsubscribe(this); }
+};
+
 std::unique_ptr<CDirectoryProvider::CSubscriber> GetSubscriber(const std::string& url,
                                                                ISubscriberCallback& invalidate)
 {
@@ -225,6 +239,9 @@ std::unique_ptr<CDirectoryProvider::CSubscriber> GetSubscriber(const std::string
     return std::make_unique<CPVRSubscriber>(invalidate);
   else if (URIUtils::IsProtocol(url, "favourites"))
     return std::make_unique<CFavouritesSubscriber>(invalidate);
+  else if (URIUtils::IsProtocol(url, "media") || URIUtils::IsProtocol(url, "library") ||
+           URIUtils::HasExtension(url, ".xsp"))
+    return std::make_unique<CLibrarySubscriber>(invalidate);
   else
     return std::make_unique<CDirectoryProvider::CSubscriber>(invalidate);
 }
