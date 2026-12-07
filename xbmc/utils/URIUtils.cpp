@@ -1804,6 +1804,7 @@ bool URIUtils::IsLibraryContent(const std::string &strFile)
   return (IsProtocol(strFile, "library") ||
           IsProtocol(strFile, "videodb") ||
           IsProtocol(strFile, "musicdb") ||
+          IsProtocol(strFile, "media") ||
           StringUtils::EndsWith(strFile, ".xsp"));
 }
 

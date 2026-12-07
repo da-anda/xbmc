@@ -1,0 +1,123 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#pragma once
+
+#include "library/LibraryNode.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace KODI::LIBRARIES
+{
+
+/*!
+ * \brief A media:// path: the libraries of the library backends.
+ *
+ * - media://                                    the ways to browse ("backends")
+ * - media://backends/                           every backend instance
+ * - media://backends/<provider>/<instance>/     the ways to browse an instance
+ * - media://backends/<provider>/<instance>/content/<section>/<node>/[<value>/]
+ *                                               browse paths: nodes without an identity of their
+ *                                               own, such as a section's titles or genres, and
+ *                                               the items of a genre, year or person
+ * - media://backends/<provider>/<instance>/items/<type>/<id>[/]
+ *                                               identity paths: a node of the instance that has an
+ *                                               id, such as a TV show, a season or a movie; the
+ *                                               same wherever it is listed. Folders end with "/".
+ * - media://backends/<provider>/<instance>/views/...  reserved for the backend's own structure
+ *
+ * Sections are "movies", "tvshows", "musicvideos" and "music"; nodes are "titles", "genres",
+ * "years", "actors", ... as the section has them. A query is the "filter" option.
+ */
+class CMediaPath
+{
+public:
+  enum class Level
+  {
+    ROOT,
+    BACKENDS,
+    INSTANCE,
+    //! An instance's content: the content types it serves, browsed by Kodi's nodes
+    CONTENT,
+    //! Reserved
+    VIEWS,
+    //! A section's nodes
+    SECTION,
+    //! A section's node, or a value of it
+    NODE,
+    //! A node with an identity
+    ITEM,
+  };
+
+  static std::optional<CMediaPath> Parse(std::string_view path);
+
+  /*!
+   * \brief A backend instance's listing of a section's node; without a section the instance, and
+   * without a backend every instance.
+   */
+  static CMediaPath OfBackend(std::string_view backend,
+                              std::string_view section = {},
+                              std::string_view node = {});
+
+  //! \brief The identity path of a node, a folder when \p folder.
+  static std::string IdentityPath(const MEDIA::ItemReference& reference, bool folder);
+
+  //! \brief Whether nodes of a type have an identity path: those that have an id of their own.
+  static bool HasIdentityPath(MEDIA::TYPE type);
+
+  //! \brief Whether a node of a type has children, such as a TV show's seasons.
+  static bool HasChildren(MEDIA::TYPE type);
+
+  std::string ToString() const;
+
+  /*!
+   * \brief The path of a value of this node, such as a genre of the genres. It keeps the node's
+   * filter: the items of the value are narrowed as the node's values are.
+   */
+  std::string ValuePath(std::string_view value) const;
+
+  Level GetLevel() const { return m_level; }
+  //! "<provider>/<instance>"
+  const std::string& GetBackend() const { return m_backend; }
+  const std::string& GetSection() const { return m_section; }
+  const std::string& GetNode() const { return m_node; }
+  //! The value of a node, or the id of an item
+  const std::string& GetId() const { return m_id; }
+  //! The type name of an item, also one Kodi doesn't know
+  const std::string& GetType() const { return m_type; }
+  const std::string& GetFilter() const { return m_filter; }
+  void SetFilter(std::string filter) { m_filter = std::move(filter); }
+
+  /*!
+   * \brief The listing this path asks for, without the query. Nullopt for a level above a node and
+   * for an item that has no children.
+   */
+  std::optional<ListRequest> ToRequest() const;
+
+  //! \brief The sections there are, in the order they are shown.
+  static const std::vector<std::string_view>& Sections();
+
+  //! \brief The nodes a section has, in the order they are shown.
+  static std::vector<std::string_view> NodesOf(std::string_view section);
+
+  bool operator==(const CMediaPath&) const = default;
+
+private:
+  Level m_level{Level::ROOT};
+  std::string m_backend;
+  std::string m_section;
+  std::string m_node;
+  std::string m_type;
+  std::string m_id;
+  std::string m_filter;
+};
+
+} // namespace KODI::LIBRARIES

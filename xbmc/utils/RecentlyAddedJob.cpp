@@ -45,7 +45,7 @@ namespace
 //! Lists the items of a type added last to every library, newest first
 bool ListAddedLast(KODI::MEDIA::TYPE type, CFileItemList& items)
 {
-  const KODI::LIBRARIES::ListRequest request{.type = type,
+  const KODI::LIBRARIES::ListRequest request{.kind = type,
                                              .sorting = {.sortBy = SortBy::DATE_ADDED,
                                                          .sortOrder = SortOrder::DESCENDING,
                                                          .limitEnd = NUM_ITEMS}};

@@ -169,6 +169,7 @@ const PathKind PathKinds[] = {
     {"videodb://movies/titles/", {"IsVideoDb", "IsLibraryContent", "IsURL"}},
     {"musicdb://genres/", {"IsMusicDb", "IsLibraryContent", "IsURL"}},
     {"library://video/movies/titles.xml/", {"IsLibraryFolder", "IsLibraryContent", "IsURL"}},
+    {"media://movies/titles/", {"IsLibraryContent", "IsURL"}},
     {"special://profile/playlists/video/Action.xsp", {"IsSpecial", "IsLibraryContent", "IsHD", "IsURL"}},
     // Add-ons and virtual sources
     {"plugin://plugin.video.foo/", {"IsPlugin", "IsURL"}},

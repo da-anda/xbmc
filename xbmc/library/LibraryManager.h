@@ -13,7 +13,9 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace KODI::LIBRARIES
@@ -33,6 +35,11 @@ public:
    */
   void Register(const std::shared_ptr<ILibraryBackend>& backend);
 
+  void Unregister(std::string_view id);
+
+  //! \brief The backend with this id; null if there is none.
+  std::shared_ptr<ILibraryBackend> GetBackend(std::string_view id) const;
+
   std::vector<std::shared_ptr<ILibraryBackend>> GetBackends() const;
 
   /*!
@@ -41,6 +48,13 @@ public:
    * \return false if no backend answered
    */
   bool List(const ListRequest& request, CFileItemList& items) const;
+
+  /*!
+   * \brief One item of a backend, with the details asked for. Waits for the backend.
+   * \return null if there is no such backend, or it doesn't have the item
+   */
+  std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
+                                     const std::set<Detail>& details = {}) const;
 
   /*!
    * \brief Whether any backend has content of a kind.

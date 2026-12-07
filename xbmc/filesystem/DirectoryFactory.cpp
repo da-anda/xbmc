@@ -28,6 +28,7 @@
 #include "ISO9660Directory.h"
 #endif
 #include "LibraryDirectory.h"
+#include "MediaDirectory.h"
 #include "MultiPathDirectory.h"
 #include "MusicDatabaseDirectory.h"
 #include "MusicSearchDirectory.h"
@@ -167,6 +168,8 @@ IDirectory* CDirectoryFactory::Create(const CURL& url)
   if (url.IsProtocol("musicsearch")) return new CMusicSearchDirectory();
   if (url.IsProtocol("videodb")) return new CVideoDatabaseDirectory();
   if (url.IsProtocol("library")) return new CLibraryDirectory();
+  if (url.IsProtocol("media"))
+      return new CMediaDirectory();
   if (url.IsProtocol("favourites"))
     return new CFavouritesDirectory();
 #ifdef HAVE_LIBBLURAY

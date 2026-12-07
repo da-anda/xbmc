@@ -1,0 +1,191 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#include "library/LibraryNode.h"
+#include "library/MediaPath.h"
+
+#include <gtest/gtest.h>
+
+using namespace KODI;
+using namespace KODI::LIBRARIES;
+using Level = CMediaPath::Level;
+using enum MEDIA::TYPE;
+
+namespace
+{
+CMediaPath Parsed(std::string_view path)
+{
+  const std::optional<CMediaPath> parsed{CMediaPath::Parse(path)};
+  EXPECT_TRUE(parsed) << path;
+  return parsed.value_or(CMediaPath{});
+}
+} // namespace
+
+TEST(TestMediaPath, Levels)
+{
+  EXPECT_EQ(Level::ROOT, Parsed("media://").GetLevel());
+  EXPECT_EQ(Level::BACKENDS, Parsed("media://backends/").GetLevel());
+  EXPECT_EQ(Level::INSTANCE, Parsed("media://backends/library.backend.test/srv1/").GetLevel());
+  EXPECT_EQ(Level::CONTENT,
+            Parsed("media://backends/library.backend.test/srv1/content/").GetLevel());
+  EXPECT_EQ(Level::VIEWS, Parsed("media://backends/library.backend.test/srv1/views/").GetLevel());
+  EXPECT_EQ(Level::SECTION, Parsed("media://backends/p/i/content/movies/").GetLevel());
+  EXPECT_EQ(Level::NODE, Parsed("media://backends/p/i/content/movies/genres/").GetLevel());
+  EXPECT_EQ(Level::NODE, Parsed("media://backends/p/i/content/movies/genres/g1/").GetLevel());
+  EXPECT_EQ(Level::ITEM, Parsed("media://backends/p/i/items/tvshow/s1/").GetLevel());
+}
+
+TEST(TestMediaPath, Invalid)
+{
+  EXPECT_FALSE(CMediaPath::Parse("videodb://movies/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://movies/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/provider/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/provider/1/other/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/nosuchsection/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/movies/nosuchnode/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/tvshow/s1/se1/"));
+  // A node with an identity isn't reached below its listing
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/tvshows/titles/s1/"));
+}
+
+TEST(TestMediaPath, Parts)
+{
+  const CMediaPath value{Parsed("media://backends/library.backend.test/srv1/content/movies/genres/"
+                                "Science%20Fiction/")};
+  EXPECT_EQ("library.backend.test/srv1", value.GetBackend());
+  EXPECT_EQ("movies", value.GetSection());
+  EXPECT_EQ("genres", value.GetNode());
+  EXPECT_EQ("Science Fiction", value.GetId());
+
+  const CMediaPath item{Parsed("media://backends/p/i/items/season/a%2Fb/")};
+  EXPECT_EQ("season", item.GetType());
+  EXPECT_EQ("a/b", item.GetId());
+}
+
+TEST(TestMediaPath, RoundTrip)
+{
+  for (const char* path :
+       {"media://", "media://backends/", "media://backends/p/i/", "media://backends/p/i/content/",
+        "media://backends/p/i/content/movies/titles/",
+        "media://backends/p/i/content/movies/genres/Science%20Fiction/",
+        "media://backends/p/i/items/tvshow/s1/", "media://backends/p/i/views/"})
+  {
+    EXPECT_EQ(path, Parsed(path).ToString());
+  }
+}
+
+TEST(TestMediaPath, Filter)
+{
+  CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "titles")};
+  path.SetFilter(R"({"type":"movies"})");
+  const CMediaPath parsed{Parsed(path.ToString())};
+  EXPECT_EQ(R"({"type":"movies"})", parsed.GetFilter());
+  EXPECT_EQ("titles", parsed.GetNode());
+}
+
+TEST(TestMediaPath, IdentityPathsDontDependOnTheListing)
+{
+  EXPECT_EQ("media://backends/p/i/items/tvshow/s1/",
+            CMediaPath::IdentityPath({"p/i", TV_SHOW, "s1"}, true));
+  EXPECT_EQ("media://backends/p/i/items/movie/m%201",
+            CMediaPath::IdentityPath({"p/i", MOVIE, "m 1"}, false));
+}
+
+TEST(TestMediaPath, ABackendsOwnTypeHasAnIdentityPath)
+{
+  const MEDIA::ItemReference rom{"p/i", MEDIA::MediaType::Of("x-rom"), "r1"};
+  ASSERT_TRUE(CMediaPath::HasIdentityPath(rom.type));
+  EXPECT_EQ("media://backends/p/i/items/x-rom/r1", CMediaPath::IdentityPath(rom, false));
+
+  const CMediaPath path{Parsed("media://backends/p/i/items/x-rom/r1")};
+  EXPECT_EQ(Level::ITEM, path.GetLevel());
+  EXPECT_EQ("x-rom", path.GetType());
+  // Its children aren't known until custom types can be collections
+  EXPECT_FALSE(path.ToRequest());
+
+  // A name that is neither Kodi's nor a backend's own type
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/rom/r1"));
+}
+
+TEST(TestMediaPath, ValuePath)
+{
+  const CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "genres")};
+  EXPECT_EQ("media://backends/p/i/content/movies/genres/Action/", path.ValuePath("Action"));
+
+  CMediaPath filtered{path};
+  filtered.SetFilter(R"({"type":"movies"})");
+  const CMediaPath value{Parsed(filtered.ValuePath("Action"))};
+  EXPECT_EQ("Action", value.GetId());
+  EXPECT_EQ(R"({"type":"movies"})", value.GetFilter());
+}
+
+TEST(TestMediaPath, RequestOfTitles)
+{
+  const std::optional<ListRequest> request{
+      Parsed("media://backends/p/i/content/movies/titles/").ToRequest()};
+  ASSERT_TRUE(request);
+  EXPECT_EQ(Kind{MOVIE}, request->kind);
+  EXPECT_EQ(MOVIE, request->of);
+  EXPECT_FALSE(request->parent);
+
+  // A movie has no children
+  EXPECT_FALSE(Parsed("media://backends/p/i/items/movie/m1").ToRequest());
+}
+
+TEST(TestMediaPath, RequestOfValues)
+{
+  const std::optional<ListRequest> genres{
+      Parsed("media://backends/p/i/content/movies/genres/").ToRequest()};
+  ASSERT_TRUE(genres);
+  EXPECT_EQ(Kind{GENRE}, genres->kind);
+  EXPECT_EQ(MOVIE, genres->of);
+
+  const std::optional<ListRequest> ofGenre{
+      Parsed("media://backends/p/i/content/movies/genres/g1/").ToRequest()};
+  ASSERT_TRUE(ofGenre);
+  EXPECT_EQ(Kind{MOVIE}, ofGenre->kind);
+  EXPECT_EQ((Node{{"p/i", GENRE, "g1"}, Kind{GENRE}}), ofGenre->parent);
+
+  const std::optional<ListRequest> ofYear{
+      Parsed("media://backends/p/i/content/tvshows/years/1999/").ToRequest()};
+  ASSERT_TRUE(ofYear);
+  EXPECT_EQ(Kind{TV_SHOW}, ofYear->kind);
+  EXPECT_EQ((Node{{"p/i", NONE, "1999"}, Kind{Facet::YEAR}}), ofYear->parent);
+
+  const std::optional<ListRequest> directed{
+      Parsed("media://backends/p/i/content/movies/directors/p1/").ToRequest()};
+  ASSERT_TRUE(directed);
+  EXPECT_EQ(Kind{MOVIE}, directed->kind);
+  EXPECT_EQ((Node{{"p/i", NONE, "p1"}, Kind{Facet::PERSON, std::string{ROLE::DIRECTOR}}}),
+            directed->parent);
+}
+
+TEST(TestMediaPath, RequestOfItems)
+{
+  const std::optional<ListRequest> seasons{
+      Parsed("media://backends/p/i/items/tvshow/s1/").ToRequest()};
+  ASSERT_TRUE(seasons);
+  EXPECT_EQ(Kind{SEASON}, seasons->kind);
+  EXPECT_EQ((Node{{"p/i", TV_SHOW, "s1"}, Kind{TV_SHOW}}), seasons->parent);
+
+  const std::optional<ListRequest> episodes{
+      Parsed("media://backends/p/i/items/season/se1/").ToRequest()};
+  ASSERT_TRUE(episodes);
+  EXPECT_EQ(Kind{EPISODE}, episodes->kind);
+
+  const std::optional<ListRequest> setMovies{
+      Parsed("media://backends/p/i/items/set/c1/").ToRequest()};
+  ASSERT_TRUE(setMovies);
+  EXPECT_EQ(Kind{MOVIE}, setMovies->kind);
+
+  const std::optional<ListRequest> songs{
+      Parsed("media://backends/p/i/items/album/al1/").ToRequest()};
+  ASSERT_TRUE(songs);
+  EXPECT_EQ(Kind{SONG}, songs->kind);
+}

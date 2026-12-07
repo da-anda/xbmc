@@ -1049,7 +1049,8 @@ bool CURL::HasEncodedFilename() const
 
 bool CURL::IsLibraryContent() const
 {
-  return (IsLibraryFolder() || IsVideoDb() || IsMusicDb() || HasExtension(".xsp"));
+  return (IsLibraryFolder() || IsVideoDb() || IsMusicDb() || IsProtocol("media") ||
+          HasExtension(".xsp"));
 }
 
 bool CURL::IsBDFile() const

@@ -8,24 +8,111 @@
 
 #pragma once
 
+#include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
 #include "utils/SortUtils.h"
 
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace KODI::MEDIA
+{
+class CLibraryQuery;
+}
+
 /*!
- * \brief The browse model of the library backends. Every listing is "the children of a node, of a
- * kind, narrowed by a query"; special listings such as the items added last are such listings
- * with an order and a limit.
+ * \brief The browse model of the library backends. A library is a tree of nodes: collections
+ * (genre, set, TV show, season, artist, album, person, year, ...) and items (movie, episode,
+ * song, ...). Every listing is "the children of a node, of a kind, narrowed by a query"; special
+ * listings such as the items added last are such listings with an order and a limit.
  */
 namespace KODI::LIBRARIES
 {
 
+/*!
+ * \brief The roles a person can have on an item. A role belongs to the link between a person and
+ * an item, so one person can have several, also on the same item.
+ */
+namespace ROLE
+{
+inline constexpr std::string_view ACTOR{"actor"};
+inline constexpr std::string_view DIRECTOR{"director"};
+inline constexpr std::string_view WRITER{"writer"};
+inline constexpr std::string_view ARTIST{"artist"};
+} // namespace ROLE
+
+//! \brief A kind of node that is no media type.
+enum class Facet
+{
+  NONE,
+  //! A person in any role: actor, director, artist, composer, ...
+  PERSON,
+  YEAR,
+};
+
+//! \brief What a node is: a media type, or a facet; for a person the role it is listed in.
+struct Kind
+{
+  Kind() = default;
+  Kind(MEDIA::TYPE type) : type(type) {}
+  Kind(MEDIA::MediaType type) : type(std::move(type)) {}
+  Kind(Facet facet, std::string role = {}) : facet(facet), role(std::move(role)) {}
+
+  //! NONE for a facet
+  MEDIA::MediaType type{MEDIA::TYPE::NONE};
+  Facet facet{Facet::NONE};
+  //! Only for a person; empty for any role
+  std::string role;
+
+  bool operator==(const Kind&) const = default;
+};
+
+//! \brief A node of a backend's tree: the item it is, and what kind of node it is.
+struct Node
+{
+  //! The backend and the id; the id of a year is the year
+  MEDIA::ItemReference reference;
+  Kind kind{};
+
+  bool operator==(const Node&) const = default;
+};
+
+/*!
+ * \brief What a listed item can carry beyond what every listing gives.
+ */
+enum class Detail
+{
+  CAST,
+  RATINGS,
+  TAGS,
+  UNIQUE_IDS,
+  STREAM_DETAILS,
+  SHOW_LINKS,
+  //! Where an episode starts in a file holding several
+  BOOKMARK,
+};
+
 //! \brief What a listing asks a backend for.
 struct ListRequest
 {
-  //! What is listed
-  MEDIA::MediaType type{MEDIA::TYPE::NONE};
+  //! What is listed: movies, genres, people as directors, ...
+  Kind kind{};
+  //! The media type the listed items are, or for collections are of: MOVIE for movie genres
+  MEDIA::MediaType of{MEDIA::TYPE::NONE};
+  //! The node whose children are listed, such as a TV show's seasons; nullopt for the top level
+  std::optional<Node> parent{};
+  //! Narrows the listed items; null for all of them. Owned by the caller.
+  const MEDIA::CLibraryQuery* query{nullptr};
   //! The order and the page (limitStart, limitEnd) of the listing
-  SortDescription sorting;
+  SortDescription sorting{};
+  //! Only the items with these ids, such as items that changed; empty for any
+  std::vector<std::string> ids{};
+  //! What the items carry beyond what every listing gives; empty for that only
+  std::set<Detail> details{};
 };
 
 } // namespace KODI::LIBRARIES

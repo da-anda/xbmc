@@ -1,0 +1,392 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#include "MediaPath.h"
+
+#include "URL.h"
+#include "utils/StringUtils.h"
+#include "utils/UrlOptions.h"
+#include "utils/Variant.h"
+
+#include <algorithm>
+
+namespace KODI::LIBRARIES
+{
+namespace
+{
+constexpr std::string_view SCHEME{"media://"};
+constexpr std::string_view BACKENDS{"backends"};
+constexpr std::string_view CONTENT{"content"};
+constexpr std::string_view ITEMS{"items"};
+constexpr std::string_view VIEWS{"views"};
+constexpr std::string_view TITLES{"titles"};
+
+struct NodeInfo
+{
+  std::string_view name;
+  MEDIA::TYPE type;
+  Facet facet{Facet::NONE};
+  std::string_view role{};
+};
+
+struct SectionInfo
+{
+  std::string_view name;
+  MEDIA::TYPE itemType;
+  std::vector<NodeInfo> nodes;
+};
+
+using enum MEDIA::TYPE;
+
+const std::vector<SectionInfo>& SectionTable()
+{
+  static const std::vector<SectionInfo> sections{
+      {"movies",
+       MOVIE,
+       {{TITLES, MOVIE},
+        {"genres", GENRE},
+        {"years", NONE, Facet::YEAR},
+        {"actors", NONE, Facet::PERSON, ROLE::ACTOR},
+        {"directors", NONE, Facet::PERSON, ROLE::DIRECTOR},
+        {"writers", NONE, Facet::PERSON, ROLE::WRITER},
+        {"studios", STUDIO},
+        {"countries", COUNTRY},
+        {"sets", VIDEO_COLLECTION},
+        {"tags", TAG}}},
+      {"tvshows",
+       TV_SHOW,
+       {{TITLES, TV_SHOW},
+        {"genres", GENRE},
+        {"years", NONE, Facet::YEAR},
+        {"actors", NONE, Facet::PERSON, ROLE::ACTOR},
+        {"studios", STUDIO},
+        {"tags", TAG}}},
+      {"musicvideos",
+       MUSIC_VIDEO,
+       {{TITLES, MUSIC_VIDEO},
+        {"genres", GENRE},
+        {"years", NONE, Facet::YEAR},
+        {"artists", NONE, Facet::PERSON, ROLE::ARTIST},
+        {"directors", NONE, Facet::PERSON, ROLE::DIRECTOR},
+        {"studios", STUDIO},
+        {"tags", TAG}}},
+      {"music",
+       ALBUM,
+       {{"artists", ARTIST},
+        {"albums", ALBUM},
+        {"songs", SONG},
+        {"genres", GENRE},
+        {"years", NONE, Facet::YEAR}}},
+  };
+  return sections;
+}
+
+const SectionInfo* FindSection(std::string_view name)
+{
+  const auto& sections{SectionTable()};
+  const auto it{std::ranges::find(sections, name, &SectionInfo::name)};
+  return it != sections.end() ? &*it : nullptr;
+}
+
+const NodeInfo* FindNode(const SectionInfo& section, std::string_view name)
+{
+  const auto it{std::ranges::find(section.nodes, name, &NodeInfo::name)};
+  return it != section.nodes.end() ? &*it : nullptr;
+}
+
+Kind KindOf(const NodeInfo& node)
+{
+  if (node.facet != Facet::NONE)
+    return Kind{node.facet, std::string{node.role}};
+  return Kind{node.type};
+}
+
+//! The type of the children of a node of \p type; NONE for a node without children
+MEDIA::TYPE ChildTypeOf(MEDIA::TYPE type)
+{
+  switch (type)
+  {
+    case TV_SHOW:
+      return SEASON;
+    case SEASON:
+      return EPISODE;
+    case ARTIST:
+      return ALBUM;
+    case ALBUM:
+      return SONG;
+    case VIDEO_COLLECTION:
+      return MOVIE;
+    default:
+      return NONE;
+  }
+}
+
+std::vector<std::string> SplitSegments(std::string_view path)
+{
+  std::vector<std::string> segments;
+  for (const std::string& segment : StringUtils::Split(std::string{path}, '/'))
+  {
+    if (!segment.empty())
+      segments.push_back(CURL::Decode(segment));
+  }
+  return segments;
+}
+
+std::string Encoded(std::string_view segment)
+{
+  return CURL::Encode(std::string{segment});
+}
+} // namespace
+
+std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
+{
+  if (!StringUtils::StartsWithNoCase(path, SCHEME))
+    return std::nullopt;
+  path.remove_prefix(SCHEME.size());
+
+  CMediaPath result;
+  if (const size_t options{path.find('?')}; options != std::string_view::npos)
+  {
+    CVariant filter;
+    if (CUrlOptions{std::string{path.substr(options)}}.GetOption("filter", filter))
+      result.m_filter = filter.asString();
+    path = path.substr(0, options);
+  }
+
+  const std::vector<std::string> segments{SplitSegments(path)};
+  if (segments.empty())
+    return result;
+  if (segments[0] != BACKENDS)
+    return std::nullopt;
+
+  result.m_level = Level::BACKENDS;
+  if (segments.size() == 1)
+    return result;
+  if (segments.size() < 3)
+    return std::nullopt;
+  result.m_backend = segments[1] + "/" + segments[2];
+  result.m_level = Level::INSTANCE;
+  if (segments.size() == 3)
+    return result;
+
+  if (segments[3] == VIEWS)
+  {
+    result.m_level = Level::VIEWS;
+    return result;
+  }
+
+  if (segments[3] == ITEMS)
+  {
+    if (segments.size() != 6)
+      return std::nullopt;
+    // Kodi's types and those a backend defines; another name could later become one of Kodi's
+    if (MEDIA::MediaType::Of(segments[4]) == MEDIA::TYPE::NONE)
+      return std::nullopt;
+    result.m_level = Level::ITEM;
+    result.m_type = segments[4];
+    result.m_id = segments[5];
+    return result;
+  }
+
+  if (segments[3] != CONTENT)
+    return std::nullopt;
+  result.m_level = Level::CONTENT;
+  if (segments.size() == 4)
+    return result;
+
+  const SectionInfo* section{FindSection(segments[4])};
+  if (!section)
+    return std::nullopt;
+  result.m_section = section->name;
+  result.m_level = Level::SECTION;
+  if (segments.size() == 5)
+    return result;
+
+  const NodeInfo* node{FindNode(*section, segments[5])};
+  if (!node)
+    return std::nullopt;
+  result.m_node = node->name;
+  result.m_level = Level::NODE;
+  if (segments.size() == 6)
+    return result;
+
+  // Nodes with an identity are reached by their identity path, not below their listing
+  if (segments.size() != 7 || HasIdentityPath(node->type))
+    return std::nullopt;
+  result.m_id = segments[6];
+  return result;
+}
+
+CMediaPath CMediaPath::OfBackend(std::string_view backend,
+                                 std::string_view section,
+                                 std::string_view node)
+{
+  CMediaPath path;
+  path.m_backend = backend;
+  path.m_section = section;
+  path.m_node = node;
+  if (backend.empty())
+    path.m_level = Level::BACKENDS;
+  else if (section.empty())
+    path.m_level = Level::INSTANCE;
+  else
+    path.m_level = node.empty() ? Level::SECTION : Level::NODE;
+  return path;
+}
+
+std::string CMediaPath::IdentityPath(const MEDIA::ItemReference& reference, bool folder)
+{
+  CMediaPath path{OfBackend(reference.backend)};
+  path.m_level = Level::ITEM;
+  path.m_type = MEDIA::NameOf(reference.type);
+  path.m_id = reference.id;
+  std::string result{path.ToString()};
+  if (!folder)
+    result.pop_back();
+  return result;
+}
+
+bool CMediaPath::HasIdentityPath(MEDIA::TYPE type)
+{
+  switch (type)
+  {
+    case MOVIE:
+    case EPISODE:
+    case MUSIC_VIDEO:
+    case SONG:
+    case TV_SHOW:
+    case SEASON:
+    case ARTIST:
+    case ALBUM:
+    case VIDEO_COLLECTION:
+    case CUSTOM:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool CMediaPath::HasChildren(MEDIA::TYPE type)
+{
+  return ChildTypeOf(type) != NONE;
+}
+
+std::string CMediaPath::ToString() const
+{
+  std::string path{SCHEME};
+  if (m_level == Level::ROOT)
+    return path;
+
+  path += std::string{BACKENDS} + "/";
+  if (m_level != Level::BACKENDS)
+  {
+    const size_t slash{m_backend.find('/')};
+    path += Encoded(m_backend.substr(0, slash)) + "/";
+    path += Encoded(slash == std::string::npos ? "" : m_backend.substr(slash + 1)) + "/";
+  }
+
+  switch (m_level)
+  {
+    case Level::VIEWS:
+      path += std::string{VIEWS} + "/";
+      break;
+    case Level::ITEM:
+      path += std::string{ITEMS} + "/" + Encoded(m_type) + "/" + Encoded(m_id) + "/";
+      break;
+    case Level::CONTENT:
+    case Level::SECTION:
+    case Level::NODE:
+      path += std::string{CONTENT} + "/";
+      if (m_level == Level::CONTENT)
+        break;
+      path += Encoded(m_section) + "/";
+      if (m_level == Level::SECTION)
+        break;
+      path += Encoded(m_node) + "/";
+      if (!m_id.empty())
+        path += Encoded(m_id) + "/";
+      break;
+    default:
+      break;
+  }
+
+  if (!m_filter.empty())
+    path += "?filter=" + CURL::Encode(m_filter);
+  return path;
+}
+
+std::string CMediaPath::ValuePath(std::string_view value) const
+{
+  CMediaPath child{*this};
+  child.m_id = value;
+  return child.ToString();
+}
+
+std::optional<ListRequest> CMediaPath::ToRequest() const
+{
+  if (m_level == Level::ITEM)
+  {
+    const MEDIA::MediaType type{MEDIA::MediaType::Of(m_type)};
+    const MEDIA::TYPE child{ChildTypeOf(type)};
+    if (child == NONE)
+      return std::nullopt;
+    ListRequest request;
+    request.kind = Kind{child};
+    request.of = child;
+    request.parent = Node{{m_backend, type, m_id}, Kind{type}};
+    return request;
+  }
+
+  if (m_level != Level::NODE)
+    return std::nullopt;
+  const SectionInfo* section{FindSection(m_section)};
+  const NodeInfo* node{section ? FindNode(*section, m_node) : nullptr};
+  if (!node)
+    return std::nullopt;
+
+  ListRequest request;
+  const Kind nodeKind{KindOf(*node)};
+  if (m_id.empty())
+  {
+    request.kind = nodeKind;
+    // Sets are listed like genres: the sets of movies
+    request.of = MEDIA::IsMedia(node->type) && node->type != VIDEO_COLLECTION ? node->type
+                                                                              : section->itemType;
+    return request;
+  }
+
+  request.kind = Kind{section->itemType};
+  request.of = section->itemType;
+  request.parent = Node{{m_backend, node->type, m_id}, nodeKind};
+  return request;
+}
+
+const std::vector<std::string_view>& CMediaPath::Sections()
+{
+  static const std::vector<std::string_view> names{[]
+                                                   {
+                                                     std::vector<std::string_view> result;
+                                                     for (const SectionInfo& s : SectionTable())
+                                                       result.push_back(s.name);
+                                                     return result;
+                                                   }()};
+  return names;
+}
+
+std::vector<std::string_view> CMediaPath::NodesOf(std::string_view section)
+{
+  std::vector<std::string_view> nodes;
+  if (const SectionInfo* info{FindSection(section)})
+  {
+    for (const NodeInfo& node : info->nodes)
+      nodes.push_back(node.name);
+  }
+  return nodes;
+}
+
+} // namespace KODI::LIBRARIES
