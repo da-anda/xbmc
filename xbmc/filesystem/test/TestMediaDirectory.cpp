@@ -54,6 +54,14 @@ protected:
     return item;
   }
 
+  static std::vector<std::string> Labels(const CFileItemList& items)
+  {
+    std::vector<std::string> labels;
+    for (const auto& item : items)
+      labels.push_back(item->GetLabel());
+    return labels;
+  }
+
   bool List(const std::string& path, CFileItemList& items)
   {
     XFILE::CMediaDirectory directory;
@@ -365,4 +373,24 @@ TEST_F(TestMediaDirectory, ACombinedValueListsWhatEveryBackendHasOfIt)
   ASSERT_TRUE(m_backend->queries[0]);
   EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/movie/m1"}),
             Paths(items));
+}
+
+TEST_F(TestMediaDirectory, ALocalOnlySectionIsTheLocalLibrarysListing)
+{
+  CTestLibrary library{"TestMediaDirectoryLocalOnly"};
+  ASSERT_GT(library.AddMovie("Local movie"), 0);
+
+  // The fake backend serves video only
+  CFileItemList music;
+  ASSERT_TRUE(List("media://music/songs/", music));
+  EXPECT_EQ("musicdb://songs/", music.GetPath());
+
+  CServiceBroker::GetLibraryManager().Unregister(BACKEND);
+  CFileItemList movies;
+  const bool listed{List("media://movies/titles/", movies)};
+  CServiceBroker::GetLibraryManager().Register(m_backend);
+  ASSERT_TRUE(listed);
+  EXPECT_EQ("videodb://movies/titles/", movies.GetPath());
+  EXPECT_EQ((std::vector<std::string>{"Local movie"}), Labels(movies));
+  EXPECT_TRUE(m_backend->requests.empty());
 }

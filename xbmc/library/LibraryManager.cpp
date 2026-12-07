@@ -144,6 +144,13 @@ std::vector<std::shared_ptr<ILibraryBackend>> CLibraryManager::GetBackends() con
   return m_backends;
 }
 
+bool CLibraryManager::IsLocalOnly(std::string_view contentType) const
+{
+  return std::ranges::none_of(
+      GetBackends(), [contentType](const auto& backend)
+      { return !MEDIA::IsLocalLibrary(backend->GetId()) && backend->Serves(contentType); });
+}
+
 bool CLibraryManager::MergesByName(const Kind& kind)
 {
   // Nodes with an identity and people need an external id to be matched by
