@@ -1105,6 +1105,10 @@ constexpr uint32_t LISTITEM_CONTENT_ASPECT_COUNT     = LISTITEM_START + 241;
 constexpr uint32_t LISTITEM_CONTENT_ASPECT_SOURCE    = LISTITEM_START + 242;
 constexpr uint32_t LISTITEM_CONTENT_ASPECT_VARIES    = LISTITEM_START + 243;
 constexpr uint32_t LISTITEM_CAN                      = LISTITEM_START + 244;
+constexpr uint32_t LISTITEM_BACKEND                  = LISTITEM_START + 245;
+constexpr uint32_t LISTITEM_BACKEND_PROVIDER         = LISTITEM_START + 246;
+constexpr uint32_t LISTITEM_BACKEND_NAME             = LISTITEM_START + 247;
+constexpr uint32_t LISTITEM_BACKEND_ICON             = LISTITEM_START + 248;
 
 constexpr int      LISTITEM_END                      = LISTITEM_START + 2500;
 
