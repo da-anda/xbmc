@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
-<node order="40" type="folder" visible="Library.HasContent(Singles)">
+<node order="40" type="filter" visible="Library.HasContent(Singles)">
 	<label>1050</label>
 	<icon>DefaultMusicSongs.png</icon>
-	<path>musicdb://singles/</path>
+	<content>songs</content>
+	<match>all</match>
+	<rule field="releasetype" operator="is">
+		<value>single</value>
+	</rule>
 </node>
