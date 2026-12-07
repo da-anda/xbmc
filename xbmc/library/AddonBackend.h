@@ -11,6 +11,7 @@
 #include "library/ILibraryBackend.h"
 #include "threads/CriticalSection.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -65,8 +66,17 @@ public:
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details) override;
 
-  //! \brief The add-on registered; null when it went away.
+  //! \brief What the add-on told LearnContent(); nullopt for a kind it wasn't asked or couldn't tell.
+  std::optional<bool> HasContent(Content content) override;
+
+  //! \brief The add-on registered; null when it went away. Forgets what it has.
   void Connect(std::shared_ptr<IAddonBackendConnection> connection);
+
+  /*!
+   * \brief Asks the connected add-on whether it has each kind of content of the content types it
+   * serves, and keeps the answers while it stays connected. Waits for the add-on's answers.
+   */
+  void LearnContent();
 
 private:
   std::string m_id;
@@ -75,6 +85,7 @@ private:
   std::vector<std::string> m_contentTypes;
   mutable CCriticalSection m_lock;
   std::shared_ptr<IAddonBackendConnection> m_connection;
+  std::map<Content, bool> m_content;
 };
 
 } // namespace KODI::LIBRARIES
