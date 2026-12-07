@@ -37,6 +37,27 @@ public:
 
   std::vector<std::string> asked;
 };
+
+//! Has movies only
+class CMoviesConnection : public IAddonBackendConnection
+{
+public:
+  bool List(const std::string& backendId, const ListRequest& request, CFileItemList& items) override
+  {
+    requests.push_back(request);
+    if (request.kind.type == MEDIA::TYPE::MOVIE)
+      items.Add(std::make_shared<CFileItem>("movie"));
+    return true;
+  }
+  std::shared_ptr<CFileItem> GetItem(const std::string& backendId,
+                                     const MEDIA::ItemReference& reference,
+                                     const std::set<Detail>& details) override
+  {
+    return nullptr;
+  }
+
+  std::vector<ListRequest> requests;
+};
 } // namespace
 
 TEST(TestAddonBackend, AnswersOnlyWhileConnected)
@@ -77,6 +98,28 @@ TEST(TestAddonBackend, ContentTypesKodiKnows)
   EXPECT_EQ((std::vector<std::string>{"movies", "music"}),
             CAddonBackends::ContentTypesOf(" movies  homevideos music movies", unknown));
   EXPECT_EQ((std::vector<std::string>{"homevideos"}), unknown);
+}
+
+TEST(TestAddonBackend, LearnsWhatItHasWhileConnected)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies", "tvshows"}};
+  const auto connection{std::make_shared<CMoviesConnection>()};
+  backend.Connect(connection);
+  EXPECT_EQ(std::nullopt, backend.HasContent(Content::MOVIES));
+
+  backend.LearnContent();
+  EXPECT_EQ(true, backend.HasContent(Content::MOVIES));
+  EXPECT_EQ(false, backend.HasContent(Content::TV_SHOWS));
+  // Not of its content types, or not asked
+  EXPECT_EQ(std::nullopt, backend.HasContent(Content::MUSIC_VIDEOS));
+  EXPECT_EQ(std::nullopt, backend.HasContent(Content::SONGS));
+  EXPECT_EQ(std::nullopt, backend.HasContent(Content::SINGLES));
+  ASSERT_FALSE(connection->requests.empty());
+  for (const auto& request : connection->requests)
+    EXPECT_EQ(1, request.sorting.limitEnd);
+
+  backend.Connect(nullptr);
+  EXPECT_EQ(std::nullopt, backend.HasContent(Content::MOVIES));
 }
 
 TEST(TestAddonBackend, ValidInstanceIds)
