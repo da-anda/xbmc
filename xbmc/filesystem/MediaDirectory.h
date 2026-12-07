@@ -13,6 +13,14 @@
 #include <string>
 #include <string_view>
 
+class CFileItem;
+
+namespace KODI::LIBRARIES
+{
+class CMediaPath;
+struct Kind;
+} // namespace KODI::LIBRARIES
+
 namespace XFILE
 {
 /*!
@@ -28,5 +36,16 @@ public:
 
   //! \brief The label of a section ("movies") or a section's node ("genres"); the name if unknown.
   static std::string LabelOf(std::string_view name);
+
+  /*!
+   * \brief Gives an item its path as a listing of a node gives it to what it lists: a backend's
+   * node, or a combined one. Values get the path below the node, nodes with an identity their
+   * identity path; the local library's items keep their own paths.
+   * \param listed what the listing lists
+   * \return false for an item that can't have a path there, such as one without a reference
+   */
+  static bool SetListedPath(CFileItem& item,
+                            const KODI::LIBRARIES::CMediaPath& node,
+                            const KODI::LIBRARIES::Kind& listed);
 };
 } // namespace XFILE

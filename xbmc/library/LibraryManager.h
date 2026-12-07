@@ -82,6 +82,12 @@ public:
                                      const std::set<Detail>& details = {}) const;
 
   /*!
+   * \brief Whether nodes of a kind are merged by name across backends: values such as genres or
+   * years are; nodes with an identity and people aren't.
+   */
+  static bool MergesByName(const Kind& kind);
+
+  /*!
    * \brief Whether any backend has content of a kind.
    * \return nullopt if no backend could tell
    */

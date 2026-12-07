@@ -144,6 +144,12 @@ std::vector<std::shared_ptr<ILibraryBackend>> CLibraryManager::GetBackends() con
   return m_backends;
 }
 
+bool CLibraryManager::MergesByName(const Kind& kind)
+{
+  // Nodes with an identity and people need an external id to be matched by
+  return !CMediaPath::HasIdentityPath(kind.type) && kind.facet != Facet::PERSON;
+}
+
 bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) const
 {
   ListRequest each{request};
@@ -159,10 +165,7 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
   // Every backend lists the first items up to the page's end; the page is cut from the merge
   each.sorting.limitStart = 0;
 
-  // Values such as genres or years are merged by name. Nodes with an identity and people are not:
-  // they need an external id to be matched by.
-  const bool byName{!CMediaPath::HasIdentityPath(request.kind.type) &&
-                    request.kind.facet != Facet::PERSON};
+  const bool byName{MergesByName(request.kind)};
   std::set<std::string, std::less<>> names;
   const std::string_view contentType{ContentTypeOf(request)};
   int answered{0};
