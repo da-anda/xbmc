@@ -10,7 +10,9 @@
 
 #include "library/ILibraryBackend.h"
 #include "threads/CriticalSection.h"
+#include "utils/EventStream.h"
 
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <set>
@@ -27,6 +29,14 @@ namespace KODI::LIBRARIES
 {
 class CAddonBackends;
 class IAddonBackendConnection;
+
+/*!
+ * \brief What the backends serve may have changed: one was added or removed, came online or went
+ * offline, or learned what it has.
+ */
+struct BackendsChanged
+{
+};
 
 /*!
  * \brief Knows the library backends and asks them on behalf of the rest of Kodi.
@@ -59,6 +69,21 @@ public:
   //! \brief A library backend add-on no longer serves its backend through \p connection.
   void DisconnectAddonBackend(const std::string& addonId,
                               const IAddonBackendConnection& connection);
+
+  /*!
+   * \brief A backend came online, went offline or learned what it has. Listings and conditions
+   * that depend on the backends are updated.
+   */
+  void NotifyBackendChanged();
+
+  /*!
+   * \brief Published on every change of what the backends serve. Handlers run on the thread that
+   * made the change, and must return quickly.
+   */
+  CEventStream<BackendsChanged>& Events() { return m_events; }
+
+  //! \brief Counts the changes of what the backends serve; answers kept from before are outdated.
+  unsigned int GetChangeCount() const { return m_changes; }
 
   //! \brief The backend with this id; null if there is none.
   std::shared_ptr<ILibraryBackend> GetBackend(std::string_view id) const;
@@ -105,6 +130,8 @@ public:
 private:
   mutable CCriticalSection m_lock;
   std::vector<std::shared_ptr<ILibraryBackend>> m_backends;
+  std::atomic<unsigned int> m_changes{0};
+  CBlockingEventSource<BackendsChanged> m_events;
   //! Last, as it unregisters its backends when it goes
   std::unique_ptr<CAddonBackends> m_addonBackends;
 };

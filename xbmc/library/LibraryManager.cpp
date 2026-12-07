@@ -12,6 +12,7 @@
 #include "FileItemList.h"
 #include "library/AddonBackends.h"
 #include "library/ILibraryBackend.h"
+#include "library/ListingCache.h"
 #include "library/MediaPath.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryType.h"
@@ -91,18 +92,38 @@ CLibraryManager::~CLibraryManager() = default;
 
 void CLibraryManager::Register(const std::shared_ptr<ILibraryBackend>& backend)
 {
-  std::unique_lock lock(m_lock);
-  std::erase_if(m_backends,
-                [&backend](const auto& known) { return known->GetId() == backend->GetId(); });
-  m_backends.push_back(backend);
+  {
+    std::unique_lock lock(m_lock);
+    std::erase_if(m_backends,
+                  [&backend](const auto& known) { return known->GetId() == backend->GetId(); });
+    m_backends.push_back(backend);
+  }
   CLog::Log(LOGINFO, "Library backend {} ({}) registered", backend->GetId(), backend->GetName());
+  LISTING_CACHE::Clear(LISTING_CACHE::GroupsOf(backend->GetContentTypes()));
+  NotifyBackendChanged();
 }
 
 void CLibraryManager::Unregister(std::string_view id)
 {
-  std::unique_lock lock(m_lock);
-  if (std::erase_if(m_backends, [id](const auto& known) { return known->GetId() == id; }) > 0)
-    CLog::Log(LOGINFO, "Library backend {} unregistered", id);
+  std::shared_ptr<ILibraryBackend> backend;
+  {
+    std::unique_lock lock(m_lock);
+    const auto it{
+        std::ranges::find_if(m_backends, [id](const auto& known) { return known->GetId() == id; })};
+    if (it == m_backends.end())
+      return;
+    backend = *it;
+    m_backends.erase(it);
+  }
+  CLog::Log(LOGINFO, "Library backend {} unregistered", id);
+  LISTING_CACHE::Clear(LISTING_CACHE::GroupsOf(backend->GetContentTypes()));
+  NotifyBackendChanged();
+}
+
+void CLibraryManager::NotifyBackendChanged()
+{
+  ++m_changes;
+  m_events.HandleEvent(BackendsChanged{});
 }
 
 void CLibraryManager::StartAddonBackends(ADDON::CAddonMgr& addonMgr)

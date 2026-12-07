@@ -7,6 +7,7 @@
  */
 
 #include "library/LibraryManager.h"
+#include "library/test/CachedListings.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
 
@@ -14,6 +15,7 @@
 
 using namespace KODI;
 using namespace KODI::LIBRARIES;
+using KODI::LIBRARIES::TEST::CCachedListings;
 using KODI::LIBRARIES::TEST::CFakeLibraryBackend;
 
 TEST(TestLibraryManager, RegisteringTheSameIdReplaces)
@@ -26,6 +28,38 @@ TEST(TestLibraryManager, RegisteringTheSameIdReplaces)
   const auto backends{manager.GetBackends()};
   ASSERT_EQ(1u, backends.size());
   EXPECT_EQ(replacement, backends[0]);
+}
+
+TEST(TestLibraryManager, TellsWhenTheBackendsChange)
+{
+  CLibraryManager manager;
+  int published{0};
+  manager.Events().Subscribe(&published, [&published](const BackendsChanged&) { ++published; });
+  const unsigned int before{manager.GetChangeCount()};
+
+  manager.Register(std::make_shared<CFakeLibraryBackend>("provider/1"));
+  manager.NotifyBackendChanged();
+  manager.Unregister("provider/1");
+  manager.Unregister("provider/1");
+  manager.Events().Unsubscribe(&published);
+
+  EXPECT_EQ(3, published);
+  EXPECT_EQ(before + 3, manager.GetChangeCount());
+}
+
+TEST(TestLibraryManager, ABackendComingOrGoingClearsTheCachedListingsOfItsGroups)
+{
+  const CCachedListings cached;
+  CLibraryManager manager;
+  manager.Register(
+      std::make_shared<CFakeLibraryBackend>("provider/1", std::vector<std::string>{"movies"}));
+  EXPECT_FALSE(cached.HasVideo());
+  EXPECT_TRUE(cached.HasAudio());
+
+  cached.Write();
+  manager.Unregister("provider/1");
+  EXPECT_FALSE(cached.HasVideo());
+  EXPECT_TRUE(cached.HasAudio());
 }
 
 TEST(TestLibraryManager, HasContentIfAnyBackendHas)
