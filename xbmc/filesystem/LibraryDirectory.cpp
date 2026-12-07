@@ -275,6 +275,8 @@ bool CLibraryDirectory::ListBackends(const tinyxml2::XMLElement& node,
                   ? LIBRARIES::CMediaPath::OfBackend(backend->GetId(), types.front()).ToString()
                   : URIUtils::AddFileToFolder(nodePath, backend->GetId() + "/"),
               backend->GetName());
+    if (const std::string icon{backend->GetIcon()}; !icon.empty())
+      items[items.Size() - 1]->SetArt(ART::TYPE::ICON, icon);
   }
   return !items.IsEmpty();
 }

@@ -8167,6 +8167,38 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///     <p><hr>
 ///     @skinning_v23 **[New Boolean Condition]** \link ListItem_Can `ListItem.Can(capability)`\endlink
 ///   }
+///   \table_row3{   <b>`ListItem.Backend`</b>,
+///                  \anchor ListItem_Backend
+///                  _string_,
+///     @return The id of the library backend the selected item is from\, "<provider>/<instance>";
+///     "database/video" or "database/music" for the local libraries. Empty for an item of no library.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link ListItem_Backend `ListItem.Backend`\endlink
+///   }
+///   \table_row3{   <b>`ListItem.BackendProvider`</b>,
+///                  \anchor ListItem_BackendProvider
+///                  _string_,
+///     @return The provider of the library backend the selected item is from: the add-on id of a
+///     library backend add-on\, "database" for the local library.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link ListItem_BackendProvider `ListItem.BackendProvider`\endlink
+///   }
+///   \table_row3{   <b>`ListItem.BackendName`</b>,
+///                  \anchor ListItem_BackendName
+///                  _string_,
+///     @return The name of the library backend the selected item is from\, e.g. the name of a
+///     media server\, or "Local library".
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link ListItem_BackendName `ListItem.BackendName`\endlink
+///   }
+///   \table_row3{   <b>`ListItem.BackendIcon`</b>,
+///                  \anchor ListItem_BackendIcon
+///                  _string_,
+///     @return The icon of the library backend the selected item is from; empty for the local
+///     library.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link ListItem_BackendIcon `ListItem.BackendIcon`\endlink
+///   }
 ///   \table_row3{   <b>`ListItem.IsDefaultVideoVersionName`</b>,
 ///                  \anchor ListItem_IsDefaultVideoVersionName
 ///                  _boolean_,
@@ -8230,7 +8262,7 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///
 /// -----------------------------------------------------------------------------
 // clang-format off
-constexpr std::array<InfoMap, 245> listitem_labels = {{
+constexpr std::array<InfoMap, 249> listitem_labels = {{
     {"thumb",                         LISTITEM_THUMB},
     {"icon",                          LISTITEM_ICON},
     {"actualicon",                    LISTITEM_ACTUAL_ICON},
@@ -8468,6 +8500,10 @@ constexpr std::array<InfoMap, 245> listitem_labels = {{
     {"videoversionname",              LISTITEM_VIDEOVERSION_NAME},
     {"hasvideoextras",                LISTITEM_HASVIDEOEXTRAS},
     {"can",                           LISTITEM_CAN},
+    {"backend",                       LISTITEM_BACKEND},
+    {"backendprovider",               LISTITEM_BACKEND_PROVIDER},
+    {"backendname",                   LISTITEM_BACKEND_NAME},
+    {"backendicon",                   LISTITEM_BACKEND_ICON},
     {"isdefaultvideoversionname",     LISTITEM_ISDEFAULTVIDEOVERSION_NAME},
     {"pvrclientname",                 LISTITEM_PVR_CLIENT_NAME},
     {"pvrinstancename",               LISTITEM_PVR_INSTANCE_NAME},
