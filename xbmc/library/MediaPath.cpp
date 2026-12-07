@@ -451,4 +451,14 @@ std::string_view CMediaPath::SectionOf(MEDIA::TYPE type)
   }
 }
 
+std::string_view CMediaPath::NodeOf(std::string_view section, const Kind& kind)
+{
+  const SectionInfo* info{FindSection(section)};
+  if (!info)
+    return {};
+  const auto it{std::ranges::find_if(info->nodes, [&kind](const NodeInfo& node)
+                                     { return KindOf(node) == kind; })};
+  return it != info->nodes.end() ? it->name : std::string_view{};
+}
+
 } // namespace KODI::LIBRARIES

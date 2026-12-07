@@ -104,6 +104,13 @@ public:
    */
   void ApplyOrder(SortDescription& sorting, bool ignoreArticle) const;
 
+  /*!
+   * \brief The library backend the query lists from, "<provider>/<instance>"; empty for every
+   * backend.
+   */
+  const std::string& GetBackend() const { return m_backend; }
+  void SetBackend(const std::string& backend) { m_backend = backend; }
+
   void SetGroup(LIBRARY_QUERY::GROUP group) { m_group = group; }
   LIBRARY_QUERY::GROUP GetGroup() const { return m_group; }
   void SetGroupMixed(bool mixed) { m_groupMixed = mixed; }
@@ -174,6 +181,7 @@ private:
   LIBRARY_QUERY::GROUP m_group;
   bool m_groupMixed;
   std::optional<WatchedMode> m_watchedMode;
+  std::string m_backend;
 };
 
 } // namespace KODI::MEDIA

@@ -128,6 +128,9 @@ public:
   //! \brief The section items of a type are browsed in, such as "tvshows" for episodes; empty if none.
   static std::string_view SectionOf(MEDIA::TYPE type);
 
+  //! \brief The node of a section that lists a kind, such as "genres"; empty if the section has none.
+  static std::string_view NodeOf(std::string_view section, const Kind& kind);
+
   bool operator==(const CMediaPath&) const = default;
 
 private:

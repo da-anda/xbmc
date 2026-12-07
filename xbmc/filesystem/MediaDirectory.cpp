@@ -73,13 +73,13 @@ std::string ContentOf(const LIBRARIES::Kind& kind)
  * The database's items keep their own paths.
  * \return false for an item that can't have a path here, such as one without a reference
  */
-bool SetPath(CFileItem& item, const LIBRARIES::ILibraryBackend& backend, const CMediaPath& path)
+bool SetPath(CFileItem& item, std::string_view backend, const CMediaPath& path)
 {
-  if (MEDIA::IsLocalLibrary(backend.GetId()))
+  if (MEDIA::IsLocalLibrary(backend))
     return true;
 
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
-  if (!reference || reference->backend != backend.GetId())
+  if (!reference || reference->backend != backend)
     return false;
 
   item.SetDynPath({});
@@ -181,7 +181,7 @@ bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFile
 
   for (const auto& item : listed)
   {
-    if (SetPath(*item, backend, path))
+    if (SetPath(*item, backend.GetId(), path))
       items.Add(item);
     else
       CLog::LogF(LOGDEBUG, "{} listed {} without a reference of its own, left out", backend.GetId(),
@@ -267,6 +267,14 @@ std::string CMediaDirectory::LabelOf(std::string_view name)
   };
   const auto it{labels.find(name)};
   return it != labels.end() ? Localized(it->second) : std::string{name};
+}
+
+bool CMediaDirectory::SetListedPath(CFileItem& item,
+                                    const CMediaPath& node,
+                                    const LIBRARIES::Kind& listed)
+{
+  return node.IsCombined() ? SetCombinedPath(item, node, listed)
+                           : SetPath(item, node.GetBackend(), node);
 }
 
 bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)

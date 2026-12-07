@@ -857,3 +857,29 @@ TEST(TestLibraryQuery, ALibraryNodeLoadsAsAQueryOfItsType)
             R"({"field":"playcount","operator":"is","value":["0"]}]},"type":"movies"})",
             json);
 }
+
+TEST(TestLibraryQuery, TheBackendSurvivesAJsonRoundTrip)
+{
+  MEDIA::CLibraryQuery playlist;
+  ASSERT_TRUE(playlist.LoadFromJson(R"({"backend":"library.backend.test/srv","type":"movies"})"));
+  EXPECT_EQ("library.backend.test/srv", playlist.GetBackend());
+
+  std::string json;
+  ASSERT_TRUE(playlist.SaveAsJson(json));
+  EXPECT_EQ(R"({"backend":"library.backend.test/srv","type":"movies"})", json);
+
+  playlist.Reset();
+  EXPECT_EQ("", playlist.GetBackend());
+}
+
+TEST_F(TestLibraryQueryFile, TheBackendSurvivesAnXspRoundTrip)
+{
+  Write("in.xsp", R"(<smartplaylist type="movies"><backend>p/i</backend></smartplaylist>)");
+
+  MEDIA::CLibraryQuery playlist;
+  ASSERT_TRUE(playlist.Load(PathOf("in.xsp")));
+  EXPECT_EQ("p/i", playlist.GetBackend());
+
+  ASSERT_TRUE(playlist.Save(PathOf("out.xsp")));
+  EXPECT_NE(std::string::npos, Read("out.xsp").find("<backend>p/i</backend>"));
+}

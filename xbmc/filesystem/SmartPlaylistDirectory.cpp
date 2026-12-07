@@ -14,6 +14,11 @@
 #include "ServiceBroker.h"
 #include "filesystem/File.h"
 #include "filesystem/FileDirectoryFactory.h"
+#include "filesystem/MediaDirectory.h"
+#include "library/ILibraryBackend.h"
+#include "library/LibraryManager.h"
+#include "library/MediaPath.h"
+#include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryDatabase.h"
 #include "media/LibraryQueryReferences.h"
@@ -23,11 +28,13 @@
 #include "settings/SettingsComponent.h"
 #include "utils/ItemProperties.h"
 #include "utils/SortUtils.h"
+#include "utils/StringUtils.h"
 #include "utils/log.h"
 
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -95,6 +102,167 @@ std::optional<std::string> PathOf(const LIBRARY_QUERY::Source& source,
   }
   return url->ToString();
 }
+
+//! What a library backend lists for a query of items of a type grouped this way; nullopt if none
+std::optional<LIBRARIES::Kind> KindOf(LIBRARY_QUERY::GROUP group, MEDIA::TYPE itemType)
+{
+  using LIBRARIES::Facet;
+  using LIBRARIES::Kind;
+  using LIBRARY_QUERY::GROUP;
+  namespace ROLE = LIBRARIES::ROLE;
+  switch (group)
+  {
+    case GROUP::DEFAULT:
+    case GROUP::NONE:
+      return Kind{itemType};
+    case GROUP::GENRE:
+      return Kind{MEDIA::TYPE::GENRE};
+    case GROUP::STUDIO:
+      return Kind{MEDIA::TYPE::STUDIO};
+    case GROUP::COUNTRY:
+      return Kind{MEDIA::TYPE::COUNTRY};
+    case GROUP::TAG:
+      return Kind{MEDIA::TYPE::TAG};
+    case GROUP::SET:
+      return Kind{MEDIA::TYPE::VIDEO_COLLECTION};
+    case GROUP::ALBUM:
+      return Kind{MEDIA::TYPE::ALBUM};
+    case GROUP::YEAR:
+      return Kind{Facet::YEAR};
+    case GROUP::DIRECTOR:
+      return Kind{Facet::PERSON, std::string{ROLE::DIRECTOR}};
+    case GROUP::WRITER:
+      return Kind{Facet::PERSON, std::string{ROLE::WRITER}};
+    case GROUP::PERFORMER:
+      // The music library's artists are nodes of their own; the people of videos are linked
+      if (LIBRARIES::CMediaPath::SectionOf(itemType) == "music")
+        return Kind{MEDIA::TYPE::ARTIST};
+      return Kind{Facet::PERSON,
+                  std::string{itemType == MEDIA::TYPE::MUSIC_VIDEO ? ROLE::ARTIST : ROLE::ACTOR}};
+    default:
+      return std::nullopt;
+  }
+}
+
+/*!
+ * \brief The media:// node whose listing gives the items a query lists of a source their paths:
+ * the node of the query's group, narrowed by the query's rules, or the section of the source's
+ * items for a query that isn't grouped.
+ * \param backend the backend the query names, or empty for the combined listing
+ * \return nullopt if media:// has no such node
+ */
+std::optional<LIBRARIES::CMediaPath> NodeOf(const std::string& backend,
+                                            const LIBRARY_QUERY::Source& source,
+                                            const LIBRARIES::Kind& kind,
+                                            const MEDIA::CLibraryQuery& query)
+{
+  using LIBRARIES::CMediaPath;
+  const std::string_view section{CMediaPath::SectionOf(source.itemType)};
+  if (section.empty())
+    return std::nullopt;
+  if (!query.IsGrouped())
+    return backend.empty() ? CMediaPath::Combined(section)
+                           : CMediaPath::OfBackend(backend, section);
+
+  const std::string_view node{CMediaPath::NodeOf(section, kind)};
+  if (node.empty())
+    return std::nullopt;
+  CMediaPath path{backend.empty() ? CMediaPath::Combined(section, node)
+                                  : CMediaPath::OfBackend(backend, section, node)};
+
+  // What is listed below a group is narrowed by the query's rules
+  MEDIA::CLibraryQuery rules{query};
+  rules.SetGroup(LIBRARY_QUERY::GROUP::DEFAULT);
+  rules.SetGroupMixed(false);
+  rules.SetBackend({});
+  std::string json;
+  if (!rules.IsEmpty() && rules.SaveAsJson(json, false))
+    path.SetFilter(json);
+  return path;
+}
+
+//! The library backends besides the local library that list what a query matches of its sources
+std::vector<std::shared_ptr<LIBRARIES::ILibraryBackend>> BackendsOf(
+    const MEDIA::CLibraryQuery& query, const std::vector<LIBRARY_QUERY::Source>& sources)
+{
+  std::vector<std::shared_ptr<LIBRARIES::ILibraryBackend>> backends;
+  const std::string& named{query.GetBackend()};
+  for (const auto& backend : CServiceBroker::GetLibraryManager().GetBackends())
+  {
+    if (MEDIA::IsLocalLibrary(backend->GetId()) || (!named.empty() && named != backend->GetId()))
+      continue;
+    if (std::ranges::any_of(
+            sources, [&backend](const LIBRARY_QUERY::Source& source)
+            { return backend->Serves(LIBRARIES::CMediaPath::SectionOf(source.itemType)); }))
+      backends.push_back(backend);
+  }
+  return backends;
+}
+
+/*!
+ * \brief Lists what a query matches of one source from a library backend, each item with the path
+ * a media:// listing of its node gives it.
+ */
+bool ListFromBackend(LIBRARIES::ILibraryBackend& backend,
+                     const LIBRARY_QUERY::Source& source,
+                     const MEDIA::CLibraryQuery& query,
+                     const SortDescription& sorting,
+                     CFileItemList& items)
+{
+  if (!backend.Serves(LIBRARIES::CMediaPath::SectionOf(source.itemType)))
+    return false;
+
+  const LIBRARY_QUERY::GROUP group{query.IsGrouped() ? query.GetGroup()
+                                                     : LIBRARY_QUERY::GROUP::DEFAULT};
+  const std::optional<LIBRARIES::Kind> kind{KindOf(group, source.itemType)};
+  const std::string named{query.GetBackend().empty() ? std::string{} : backend.GetId()};
+  const std::optional<LIBRARIES::CMediaPath> node{kind ? NodeOf(named, source, *kind, query)
+                                                       : std::nullopt};
+  if (!node)
+    return false;
+
+  LIBRARIES::ListRequest request;
+  request.kind = *kind;
+  request.of = source.itemType;
+  request.query = &query;
+  request.sorting = sorting;
+  CFileItemList listed;
+  if (!backend.List(request, listed))
+    return false;
+
+  for (const auto& item : listed)
+  {
+    if (XFILE::CMediaDirectory::SetListedPath(*item, *node, *kind))
+      items.Add(item);
+    else
+      CLog::LogF(LOGDEBUG, "{} listed {} without a reference of its own, left out", backend.GetId(),
+                 item->GetLabel());
+  }
+  return true;
+}
+
+/*!
+ * \brief Gives the groups the local library lists of a source the paths of their combined
+ * listing, when the groups are merged by name with those of other backends.
+ */
+void SetCombinedPaths(const LIBRARY_QUERY::Source& source,
+                      const MEDIA::CLibraryQuery& query,
+                      CFileItemList& items)
+{
+  if (!query.IsGrouped())
+    return;
+  const std::optional<LIBRARIES::Kind> kind{KindOf(query.GetGroup(), source.itemType)};
+  if (!kind || !LIBRARIES::CLibraryManager::MergesByName(*kind))
+    return;
+  const std::optional<LIBRARIES::CMediaPath> node{NodeOf({}, source, *kind, query)};
+  if (!node)
+    return;
+  for (const auto& item : items)
+  {
+    if (item->IsFolder() && !item->SortsOnTop())
+      XFILE::CMediaDirectory::SetListedPath(*item, *node, *kind);
+  }
+}
 } // unnamed namespace
 
 namespace XFILE
@@ -145,9 +313,19 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
     return false;
   }
 
+  // Other library backends list what the query matches as well, unless the query names one. A
+  // path to list is of the local library.
+  const std::string& named{playlist.GetBackend()};
+  const bool fromLocal{named.empty() || MEDIA::IsLocalLibrary(named)};
+  const std::vector<std::shared_ptr<LIBRARIES::ILibraryBackend>> backends{
+      strBaseDir.empty() && !MEDIA::IsLocalLibrary(named) ? BackendsOf(playlist, sources)
+                                                          : decltype(backends){}};
+  // Groups of several backends are merged by name and lead to their combined listing
+  const bool combined{!backends.empty() && named.empty()};
+
   // Each library lists up to the limit; what more than one lists is merged, and an ordered merge
   // is then cut to the limit
-  const bool merge{sources.size() > 1};
+  const bool merge{sources.size() > 1 || !backends.empty()};
 
   SortDescription sorting;
   if (playlist.GetLimit() > 0)
@@ -178,6 +356,8 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
   CFileItemList merged;
   for (const LIBRARY_QUERY::Source& source : sources)
   {
+    if (!fromLocal)
+      break;
     const std::optional<std::string> path{PathOf(source, playlist, strBaseDir, filter)};
     if (!path)
     {
@@ -188,11 +368,48 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
     {
       items.SetPath(*path);
     }
-    if (LIBRARY_QUERY::ListItems(source, *path, sorting, merge ? merged : items))
+    if (combined)
+    {
+      CFileItemList listed;
+      if (LIBRARY_QUERY::ListItems(source, *path, sorting, listed))
+      {
+        success = true;
+        SetCombinedPaths(source, playlist, listed);
+        merged.Append(listed);
+      }
+    }
+    else if (LIBRARY_QUERY::ListItems(source, *path, sorting, merge ? merged : items))
     {
       success = true;
     }
     items.SetProperty(ITEM::PROPERTY::PATH_DB, *path);
+  }
+
+  for (const LIBRARY_QUERY::Source& source : sources)
+  {
+    for (const auto& backend : backends)
+    {
+      if (ListFromBackend(*backend, source, playlist, sorting, merged))
+        success = true;
+    }
+  }
+
+  // A group several backends list is listed once
+  if (const std::optional<LIBRARIES::Kind> kind{
+          playlist.IsGrouped() ? KindOf(playlist.GetGroup(), sources.front().itemType)
+                               : std::nullopt};
+      combined && kind && LIBRARIES::CLibraryManager::MergesByName(*kind))
+  {
+    std::set<std::string, std::less<>> names;
+    CFileItemList unique;
+    for (const auto& item : merged)
+    {
+      if (!item->IsFolder() || item->SortsOnTop() ||
+          names.insert(StringUtils::ToLower(item->GetLabel())).second)
+        unique.Add(item);
+    }
+    merged.Clear();
+    merged.Append(unique);
   }
 
   if (merge)

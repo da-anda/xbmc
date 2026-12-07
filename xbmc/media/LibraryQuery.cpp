@@ -172,6 +172,9 @@ bool CLibraryQuery::Load(const CVariant& obj)
   if (obj.isMember("rules"))
     m_ruleCombination.Load(obj["rules"]);
 
+  if (obj.isMember("backend") && obj["backend"].isString())
+    m_backend = obj["backend"].asString();
+
   if (obj.isMember("group") && obj["group"].isMember("type") && obj["group"]["type"].isString())
   {
     if (!SetGroupByName(obj["group"]["type"].asString()))
@@ -239,6 +242,8 @@ bool CLibraryQuery::LoadFromXML(const tinyxml2::XMLNode* root)
 
     ruleNode = ruleNode->NextSiblingElement("rule");
   }
+
+  XMLUtils::GetString(root, "backend", m_backend);
 
   const tinyxml2::XMLElement* groupElement = root->FirstChildElement("group");
   if (groupElement != nullptr && groupElement->FirstChild() != nullptr)
@@ -316,6 +321,9 @@ bool CLibraryQuery::Save(const std::string& path) const
   // add <rule> tags
   m_ruleCombination.Save(pRoot);
 
+  if (!m_backend.empty())
+    XMLUtils::SetString(pRoot, "backend", m_backend);
+
   // add <group> tag if necessary
   if (m_group != LIBRARY_QUERY::GROUP::DEFAULT)
   {
@@ -367,6 +375,9 @@ bool CLibraryQuery::Save(CVariant& obj, bool full /* = true */) const
   CVariant rulesObj = CVariant(CVariant::VariantTypeObject);
   if (m_ruleCombination.Save(rulesObj))
     obj["rules"] = rulesObj;
+
+  if (!m_backend.empty())
+    obj["backend"] = m_backend;
 
   // add "group"
   if (m_group != LIBRARY_QUERY::GROUP::DEFAULT)
@@ -429,6 +440,7 @@ void CLibraryQuery::Reset()
   m_group = LIBRARY_QUERY::GROUP::DEFAULT;
   m_groupMixed = false;
   m_watchedMode.reset();
+  m_backend.clear();
 }
 
 void CLibraryQuery::SetName(const std::string& name)

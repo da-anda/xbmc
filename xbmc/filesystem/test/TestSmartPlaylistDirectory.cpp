@@ -8,9 +8,14 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "ServiceBroker.h"
 #include "URL.h"
 #include "filesystem/Directory.h"
 #include "filesystem/SmartPlaylistDirectory.h"
+#include "library/LibraryManager.h"
+#include "library/MediaPath.h"
+#include "library/test/FakeLibraryBackend.h"
+#include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "settings/Settings.h"
 #include "test/TestLibrary.h"
@@ -327,4 +332,138 @@ TEST_F(TestSmartPlaylistDirectory, APlaylistWithARuleOnAFieldItsTypeDoesNotHaveI
         << type;
     EXPECT_EQ(0, items.GetObjectCount()) << type;
   }
+}
+
+namespace
+{
+//! A media server holding a movie, registered while a test runs
+class TestSmartPlaylistDirectoryBackends : public TestSmartPlaylistDirectory
+{
+protected:
+  void SetUp() override
+  {
+    TestSmartPlaylistDirectory::SetUp();
+    m_remote->listed = {Remote(MEDIA::TYPE::MOVIE, "m1", "Remote movie")};
+    CServiceBroker::GetLibraryManager().Register(m_remote);
+  }
+  void TearDown() override
+  {
+    CServiceBroker::GetLibraryManager().Unregister(REMOTE);
+    TestSmartPlaylistDirectory::TearDown();
+  }
+
+  static std::shared_ptr<CFileItem> Remote(MEDIA::TYPE type,
+                                           const std::string& id,
+                                           const std::string& label)
+  {
+    // A path a backend sets is replaced
+    auto item{std::make_shared<CFileItem>("http://server/" + id, type != MEDIA::TYPE::MOVIE)};
+    item->SetLabel(label);
+    MEDIA::SetReference(*item, {REMOTE, type, id});
+    return item;
+  }
+
+  static std::shared_ptr<CFileItem> Labelled(const CFileItemList& items, const std::string& label)
+  {
+    const auto it{std::ranges::find_if(items, [&label](const auto& item)
+                                       { return item->GetLabel() == label; })};
+    return it != items.end() ? *it : nullptr;
+  }
+
+  static constexpr auto REMOTE = "library.backend.fake/srv";
+  std::shared_ptr<LIBRARIES::TEST::CFakeLibraryBackend> m_remote{
+      std::make_shared<LIBRARIES::TEST::CFakeLibraryBackend>(REMOTE)};
+};
+} // namespace
+
+TEST_F(TestSmartPlaylistDirectoryBackends, APlaylistListsFromEveryBackend)
+{
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(Playlist("movies"), items));
+  EXPECT_EQ((std::vector<std::string>{"Movie one", "Movie two", "Remote movie"}),
+            SortedLabels(items));
+  ASSERT_EQ(1u, m_remote->requests.size());
+  EXPECT_EQ(MEDIA::TYPE::MOVIE, m_remote->requests[0].kind.type);
+  EXPECT_EQ(MEDIA::TYPE::MOVIE, m_remote->requests[0].of);
+  EXPECT_EQ("media://backends/library.backend.fake/srv/items/movie/m1",
+            Labelled(items, "Remote movie")->GetPath());
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, ABackendOfAnotherSectionIsNotAsked)
+{
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(Playlist("songs"), items));
+  EXPECT_TRUE(m_remote->requests.empty());
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, APlaylistNamingABackendListsOnlyFromIt)
+{
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+      Playlist("movies", R"(,"backend":"library.backend.fake/srv")"), items));
+  EXPECT_EQ((std::vector<std::string>{"Remote movie"}), SortedLabels(items));
+  // The filter dialog narrows the local library's path, which isn't listed
+  EXPECT_FALSE(items.HasProperty(ITEM::PROPERTY::PATH_DB));
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, APlaylistNamingTheLocalLibraryListsOnlyFromIt)
+{
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+      Playlist("movies", R"(,"backend":"database/video")"), items));
+  EXPECT_EQ((std::vector<std::string>{"Movie one", "Movie two"}), SortedLabels(items));
+  EXPECT_TRUE(m_remote->requests.empty());
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, AFilteredLibraryPathListsOnlyTheLocalLibrary)
+{
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(Playlist("movies"), items,
+                                                           "videodb://movies/titles/", true));
+  EXPECT_TRUE(m_remote->requests.empty());
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, GroupsAreMergedByNameAndLeadToTheirCombinedListing)
+{
+  CVideoInfoTag tag{TEST::VideoTag(m_library.Video(), "/videos/movies/Local drama.mkv", "Local")};
+  tag.SetGenre({"Drama"});
+  ASSERT_GT(m_library.Video().SetDetailsForMovie(tag, ART::Artwork{}), 0);
+  m_remote->listed = {Remote(MEDIA::TYPE::GENRE, "g1", "Drama")};
+
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+      Playlist("movies", R"(,"group":{"type":"genres"})"), items));
+  EXPECT_EQ((std::vector<std::string>{"Drama"}), SortedLabels(items));
+  EXPECT_EQ("media://movies/genres/Drama/", items[0]->GetPath());
+  EXPECT_EQ(MEDIA::TYPE::GENRE, m_remote->requests[0].kind.type);
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, AGroupKeepsThePlaylistsRules)
+{
+  m_remote->listed = {Remote(MEDIA::TYPE::GENRE, "g1", "Drama")};
+
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+      Playlist("movies", R"(,"group":{"type":"genres"})" + OneRule("title")), items));
+  const auto drama{Labelled(items, "Drama")};
+  ASSERT_TRUE(drama);
+  const std::optional<LIBRARIES::CMediaPath> path{LIBRARIES::CMediaPath::Parse(drama->GetPath())};
+  ASSERT_TRUE(path);
+  EXPECT_EQ("Drama", path->GetId());
+  MEDIA::CLibraryQuery rules;
+  ASSERT_TRUE(rules.LoadFromJson(path->GetFilter()));
+  EXPECT_EQ(1u, rules.GetRules().size());
+  EXPECT_FALSE(rules.IsGrouped());
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, PeopleLeadToTheirBackend)
+{
+  m_remote->listed = {Remote(MEDIA::TYPE::ACTOR, "p1", "Bob Actor")};
+
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+      Playlist("movies", R"(,"group":{"type":"actors"})"), items));
+  const auto bob{Labelled(items, "Bob Actor")};
+  ASSERT_TRUE(bob);
+  EXPECT_EQ("media://backends/library.backend.fake/srv/content/movies/actors/p1/", bob->GetPath());
 }
