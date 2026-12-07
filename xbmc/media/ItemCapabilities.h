@@ -62,8 +62,15 @@ bool Can(const CFileItem& item, Capability capability);
 
 /*!
  * \brief Whether \p item supports \p capability, for a user who may or may not write to the
- * databases.
+ * databases. An item of a library backend other than the local libraries is answered by its
+ * backend, any other item by CanLocally().
  */
 bool Can(const CFileItem& item, Capability capability, bool userCanWrite);
+
+/*!
+ * \brief What the local video and music libraries support for \p item, whatever the profile: for
+ * their own items, and for files and plugin listings, whose play state they keep by path.
+ */
+bool CanLocally(const CFileItem& item, Capability capability);
 
 } // namespace KODI::MEDIA

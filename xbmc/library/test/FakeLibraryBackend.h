@@ -41,6 +41,10 @@ public:
   const std::string& GetId() const override { return m_id; }
   std::string GetName() const override { return "Fake " + m_id; }
   std::vector<std::string> GetContentTypes() const override { return m_contentTypes; }
+  bool Can(const CFileItem& item, MEDIA::Capability capability) const override
+  {
+    return capabilities.contains(capability);
+  }
   bool List(const ListRequest& request, CFileItemList& items) override
   {
     requests.push_back(request);
@@ -94,6 +98,7 @@ public:
   //! How often LearnContent() was called
   int learned{0};
   bool available{true};
+  std::set<MEDIA::Capability> capabilities;
   std::optional<bool> hasContent;
   //! What HasContent() answers for a kind instead of hasContent
   std::map<Content, bool> hasContentOf;
