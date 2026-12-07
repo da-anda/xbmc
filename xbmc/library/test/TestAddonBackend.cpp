@@ -41,7 +41,7 @@ public:
 
 TEST(TestAddonBackend, AnswersOnlyWhileConnected)
 {
-  CAddonBackend backend{"library.backend.test", "srv1", "Test", {"movies"}};
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
   EXPECT_EQ("library.backend.test/srv1", backend.GetId());
 
   CFileItemList items;
@@ -61,6 +61,14 @@ TEST(TestAddonBackend, AnswersOnlyWhileConnected)
   backend.Connect(nullptr);
   EXPECT_FALSE(backend.List({}, items));
   EXPECT_FALSE(backend.GetItem(movie, {}));
+}
+
+TEST(TestAddonBackend, ShowsItsAddonsNameAndIcon)
+{
+  const CAddonBackend backend{
+      "library.backend.test", "srv1", "Server", "special://home/addons/test/icon.png", {"movies"}};
+  EXPECT_EQ("Server", backend.GetName());
+  EXPECT_EQ("special://home/addons/test/icon.png", backend.GetIcon());
 }
 
 TEST(TestAddonBackend, ContentTypesKodiKnows)

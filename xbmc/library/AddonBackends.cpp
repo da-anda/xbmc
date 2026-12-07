@@ -115,7 +115,7 @@ void CAddonBackends::Add(const std::shared_ptr<ADDON::IAddon>& addon)
   const auto declared{LoadDeclaredIds()};
   const auto known{declared.find(addon->ID())};
   const std::string instance{known != declared.end() ? known->second : DEFAULT_INSTANCE};
-  auto backend{std::make_shared<CAddonBackend>(addon->ID(), instance, addon->Name(),
+  auto backend{std::make_shared<CAddonBackend>(addon->ID(), instance, addon->Name(), addon->Icon(),
                                                DeclaredContentTypes(*addon))};
   {
     std::unique_lock lock(m_lock);
@@ -164,6 +164,7 @@ bool CAddonBackends::Connect(const std::string& addonId,
 
     m_manager.Unregister(registered.backend->GetId());
     registered.backend = std::make_shared<CAddonBackend>(addonId, instanceId, registered.name,
+                                                         registered.backend->GetIcon(),
                                                          registered.backend->GetContentTypes());
     m_manager.Register(registered.backend);
     CLog::Log(LOGINFO, "Library backend {} declares the instance id {}", addonId, instanceId);

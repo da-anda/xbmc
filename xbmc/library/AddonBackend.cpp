@@ -18,9 +18,11 @@ namespace KODI::LIBRARIES
 CAddonBackend::CAddonBackend(const std::string& addonId,
                              const std::string& instance,
                              std::string name,
+                             std::string icon,
                              std::vector<std::string> contentTypes)
   : m_id(addonId + "/" + instance),
     m_name(std::move(name)),
+    m_icon(std::move(icon)),
     m_contentTypes(std::move(contentTypes))
 {
 }
