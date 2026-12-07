@@ -168,6 +168,8 @@ const WhereCase SONGS_RULES[] = {
      R"sql(((songview.dateAdded > '2020-01-01')))sql"},
     {"songs", R"({"field":"bpm","operator":"greaterthan","value":"120"})",
      R"sql(((CAST(songview.iBPM as DECIMAL(6,1)) > 120)))sql"},
+    {"songs", R"({"field":"releasetype","operator":"is","value":"single"})",
+     R"sql(((songview.strAlbumReleaseType LIKE 'single')))sql"},
     {"songs", R"({"field":"title","operator":"true"})",
      R"sql(('1'))sql"},
     {"songs", R"({"field":"title","operator":"between","value":["a"]})",
@@ -227,6 +229,8 @@ const WhereCase ALBUMS_RULES[] = {
      R"sql(((CAST(albumview.iDiscTotal as DECIMAL(6,1)) > 1)))sql"},
     {"albums", R"({"field":"albumstatus","operator":"is","value":"official"})",
      R"sql(((albumview.strReleaseStatus LIKE 'official')))sql"},
+    {"albums", R"({"field":"releasetype","operator":"is","value":"single"})",
+     R"sql(((albumview.strReleaseType LIKE 'single')))sql"},
 };
 
 const WhereCase ARTISTS_RULES[] = {
