@@ -8,6 +8,7 @@ set(SOURCES TestAddonsPaths.cpp
             TestFile.cpp
             TestFileCache.cpp
             TestFileFactory.cpp
+            TestLibraryDirectory.cpp
             TestLibraryPaths.cpp
             TestMediaDirectory.cpp
             TestSmartPlaylistDirectory.cpp
