@@ -78,6 +78,7 @@ public:
     return it != hasContentOf.end() ? std::optional{it->second} : hasContent;
   }
   std::optional<int> CountArtistsInRole(const std::string& role) override { return artists; }
+  std::string GetIcon() const override { return icon; }
 
   //! Items List() lists by their label only
   std::vector<std::string> labels;
@@ -92,6 +93,7 @@ public:
   //! What HasContent() answers for a kind instead of hasContent
   std::map<Content, bool> hasContentOf;
   std::optional<int> artists;
+  std::string icon;
 
 private:
   std::string m_id;

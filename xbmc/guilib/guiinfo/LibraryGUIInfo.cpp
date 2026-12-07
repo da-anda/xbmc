@@ -16,6 +16,7 @@
 #include "guilib/guiinfo/GUIInfo.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
 #include "library/LibraryManager.h"
+#include "media/LibraryItemReference.h"
 #include "music/MusicLibraryQueue.h"
 #include "profiles/ProfileManager.h"
 #include "settings/SettingsComponent.h"
@@ -113,7 +114,37 @@ bool CLibraryGUIInfo::GetLabel(std::string& value,
                                const CGUIInfo& info,
                                std::string* fallback) const
 {
-  return false;
+  switch (info.GetInfo())
+  {
+    case LISTITEM_BACKEND:
+    case LISTITEM_BACKEND_PROVIDER:
+    case LISTITEM_BACKEND_NAME:
+    case LISTITEM_BACKEND_ICON:
+      break;
+    default:
+      return false;
+  }
+
+  value.clear();
+  const std::optional<KODI::MEDIA::ItemReference> reference{item ? KODI::MEDIA::ReferenceOf(*item)
+                                                                 : std::nullopt};
+  if (!reference)
+    return true;
+
+  switch (info.GetInfo())
+  {
+    case LISTITEM_BACKEND:
+      value = reference->backend;
+      break;
+    case LISTITEM_BACKEND_PROVIDER:
+      value = reference->backend.substr(0, reference->backend.find('/'));
+      break;
+    default:
+      if (const auto backend{CServiceBroker::GetLibraryManager().GetBackend(reference->backend)})
+        value = info.GetInfo() == LISTITEM_BACKEND_NAME ? backend->GetName() : backend->GetIcon();
+      break;
+  }
+  return true;
 }
 
 bool CLibraryGUIInfo::GetInt(int& value,

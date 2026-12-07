@@ -54,6 +54,9 @@ public:
   //! \brief The name shown to the user; may change.
   virtual std::string GetName() const = 0;
 
+  //! \brief The icon shown for the backend; empty for none.
+  virtual std::string GetIcon() const { return {}; }
+
   /*!
    * \brief The content types it can serve: Kodi's are the sections of media:// ("movies",
    * "tvshows", "musicvideos", "music").
