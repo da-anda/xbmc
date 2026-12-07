@@ -225,11 +225,11 @@
 	</variable>
 	<variable name="AlbumOnClickActionVar">
 		<value condition="String.IsEqual(ListItem.Property(node.type),target_folder)">ActivateWindow(music,$INFO[ListItem.FilenameAndPath],return)</value>
-		<value condition="Skin.HasSetting(album_onclick_browse)">ActivateWindow(music,musicdb://albums/$INFO[ListItem.DBID]/,return)</value>
-		<value condition="Skin.HasSetting(album_onclick_play)">PlayMedia(musicdb://albums/$INFO[ListItem.DBID]/)</value>
-		<value condition="Skin.HasSetting(album_onclick_playnext)">QueueMedia(musicdb://albums/$INFO[ListItem.DBID]/,playnext)</value>
-		<value condition="Skin.HasSetting(album_onclick_queue)">QueueMedia(musicdb://albums/$INFO[ListItem.DBID]/)</value>
-		<value>ActivateWindow(music,musicdb://albums/$INFO[ListItem.DBID]/,return)</value>
+		<value condition="Skin.HasSetting(album_onclick_browse)">ActivateWindow(music,$INFO[ListItem.LibraryPath],return)</value>
+		<value condition="Skin.HasSetting(album_onclick_play)">PlayMedia($INFO[ListItem.LibraryPath])</value>
+		<value condition="Skin.HasSetting(album_onclick_playnext)">QueueMedia($INFO[ListItem.LibraryPath],playnext)</value>
+		<value condition="Skin.HasSetting(album_onclick_queue)">QueueMedia($INFO[ListItem.LibraryPath])</value>
+		<value>ActivateWindow(music,$INFO[ListItem.LibraryPath],return)</value>
 	</variable>
 	<variable name="TVShowOnClickActionLabel2Var">
 		<value condition="Skin.HasSetting(tvshow_onclick_browse)">$LOCALIZE[37015]</value>
@@ -241,12 +241,12 @@
 	</variable>
 	<variable name="TVShowOnClickActionVar">
 		<value condition="String.IsEqual(ListItem.Property(node.type),target_folder)">ActivateWindow(videos,$INFO[ListItem.FilenameAndPath],return)</value>
-		<value condition="Skin.HasSetting(tvshow_onclick_browse)">ActivateWindow(videos,videodb://tvshows/titles/$INFO[ListItem.DBID]/,return)</value>
-		<value condition="Skin.HasSetting(tvshow_onclick_continuewatching)">PlayMedia(videodb://tvshows/titles/$INFO[ListItem.DBID]/,resume)</value>
-		<value condition="Skin.HasSetting(tvshow_onclick_playfrombeginning)">PlayMedia(videodb://tvshows/titles/$INFO[ListItem.DBID]/,noresume)</value>
-		<value condition="Skin.HasSetting(tvshow_onclick_playnext)">QueueMedia(videodb://tvshows/titles/$INFO[ListItem.DBID]/,playnext)</value>
-		<value condition="Skin.HasSetting(tvshow_onclick_queue)">QueueMedia(videodb://tvshows/titles/$INFO[ListItem.DBID]/)</value>
-		<value>ActivateWindow(videos,videodb://tvshows/titles/$INFO[ListItem.DBID]/,return)</value>
+		<value condition="Skin.HasSetting(tvshow_onclick_browse)">ActivateWindow(videos,$INFO[ListItem.LibraryPath],return)</value>
+		<value condition="Skin.HasSetting(tvshow_onclick_continuewatching)">PlayMedia($INFO[ListItem.LibraryPath],resume)</value>
+		<value condition="Skin.HasSetting(tvshow_onclick_playfrombeginning)">PlayMedia($INFO[ListItem.LibraryPath],noresume)</value>
+		<value condition="Skin.HasSetting(tvshow_onclick_playnext)">QueueMedia($INFO[ListItem.LibraryPath],playnext)</value>
+		<value condition="Skin.HasSetting(tvshow_onclick_queue)">QueueMedia($INFO[ListItem.LibraryPath])</value>
+		<value>ActivateWindow(videos,$INFO[ListItem.LibraryPath],return)</value>
 	</variable>
 	<variable name="MovieSetOnClickActionLabel2Var">
 		<value condition="Skin.HasSetting(movieset_onclick_browse)">$LOCALIZE[37015]</value>
@@ -258,12 +258,12 @@
 	</variable>
 	<variable name="MovieSetOnClickActionVar">
 		<value condition="String.IsEqual(ListItem.Property(node.type),target_folder)">ActivateWindow(videos,$INFO[ListItem.FilenameAndPath],return)</value>
-		<value condition="Skin.HasSetting(movieset_onclick_browse)">ActivateWindow(videos,videodb://movies/sets/$INFO[ListItem.DBID]/,return)</value>
-		<value condition="Skin.HasSetting(movieset_onclick_continuewatching)">PlayMedia(videodb://movies/sets/$INFO[ListItem.DBID]/,resume)</value>
-		<value condition="Skin.HasSetting(movieset_onclick_playfrombeginning)">PlayMedia(videodb://movies/sets/$INFO[ListItem.DBID]/,noresume)</value>
-		<value condition="Skin.HasSetting(movieset_onclick_playnext)">QueueMedia(videodb://movies/sets/$INFO[ListItem.DBID]/,playnext)</value>
-		<value condition="Skin.HasSetting(movieset_onclick_queue)">QueueMedia(videodb://movies/sets/$INFO[ListItem.DBID]/)</value>
-		<value>ActivateWindow(videos,videodb://movies/sets/$INFO[ListItem.DBID]/,return)</value>
+		<value condition="Skin.HasSetting(movieset_onclick_browse)">ActivateWindow(videos,$INFO[ListItem.LibraryPath],return)</value>
+		<value condition="Skin.HasSetting(movieset_onclick_continuewatching)">PlayMedia($INFO[ListItem.LibraryPath],resume)</value>
+		<value condition="Skin.HasSetting(movieset_onclick_playfrombeginning)">PlayMedia($INFO[ListItem.LibraryPath],noresume)</value>
+		<value condition="Skin.HasSetting(movieset_onclick_playnext)">QueueMedia($INFO[ListItem.LibraryPath],playnext)</value>
+		<value condition="Skin.HasSetting(movieset_onclick_queue)">QueueMedia($INFO[ListItem.LibraryPath])</value>
+		<value>ActivateWindow(videos,$INFO[ListItem.LibraryPath],return)</value>
 	</variable>
 	<variable name="AddonLifecycleType">
 		<value condition="String.IsEqual(ListItem.AddonLifecycleType,$LOCALIZE[24170])">[COLOR button_focus]$LOCALIZE[24170][/COLOR][CR]$INFO[ListItem.AddonLifecycleDesc]</value> <!-- Deprecated -->
@@ -534,9 +534,9 @@
 	</variable>
 	<!-- Breadcrumbs -->
 	<variable name="BreadcrumbsVideoVar">
-		<value condition="Container.Content(movies) | String.StartsWith(container.folderpath,library://video/movies/) | String.StartsWith(container.folderpath,videodb://movies)">$LOCALIZE[20342]</value>
-		<value condition="Container.Content(musicvideos) | String.StartsWith(container.folderpath,library://video/musicvideos/) | String.StartsWith(container.folderpath,videodb://musicvideos)">$LOCALIZE[20389]</value>
-		<value condition="Container.Content(tvshows) | String.StartsWith(container.folderpath,library://video/tvshows/) | String.StartsWith(container.folderpath,videodb://tvshows)">$LOCALIZE[20343]</value>
+		<value condition="Container.Content(movies) | String.StartsWith(container.folderpath,library://video/movies/) | String.StartsWith(container.folderpath,videodb://movies) | String.StartsWith(container.folderpath,media://movies/)">$LOCALIZE[20342]</value>
+		<value condition="Container.Content(musicvideos) | String.StartsWith(container.folderpath,library://video/musicvideos/) | String.StartsWith(container.folderpath,videodb://musicvideos) | String.StartsWith(container.folderpath,media://musicvideos/)">$LOCALIZE[20389]</value>
+		<value condition="Container.Content(tvshows) | String.StartsWith(container.folderpath,library://video/tvshows/) | String.StartsWith(container.folderpath,videodb://tvshows) | String.StartsWith(container.folderpath,media://tvshows/)">$LOCALIZE[20343]</value>
 		<value condition="Container.Content(seasons)">$LOCALIZE[20343]</value>
 		<value condition="Container.Content(episodes)">$LOCALIZE[20343]</value>
 		<value>$LOCALIZE[3]</value>
