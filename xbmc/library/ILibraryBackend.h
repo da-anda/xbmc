@@ -9,6 +9,7 @@
 #pragma once
 
 #include "library/LibraryNode.h"
+#include "media/ItemCapabilities.h"
 
 #include <algorithm>
 #include <array>
@@ -56,6 +57,12 @@ public:
 
   //! \brief The icon shown for the backend; empty for none.
   virtual std::string GetIcon() const { return {}; }
+
+  /*!
+   * \brief Whether it supports a capability for one of its items. The profile's write lock is
+   * applied by the caller.
+   */
+  virtual bool Can(const CFileItem& item, MEDIA::Capability capability) const { return false; }
 
   /*!
    * \brief Whether it can be asked now. One that isn't, such as a media server that is down,

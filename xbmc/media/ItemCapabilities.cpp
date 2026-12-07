@@ -11,6 +11,8 @@
 #include "FileItem.h"
 #include "GUIPassword.h"
 #include "ServiceBroker.h"
+#include "library/ILibraryBackend.h"
+#include "library/LibraryManager.h"
 #include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
@@ -162,6 +164,15 @@ bool Can(const CFileItem& item, Capability capability, bool userCanWrite)
       capability != Capability::EXTRAS_LIST)
     return false;
 
+  const std::optional<ItemReference> reference{ReferenceOf(item)};
+  if (!reference || reference->IsLocal())
+    return CanLocally(item, capability);
+  const auto backend{CServiceBroker::GetLibraryManager().GetBackend(reference->backend)};
+  return backend && backend->Can(item, capability);
+}
+
+bool CanLocally(const CFileItem& item, Capability capability)
+{
   switch (capability)
   {
     case Capability::PLAY_STATE:

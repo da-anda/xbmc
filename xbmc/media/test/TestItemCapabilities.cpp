@@ -7,12 +7,17 @@
  */
 
 #include "FileItem.h"
+#include "ServiceBroker.h"
+#include "library/LibraryManager.h"
+#include "library/test/FakeLibraryBackend.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
 #include "video/VideoInfoTag.h"
 #include "video/VideoManagerTypes.h"
 
+#include <memory>
 #include <set>
 #include <string>
 
@@ -273,4 +278,30 @@ TEST(TestItemCapabilities, ReadOnlyProfileOnlyLists)
   CFileItem item{VideoItem("videodb://movies/titles/1", TYPE::MOVIE, 1)};
   item.GetVideoInfoTag()->SetHasVideoExtras(true);
   EXPECT_EQ(CapabilitiesOf(item, false), (std::set{C::VERSIONS_LIST, C::EXTRAS_LIST}));
+}
+
+TEST(TestItemCapabilities, ABackendsItemIsAnsweredByItsBackend)
+{
+  const auto backend{
+      std::make_shared<KODI::LIBRARIES::TEST::CFakeLibraryBackend>("library.backend.fake/srv1")};
+  backend->capabilities = {C::PLAY_STATE, C::USER_RATING};
+  auto& manager{CServiceBroker::GetLibraryManager()};
+  manager.Register(backend);
+  CFileItem item{
+      VideoItem("media://backends/library.backend.fake/srv1/items/movie/m1/", TYPE::MOVIE, -1)};
+  SetReference(item, {"library.backend.fake/srv1", TYPE::MOVIE, "m1"});
+  const std::set<Capability> capabilities{CapabilitiesOf(item)};
+  const std::set<Capability> readOnly{CapabilitiesOf(item, false)};
+  manager.Unregister("library.backend.fake/srv1");
+
+  EXPECT_EQ((std::set{C::PLAY_STATE, C::USER_RATING}), capabilities);
+  EXPECT_EQ(std::set<Capability>{}, readOnly);
+}
+
+TEST(TestItemCapabilities, AnItemOfABackendThatIsGoneSupportsNothing)
+{
+  CFileItem item{
+      VideoItem("media://backends/library.backend.fake/gone/items/movie/m1/", TYPE::MOVIE, -1)};
+  SetReference(item, {"library.backend.fake/gone", TYPE::MOVIE, "m1"});
+  EXPECT_EQ(std::set<Capability>{}, CapabilitiesOf(item));
 }
