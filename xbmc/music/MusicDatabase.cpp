@@ -11623,8 +11623,8 @@ bool CMusicDatabase::CommitTransaction()
   // number of items in the db has likely changed, so reset the infomanager cache
   if (CGUIComponent* gui = CServiceBroker::GetGUI())
   {
-    gui->GetInfoManager().GetInfoProviders().GetLibraryInfoProvider().SetLibraryBool(
-        LIBRARY_HAS_MUSIC, GetSongsCount() > 0);
+    gui->GetInfoManager().GetInfoProviders().GetLibraryInfoProvider().ResetLibraryBool(
+        LIBRARY_HAS_MUSIC);
   }
 
   return true;
