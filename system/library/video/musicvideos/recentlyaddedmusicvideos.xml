@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
-<node order="10" type="folder">
+<node order="10" type="filter">
 	<label>20382</label>
 	<icon>DefaultRecentlyAddedMusicVideos.png</icon>
-	<path>videodb://recentlyaddedmusicvideos/</path>
+	<content>musicvideos</content>
+	<limit setting="videolibrary.recentlyaddeditems">25</limit>
+	<order direction="descending">dateadded</order>
 </node>
