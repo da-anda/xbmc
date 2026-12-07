@@ -70,10 +70,14 @@ std::string ContentOf(const LIBRARIES::Kind& kind)
 /*!
  * \brief Gives a listed item its path. Backends set none: a node with an identity gets its
  * identity path, a value of the listed node (a genre, a year, a person) the path below the node.
+ * The database's items keep their own paths.
  * \return false for an item that can't have a path here, such as one without a reference
  */
 bool SetPath(CFileItem& item, const LIBRARIES::ILibraryBackend& backend, const CMediaPath& path)
 {
+  if (MEDIA::IsLocalLibrary(backend.GetId()))
+    return true;
+
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
   if (!reference || reference->backend != backend.GetId())
     return false;
@@ -211,10 +215,7 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
 
     case CMediaPath::Level::BACKENDS:
       for (const auto& backend : manager.GetBackends())
-      {
-        if (!MEDIA::IsLocalLibrary(backend->GetId()))
-          AddFolder(items, CMediaPath::OfBackend(backend->GetId()).ToString(), backend->GetName());
-      }
+        AddFolder(items, CMediaPath::OfBackend(backend->GetId()).ToString(), backend->GetName());
       return true;
 
     default:
