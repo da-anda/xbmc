@@ -23,6 +23,7 @@
 #include "resources/ResourcesComponent.h"
 #include "utils/StringUtils.h"
 #include "video/VideoDatabase.h"
+#include "video/VideoInfoTag.h"
 
 #include <memory>
 #include <vector>
@@ -253,6 +254,36 @@ std::optional<bool> CDatabaseBackend::HasContent(Content content)
       return db.GetCompilationAlbumsCount() > 0;
     case Content::BOXSETS:
       return db.GetBoxsetsCount() > 0;
+    default:
+      return std::nullopt;
+  }
+}
+
+std::optional<std::string> CDatabaseBackend::ChildrenPathOf(const CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const std::optional<int> id{reference ? reference->LocalId() : std::nullopt};
+  if (!id)
+    return std::nullopt;
+
+  switch (reference->type)
+  {
+    using enum MEDIA::TYPE;
+    case TV_SHOW:
+      return StringUtils::Format("videodb://tvshows/titles/{}/", *id);
+    case SEASON:
+    {
+      const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+      if (tag.m_iIdShow <= 0)
+        return std::nullopt;
+      return StringUtils::Format("videodb://tvshows/titles/{}/{}/", tag.m_iIdShow, tag.m_iSeason);
+    }
+    case VIDEO_COLLECTION:
+      return StringUtils::Format("videodb://movies/sets/{}/", *id);
+    case ARTIST:
+      return StringUtils::Format("musicdb://artists/{}/", *id);
+    case ALBUM:
+      return StringUtils::Format("musicdb://albums/{}/", *id);
     default:
       return std::nullopt;
   }

@@ -8199,6 +8199,15 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///     <p><hr>
 ///     @skinning_v23 **[New Infolabel]** \link ListItem_BackendIcon `ListItem.BackendIcon`\endlink
 ///   }
+///   \table_row3{   <b>`ListItem.LibraryPath`</b>,
+///                  \anchor ListItem_LibraryPath
+///                  _string_,
+///     @return The path listing the selected item's children in its library\, whatever listing the
+///     item is in: a TV show's seasons\, a season's episodes\, a set's movies\, an artist's albums
+///     or an album's songs. Empty for an item without children\, or of no library.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link ListItem_LibraryPath `ListItem.LibraryPath`\endlink
+///   }
 ///   \table_row3{   <b>`ListItem.IsDefaultVideoVersionName`</b>,
 ///                  \anchor ListItem_IsDefaultVideoVersionName
 ///                  _boolean_,
@@ -8262,7 +8271,7 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///
 /// -----------------------------------------------------------------------------
 // clang-format off
-constexpr std::array<InfoMap, 249> listitem_labels = {{
+constexpr std::array<InfoMap, 250> listitem_labels = {{
     {"thumb",                         LISTITEM_THUMB},
     {"icon",                          LISTITEM_ICON},
     {"actualicon",                    LISTITEM_ACTUAL_ICON},
@@ -8504,6 +8513,7 @@ constexpr std::array<InfoMap, 249> listitem_labels = {{
     {"backendprovider",               LISTITEM_BACKEND_PROVIDER},
     {"backendname",                   LISTITEM_BACKEND_NAME},
     {"backendicon",                   LISTITEM_BACKEND_ICON},
+    {"librarypath",                   LISTITEM_LIBRARY_PATH},
     {"isdefaultvideoversionname",     LISTITEM_ISDEFAULTVIDEOVERSION_NAME},
     {"pvrclientname",                 LISTITEM_PVR_CLIENT_NAME},
     {"pvrinstancename",               LISTITEM_PVR_INSTANCE_NAME},

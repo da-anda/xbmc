@@ -14,6 +14,8 @@
 #include <optional>
 #include <string>
 
+class CFileItem;
+
 namespace KODI::LIBRARIES
 {
 
@@ -49,6 +51,13 @@ public:
    * query can't be written
    */
   static std::optional<std::string> PathOf(const ListRequest& request);
+
+  /*!
+   * \brief The database path listing a local item's children: a TV show's seasons, a season's
+   * episodes, a set's movies, an artist's albums or an album's songs.
+   * \return nullopt for an item of another kind, or of another backend
+   */
+  static std::optional<std::string> ChildrenPathOf(const CFileItem& item);
 
 private:
   //! Whether items of a type are kept in its database

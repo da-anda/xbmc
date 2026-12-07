@@ -20,6 +20,8 @@
 #include <string_view>
 #include <vector>
 
+class CFileItem;
+
 namespace ADDON
 {
 class CAddonMgr;
@@ -117,6 +119,14 @@ public:
    * years are; nodes with an identity and people aren't.
    */
   static bool MergesByName(const Kind& kind);
+
+  /*!
+   * \brief The path listing an item's children in its library, whatever listing the item is in:
+   * a TV show's seasons, a season's episodes, a set's movies, an artist's albums or an album's
+   * songs.
+   * \return empty for an item without children, or of no library
+   */
+  static std::string ChildrenPathOf(const CFileItem& item);
 
   /*!
    * \brief Whether any backend has content of a kind.
