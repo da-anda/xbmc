@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
-<node order="40" type="folder" visible="Library.HasContent(TVShows)">
+<node order="40" type="filter" visible="Library.HasContent(TVShows)">
 	<label>626</label>
 	<icon>DefaultInProgressShows.png</icon>
-	<path>videodb://inprogresstvshows/</path>
+	<content>tvshows</content>
+	<match>all</match>
+	<rule field="inprogress" operator="true"/>
+	<order direction="ascending">sorttitle</order>
 </node>

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
-<node order="20" type="folder">
+<node order="20" type="filter">
 	<label>575</label>
 	<icon>DefaultInProgressShows.png</icon>
-	<path>videodb://inprogresstvshows/</path>
+	<content>tvshows</content>
+	<match>all</match>
+	<rule field="inprogress" operator="true"/>
+	<order direction="ascending">sorttitle</order>
 </node>
