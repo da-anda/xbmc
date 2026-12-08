@@ -19,7 +19,6 @@ namespace KODI::MEDIA
 {
 namespace
 {
-constexpr char PROPERTY_BACKEND[] = "library.backend";
 constexpr char PROPERTY_TYPE[] = "library.type";
 constexpr char PROPERTY_ID[] = "library.id";
 

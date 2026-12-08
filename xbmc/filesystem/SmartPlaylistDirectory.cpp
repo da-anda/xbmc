@@ -246,7 +246,7 @@ bool ListFromBackend(LIBRARIES::ILibraryBackend& backend,
   request.query = rules.IsEmpty(false) ? nullptr : &rules;
   request.sorting = sorting;
   CFileItemList listed;
-  if (!backend.List(request, listed))
+  if (!CServiceBroker::GetLibraryManager().ListFrom(backend, request, listed))
     return false;
 
   for (const auto& item : listed)
