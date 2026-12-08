@@ -199,8 +199,8 @@ TEST(TestAddonBackend, StoresWhatItDeclares)
             StoredOf(R"(<capability type="playstate"/><capability type="resume"/>)"
                      R"(<capability type="userrating"/>)",
                      ignored));
-  EXPECT_EQ((std::set{MEDIA::Capability::CHOOSE_ART}),
-            StoredOf(R"(<capability type="chooseart"/>)", ignored));
+  EXPECT_EQ((std::set{MEDIA::Capability::CHOOSE_ART, MEDIA::Capability::EDIT_DETAILS}),
+            StoredOf(R"(<capability type="chooseart"/><capability type="editdetails"/>)", ignored));
   EXPECT_EQ((std::vector<std::string>{"resume"}), ignored);
 
   CAddonBackend backend{"library.backend.test",         "srv1", "Test", "", {"tvshows"},
@@ -346,4 +346,23 @@ TEST(TestAddonBackend, DeclaresWhatItDoesWithArtOnChoosingIt)
   EXPECT_TRUE(options.upload);
   EXPECT_TRUE(options.addArtType);
   EXPECT_FALSE(ArtOptionsOf(R"(<capability type="playstate" upload="true"/>)").upload);
+}
+
+TEST(TestAddonBackend, EditsTheDetailsOfItsItemsIfItDeclaresIt)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  CAddonBackend editing{"library.backend.test",           "srv1", "Test", "", {"movies"},
+                        {MEDIA::Capability::EDIT_DETAILS}};
+  CFileItem movie{"media://backends/library.backend.test/srv1/items/movie/m1", false};
+  MEDIA::SetReference(movie, {"library.backend.test/srv1", MEDIA::TYPE::MOVIE, "m1"});
+  const auto connection{std::make_shared<CFakeConnection>()};
+  backend.Connect(connection);
+  editing.Connect(connection);
+
+  EXPECT_FALSE(backend.Can(movie, MEDIA::Capability::EDIT_DETAILS));
+  EXPECT_TRUE(editing.Can(movie, MEDIA::Capability::EDIT_DETAILS));
+  ItemChanges changes;
+  changes.sortTitle = "One";
+  EXPECT_FALSE(backend.UpdateItem(*MEDIA::ReferenceOf(movie), changes));
+  EXPECT_TRUE(editing.UpdateItem(*MEDIA::ReferenceOf(movie), changes));
 }

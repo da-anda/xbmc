@@ -113,6 +113,10 @@ public:
    * (xbmcvfs) and stores it itself, such as by uploading it to its server.
    */
   bool isArtFile(const String& artType) const;
+  bool hasTitle() const { return m_changes.title.has_value(); }
+  String getTitle() const { return m_changes.title.value_or(String{}); }
+  bool hasSortTitle() const { return m_changes.sortTitle.has_value(); }
+  String getSortTitle() const { return m_changes.sortTitle.value_or(String{}); }
 
 #ifndef SWIG
 private:
@@ -384,8 +388,9 @@ public:
 
   /*!
    * Stores what changed of one of its items, for the capabilities the add-on declares it stores
-   * ("playstate": play count, last played, resume point; "userrating"; "chooseart"). Raise an
-   * exception if it can't be stored; without an override, nothing is.
+   * ("playstate": play count, last played, resume point; "userrating"; "chooseart";
+   * "editdetails": title, sort title). Raise an exception if it can't be stored; without an
+   * override, nothing is.
    */
   virtual void update(Reference* reference, ItemChanges* changes);
 
