@@ -66,6 +66,8 @@ struct ItemChanges
   };
   //! The chosen image of each art type that changed
   std::map<std::string, Art, std::less<>> art;
+  std::optional<std::string> title;
+  std::optional<std::string> sortTitle;
 
   bool HasPlayState() const { return playCount || lastPlayed || resume; }
 };

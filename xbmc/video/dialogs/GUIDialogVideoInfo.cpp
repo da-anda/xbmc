@@ -1137,8 +1137,11 @@ std::string CGUIDialogVideoInfo::GetThumbnail() const
 
 int CGUIDialogVideoInfo::ManageVideoItem(const std::shared_ptr<CFileItem>& item)
 {
-  if (item == nullptr || !VIDEO::IsVideoDb(*item) || !item->HasVideoInfoTag() ||
-      item->GetVideoInfoTag()->m_iDbId < 0)
+  if (item == nullptr || !item->HasVideoInfoTag())
+    return -1;
+  // An item of a library backend is managed through its backend
+  if (!LIBRARIES::CLibraryManager::IsBackendItem(*item) &&
+      (!VIDEO::IsVideoDb(*item) || item->GetVideoInfoTag()->m_iDbId < 0))
     return -1;
 
   CVideoDatabase database;
@@ -1308,6 +1311,21 @@ bool CGUIDialogVideoInfo::UpdateVideoItemTitle(const std::shared_ptr<CFileItem>&
 {
   if (pItem == nullptr || !pItem->HasVideoInfoTag())
     return false;
+
+  if (LIBRARIES::CLibraryManager::IsBackendItem(*pItem))
+  {
+    LIBRARIES::ItemChanges changes;
+    changes.title = pItem->GetVideoInfoTag()->m_strTitle;
+    if (!CGUIKeyboardFactory::ShowAndGetInput(
+            *changes.title,
+            CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16105)},
+            false) ||
+        !LIBRARIES::UpdateItemWaiting(*pItem, changes))
+      return false;
+    pItem->GetVideoInfoTag()->SetTitle(*changes.title);
+    pItem->SetLabel(*changes.title);
+    return true;
+  }
 
   // dont allow update while scanning
   if (CVideoLibraryQueue::GetInstance().IsScanningLibrary())
@@ -2040,6 +2058,21 @@ std::string CGUIDialogVideoInfo::GetLocalizedVideoType(const std::string &strTyp
 
 bool CGUIDialogVideoInfo::UpdateVideoItemSortTitle(const std::shared_ptr<CFileItem>& pItem)
 {
+  if (LIBRARIES::CLibraryManager::IsBackendItem(*pItem))
+  {
+    const CVideoInfoTag& tag{*pItem->GetVideoInfoTag()};
+    LIBRARIES::ItemChanges changes;
+    changes.sortTitle = tag.m_strSortTitle.empty() ? tag.m_strTitle : tag.m_strSortTitle;
+    if (!CGUIKeyboardFactory::ShowAndGetInput(
+            *changes.sortTitle,
+            CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16107)},
+            false) ||
+        !LIBRARIES::UpdateItemWaiting(*pItem, changes))
+      return false;
+    pItem->GetVideoInfoTag()->SetSortTitle(*changes.sortTitle);
+    return true;
+  }
+
   // dont allow update while scanning
   if (CVideoLibraryQueue::GetInstance().IsScanningLibrary())
   {

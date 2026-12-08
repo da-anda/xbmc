@@ -27,6 +27,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
+#include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
 #include "messaging/ApplicationMessenger.h"
 #include "messaging/helpers/DialogOKHelper.h"
@@ -853,7 +854,9 @@ void CGUIWindowVideoNav::GetContextButtons(int itemNumber, CContextButtons &butt
       VIDEO::SScanSettings settings;
       GetScraperForItem(item.get(), info, settings);
 
-      if (VIDEO::IsVideoDb(*item) && item->HasVideoInfoTag())
+      // Items of a library backend are managed through their backend
+      if ((VIDEO::IsVideoDb(*item) || LIBRARIES::CLibraryManager::IsBackendItem(*item)) &&
+          item->HasVideoInfoTag())
       {
         const auto can{[&item](MEDIA::Capability capability)
                        { return MEDIA::Can(*item, capability); }};

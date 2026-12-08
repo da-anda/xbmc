@@ -413,3 +413,19 @@ TEST(TestLibraryManager, TheBackendOffersAndStoresTheArtOfItsItems)
   EXPECT_FALSE(backend->updates[0].second.art.at("poster").isFile);
   EXPECT_TRUE(backend->updates[0].second.art.at("clearlogo").isFile);
 }
+
+TEST(TestLibraryManager, TheBackendStoresTheTitlesOfItsItems)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  manager.Register(backend);
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+
+  ItemChanges changes;
+  changes.title = "New title";
+  changes.sortTitle = "Title, New";
+  EXPECT_TRUE(manager.UpdateItem(*movie, changes));
+  ASSERT_EQ(1u, backend->updates.size());
+  EXPECT_EQ("New title", backend->updates[0].second.title);
+  EXPECT_EQ("Title, New", backend->updates[0].second.sortTitle);
+}
