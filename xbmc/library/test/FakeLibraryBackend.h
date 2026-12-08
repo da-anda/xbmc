@@ -77,6 +77,16 @@ public:
     }
     return true;
   }
+  bool RefreshItem(const MEDIA::ItemReference& reference) override
+  {
+    refreshed.push_back(reference.id);
+    return storesChanges;
+  }
+  bool RemoveItem(const MEDIA::ItemReference& reference) override
+  {
+    removed.push_back(reference.id);
+    return storesChanges;
+  }
   bool List(const ListRequest& request, CFileItemList& items) override
   {
     requests.push_back(request);
@@ -139,6 +149,9 @@ public:
   std::vector<std::string> artFolders;
   //! The art type and folder GetArtChoices() was asked for
   std::vector<std::pair<std::string, std::string>> artChoicesAsked;
+  //! The items RefreshItem() and RemoveItem() were asked for
+  std::vector<std::string> refreshed;
+  std::vector<std::string> removed;
   //! What UpdateItem() answers, and what it was asked to store
   bool storesChanges{true};
   std::vector<std::pair<MEDIA::ItemReference, ItemChanges>> updates;

@@ -66,4 +66,20 @@ bool UpdateItemWaiting(const CFileItem& item, const ItemChanges& changes)
                 { return CServiceBroker::GetLibraryManager().UpdateItem(item, changes); }}
       .Wait(item);
 }
+
+bool RefreshItemWaiting(const CFileItem& item)
+{
+  if (!CLibraryManager::IsBackendItem(item))
+    return false;
+  return CWrite{[&item] { return CServiceBroker::GetLibraryManager().RefreshItem(item); }}.Wait(
+      item);
+}
+
+bool RemoveItemWaiting(const CFileItem& item)
+{
+  if (!CLibraryManager::IsBackendItem(item))
+    return false;
+  return CWrite{[&item] { return CServiceBroker::GetLibraryManager().RemoveItem(item); }}.Wait(
+      item);
+}
 } // namespace KODI::LIBRARIES
