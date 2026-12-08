@@ -131,3 +131,21 @@ TEST(TestAddonBackend, ValidInstanceIds)
   EXPECT_FALSE(CAddonBackends::IsValidInstanceId("a/b"));
   EXPECT_FALSE(CAddonBackends::IsValidInstanceId(std::string(65, 'a')));
 }
+
+TEST(TestAddonBackend, IsAvailableWhileConnectedAndOnline)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  EXPECT_FALSE(backend.IsAvailable());
+  backend.Connect(std::make_shared<CFakeConnection>());
+  EXPECT_TRUE(backend.IsAvailable());
+
+  EXPECT_TRUE(backend.SetOnline(false));
+  EXPECT_FALSE(backend.SetOnline(false));
+  EXPECT_FALSE(backend.IsAvailable());
+  EXPECT_TRUE(backend.SetOnline(true));
+  EXPECT_TRUE(backend.IsAvailable());
+
+  backend.SetOnline(false);
+  backend.Connect(std::make_shared<CFakeConnection>());
+  EXPECT_TRUE(backend.IsAvailable()) << "registering again starts online";
+}

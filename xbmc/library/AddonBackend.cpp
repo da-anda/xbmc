@@ -83,7 +83,23 @@ void CAddonBackend::Connect(std::shared_ptr<IAddonBackendConnection> connection)
 {
   std::unique_lock lock(m_lock);
   m_connection = std::move(connection);
+  m_online = true;
   m_content.clear();
+}
+
+bool CAddonBackend::IsAvailable() const
+{
+  std::unique_lock lock(m_lock);
+  return m_connection && m_online;
+}
+
+bool CAddonBackend::SetOnline(bool online)
+{
+  std::unique_lock lock(m_lock);
+  if (m_online == online)
+    return false;
+  m_online = online;
+  return true;
 }
 
 void CAddonBackend::LearnContent()
