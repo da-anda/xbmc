@@ -18,6 +18,7 @@ class CFileItem;
 namespace KODI::LIBRARIES
 {
 class CMediaPath;
+class ILibraryBackend;
 struct Kind;
 } // namespace KODI::LIBRARIES
 
@@ -33,6 +34,15 @@ public:
   bool GetDirectory(const CURL& url, CFileItemList& items) override;
   bool AllowAll() const override { return true; }
   CacheType GetCacheType(const CURL& url) const override { return CacheType::NEVER; }
+
+  //! \brief The item property telling skins a backend instance is unavailable ("true")
+  static constexpr const char* UNAVAILABLE_PROPERTY{"library.unavailable"};
+
+  /*!
+   * \brief Names the backend instance on the item standing for it (KODI::MEDIA::PROPERTY_BACKEND)
+   * and marks it unavailable if it is.
+   */
+  static void SetBackend(CFileItem& item, const KODI::LIBRARIES::ILibraryBackend& backend);
 
   //! \brief The label of a section ("movies") or a section's node ("genres"); the name if unknown.
   static std::string LabelOf(std::string_view name);

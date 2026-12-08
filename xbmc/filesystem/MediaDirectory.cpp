@@ -178,7 +178,7 @@ bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFile
   request->details = DetailsWantedBy(items);
 
   CFileItemList listed;
-  if (!backend.List(*request, listed))
+  if (!CServiceBroker::GetLibraryManager().ListFrom(backend, *request, listed))
     return false;
 
   for (const auto& item : listed)
@@ -296,6 +296,13 @@ std::string CMediaDirectory::LabelOf(std::string_view name)
   return it != labels.end() ? Localized(it->second) : std::string{name};
 }
 
+void CMediaDirectory::SetBackend(CFileItem& item, const LIBRARIES::ILibraryBackend& backend)
+{
+  item.SetProperty(MEDIA::PROPERTY_BACKEND, backend.GetId());
+  if (!backend.IsAvailable())
+    item.SetProperty(UNAVAILABLE_PROPERTY, true);
+}
+
 bool CMediaDirectory::SetListedPath(CFileItem& item,
                                     const CMediaPath& node,
                                     const LIBRARIES::Kind& listed)
@@ -321,7 +328,10 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
 
     case CMediaPath::Level::BACKENDS:
       for (const auto& backend : manager.GetBackends())
+      {
         AddFolder(items, CMediaPath::OfBackend(backend->GetId()).ToString(), backend->GetName());
+        SetBackend(*items[items.Size() - 1], *backend);
+      }
       return true;
 
     default:
