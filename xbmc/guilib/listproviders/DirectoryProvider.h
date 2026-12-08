@@ -11,6 +11,7 @@
 #include "IListProvider.h"
 #include "guilib/GUIStaticItem.h"
 #include "jobs/IJobCallback.h"
+#include "media/MediaType.h"
 #include "threads/CriticalSection.h"
 #include "threads/Timer.h"
 
@@ -44,6 +45,8 @@ public:
   };
   virtual ~ISubscriberCallback() = default;
   virtual bool OnEventPublished(Topic topic = Topic::UNSPECIFIED) = 0;
+  //! \brief Whether it lists items of any of these types, or can't tell.
+  virtual bool ListsAnyOf(const std::vector<KODI::MEDIA::MediaType>& types) const = 0;
 };
 
 class CDirectoryProvider : public IListProvider,
@@ -80,6 +83,7 @@ public:
 
   // ISubscriberCallback implementation
   bool OnEventPublished(Topic topic = Topic::UNSPECIFIED) override;
+  bool ListsAnyOf(const std::vector<KODI::MEDIA::MediaType>& types) const override;
 
   // Implementation detail.
   class CSubscriber;
@@ -111,6 +115,7 @@ private:
   KODI::GUILIB::GUIINFO::CGUIInfoLabel m_browse;
   std::string m_currentUrl;
   std::string m_currentTarget; ///< \brief node.target property on the list as a whole
+  std::string m_currentContent; ///< \brief The content of the listing, such as "movies"
   SortDescription m_currentSort;
   unsigned int m_currentLimit{0};
   BrowseMode m_currentBrowse{BrowseMode::AUTO};

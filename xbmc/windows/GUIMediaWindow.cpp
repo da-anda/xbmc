@@ -52,6 +52,7 @@
 #include "interfaces/generic/ScriptInvocationManager.h"
 #include "jobs/JobManager.h"
 #include "messaging/helpers/DialogOKHelper.h"
+#include "media/MediaType.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/Network.h"
@@ -96,6 +97,30 @@ using namespace KODI;
 using namespace KODI::MESSAGING;
 using KODI::MEDIA::MediaSection;
 using namespace std::chrono_literals;
+
+namespace
+{
+/*!
+ * Whether a listing lists items of a type a library change affects, by its content. Values such as
+ * genres change with the items they're of. A message naming no types affects any library listing.
+ */
+bool ListsAnyOf(const CFileItemList& items, const CGUIMessage& message)
+{
+  const MEDIA::TYPE listed{MEDIA::MediaTypeFromName(items.GetContent())};
+  if (listed == MEDIA::TYPE::NONE)
+    return false;
+  if (message.GetNumStringParams() == 0 || !MEDIA::IsMedia(listed))
+    return true;
+  for (size_t i = 0; i < message.GetNumStringParams(); ++i)
+  {
+    const std::string& name{message.GetStringParam(i)};
+    if (const MEDIA::MediaType type{MEDIA::MediaType::Of(name)};
+        type == listed || (type.IsCustom() && name == items.GetContent()))
+      return true;
+  }
+  return false;
+}
+} // namespace
 
 CGUIMediaWindow::CGUIMediaWindow(int id, const char* xmlFile)
   : CGUIWindow(id, xmlFile),
@@ -378,6 +403,16 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
         }
         return true;
       }
+      else if (message.GetParam1() == GUI_MSG_LIBRARY_CHANGED && IsActive())
+      {
+        if (m_vecItemsUpdating || !ListsAnyOf(*m_vecItems, message))
+          return true;
+        CUpdateGuard ug(m_vecItemsUpdating);
+        const int selected{m_viewControl.GetSelectedItem()};
+        Refresh(true);
+        m_viewControl.SetSelectedItem(selected);
+        return true;
+      }
       else if (message.GetParam1()==GUI_MSG_UPDATE && IsActive())
       {
         if (m_vecItemsUpdating)
@@ -410,6 +445,19 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
         {
           const bool replaceLabels = !(flag & GUI_MSG_FLAG_KEEP_CURRENT_LABELS);
           m_vecItems->UpdateItem(newItem.get(), replaceLabels);
+          if (replaceLabels && m_guiState)
+          {
+            // The updated item's labels as the listing shows them, not as they came
+            LABEL_MASKS labelMasks;
+            m_guiState->GetSortMethodLabelMasks(labelMasks);
+            CFileItemList updated;
+            for (const auto& item : *m_vecItems)
+            {
+              if (item->IsSamePath(newItem.get()))
+                updated.Add(item);
+            }
+            CLabelFormatter::FormatItemLabels(updated, labelMasks);
+          }
 
           if (flag & GUI_MSG_FLAG_UPDATE_LIST)
           { // need the list updated as well
