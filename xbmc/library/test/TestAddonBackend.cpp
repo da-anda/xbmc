@@ -14,6 +14,7 @@
 #include "addons/addoninfo/AddonType.h"
 #include "library/AddonBackend.h"
 #include "library/AddonBackends.h"
+#include "media/LibraryItemReference.h"
 #include "utils/XBMCTinyXML2.h"
 
 #include <memory>
@@ -166,11 +167,11 @@ TEST(TestAddonBackend, ItsItemsHaveNoPlayStateUnlessItStoresIt)
 TEST(TestAddonBackend, StoresWhatItDeclares)
 {
   std::vector<std::string> ignored;
-  EXPECT_EQ((std::set{MEDIA::Capability::PLAY_STATE}),
+  EXPECT_EQ((std::set{MEDIA::Capability::PLAY_STATE, MEDIA::Capability::USER_RATING}),
             StoredOf(R"(<capability type="playstate"/><capability type="resume"/>)"
                      R"(<capability type="userrating"/>)",
                      ignored));
-  EXPECT_EQ((std::vector<std::string>{"resume", "userrating"}), ignored);
+  EXPECT_EQ((std::vector<std::string>{"resume"}), ignored);
 
   CAddonBackend backend{"library.backend.test",         "srv1", "Test", "", {"tvshows"},
                         {MEDIA::Capability::PLAY_STATE}};
@@ -213,4 +214,46 @@ TEST(TestAddonBackend, IsAvailableWhileConnectedAndOnline)
   backend.SetOnline(false);
   backend.Connect(std::make_shared<CFakeConnection>());
   EXPECT_TRUE(backend.IsAvailable()) << "registering again starts online";
+}
+
+TEST(TestAddonBackend, RatesWhatItDeclaresItRates)
+{
+  CAddonBackend backend{"library.backend.test",          "srv1", "Test", "", {"movies"},
+                        {MEDIA::Capability::USER_RATING}};
+  CFileItem movie{"media://backends/library.backend.test/srv1/items/movie/m1", false};
+  MEDIA::SetReference(movie, {"library.backend.test/srv1", MEDIA::TYPE::MOVIE, "m1"});
+  CFileItem set{"media://backends/library.backend.test/srv1/items/set/c1/", true};
+  MEDIA::SetReference(set, {"library.backend.test/srv1", MEDIA::TYPE::VIDEO_COLLECTION, "c1"});
+
+  EXPECT_TRUE(backend.Can(movie, MEDIA::Capability::USER_RATING));
+  EXPECT_FALSE(backend.Can(set, MEDIA::Capability::USER_RATING));
+
+  const auto connection{std::make_shared<CFakeConnection>()};
+  backend.Connect(connection);
+  const MEDIA::ItemReference reference{"library.backend.test/srv1", MEDIA::TYPE::MOVIE, "m1"};
+  ItemChanges rating;
+  rating.userRating = 7;
+  EXPECT_TRUE(backend.UpdateItem(reference, rating));
+  // What it doesn't declare it stores never reaches it
+  ItemChanges played;
+  played.playCount = 1;
+  EXPECT_FALSE(backend.UpdateItem(reference, played));
+  EXPECT_EQ((std::vector<std::string>{"m1"}), connection->updated);
+}
+
+TEST(TestAddonBackend, AnItemNamesTheCapabilitiesThatApplyToIt)
+{
+  CAddonBackend backend{"library.backend.test",
+                        "srv1",
+                        "Test",
+                        "",
+                        {"tvshows"},
+                        {MEDIA::Capability::PLAY_STATE, MEDIA::Capability::USER_RATING}};
+  CFileItem season{"media://backends/library.backend.test/srv1/items/season/s1/", true};
+  MEDIA::SetReference(season, {"library.backend.test/srv1", MEDIA::TYPE::SEASON, "s1"});
+  EXPECT_TRUE(backend.Can(season, MEDIA::Capability::USER_RATING));
+
+  CAddonBackend::SetCapabilities(season, {"playstate"});
+  EXPECT_FALSE(backend.Can(season, MEDIA::Capability::USER_RATING));
+  EXPECT_TRUE(backend.Can(season, MEDIA::Capability::PLAY_STATE));
 }
