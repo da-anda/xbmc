@@ -98,6 +98,9 @@ public:
   double getResumePosition() const;
   //! The total time in seconds
   double getResumeTotal() const;
+  bool hasUserRating() const { return m_changes.userRating.has_value(); }
+  //! 0 for none, else 1 to 10
+  int getUserRating() const { return m_changes.userRating.value_or(0); }
 
 #ifndef SWIG
 private:
@@ -120,6 +123,11 @@ public:
   //! A dictionary of art type and URL, such as {"poster": ..., "fanart": ...}
   void setArt(const Properties& art);
   void setProperty(const String& key, const String& value);
+  /*!
+   * Of the capabilities the add-on declares, those that apply to this item, such as
+   * ["playstate"] for an item that can't be rated. Without it, all apply.
+   */
+  void setCapabilities(const std::vector<String>& capabilities);
   xbmc::InfoTagVideo* getVideoInfoTag();
   xbmc::InfoTagMusic* getMusicInfoTag();
 
@@ -283,8 +291,8 @@ public:
 
   /*!
    * Stores what changed of one of its items, for the capabilities the add-on declares it stores
-   * ("playstate": play count, last played, resume point). Raise an exception if it can't be
-   * stored; without an override, nothing is.
+   * ("playstate": play count, last played, resume point; "userrating"). Raise an exception if it
+   * can't be stored; without an override, nothing is.
    */
   virtual void update(Reference* reference, ItemChanges* changes);
 

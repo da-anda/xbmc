@@ -11,6 +11,9 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "library/MediaPath.h"
+#include "media/LibraryItemReference.h"
+#include "utils/StringUtils.h"
+#include "utils/Variant.h"
 
 #include <algorithm>
 #include <array>
@@ -20,6 +23,44 @@ namespace KODI::LIBRARIES
 {
 namespace
 {
+constexpr const char* CAPABILITIES_PROPERTY{"library.capabilities"};
+
+//! Whether a capability the add-on declares applies to an item, as the item names them
+bool Applies(const CFileItem& item, MEDIA::Capability capability)
+{
+  if (!item.HasProperty(CAPABILITIES_PROPERTY))
+    return true;
+  if (capability == MEDIA::Capability::RESUME)
+    capability = MEDIA::Capability::PLAY_STATE;
+  const std::vector<std::string> names{
+      StringUtils::Split(item.GetProperty(CAPABILITIES_PROPERTY).asString(), ' ')};
+  return std::ranges::any_of(names, [capability](const std::string& name)
+                             { return MEDIA::CapabilityFromName(name) == capability; });
+}
+
+//! Whether items of an item's type have a user rating
+bool IsRated(const CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference)
+    return false;
+  using enum MEDIA::TYPE;
+  switch (reference->type)
+  {
+    case MOVIE:
+    case TV_SHOW:
+    case SEASON:
+    case EPISODE:
+    case MUSIC_VIDEO:
+    case ALBUM:
+    case SONG:
+    case CUSTOM:
+      return true;
+    default:
+      return false;
+  }
+}
+
 //! How a backend is asked whether it has a kind of content: for one item of it
 struct ContentRequest
 {
@@ -52,6 +93,11 @@ CAddonBackend::CAddonBackend(const std::string& addonId,
 {
 }
 
+void CAddonBackend::SetCapabilities(CFileItem& item, const std::vector<std::string>& capabilities)
+{
+  item.SetProperty(CAPABILITIES_PROPERTY, StringUtils::Join(capabilities, " "));
+}
+
 bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) const
 {
   if (item.IsDeleted())
@@ -60,9 +106,11 @@ bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) con
   switch (capability)
   {
     case MEDIA::Capability::PLAY_STATE:
-      return Stores(capability);
+      return Stores(capability) && Applies(item, capability);
     case MEDIA::Capability::RESUME:
-      return Stores(capability) && !item.IsFolder();
+      return Stores(capability) && !item.IsFolder() && Applies(item, capability);
+    case MEDIA::Capability::USER_RATING:
+      return Stores(capability) && IsRated(item) && Applies(item, capability);
     default:
       return false;
   }
@@ -71,18 +119,17 @@ bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) con
 bool CAddonBackend::Stores(MEDIA::Capability capability) const
 {
   // "playstate" covers the play count, last played date and resume point
-  switch (capability)
-  {
-    case MEDIA::Capability::PLAY_STATE:
-    case MEDIA::Capability::RESUME:
-      return m_stored.contains(MEDIA::Capability::PLAY_STATE);
-    default:
-      return false;
-  }
+  if (capability == MEDIA::Capability::RESUME)
+    capability = MEDIA::Capability::PLAY_STATE;
+  return m_stored.contains(capability);
 }
 
 bool CAddonBackend::UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes)
 {
+  if ((changes.HasPlayState() && !Stores(MEDIA::Capability::PLAY_STATE)) ||
+      (changes.userRating && !Stores(MEDIA::Capability::USER_RATING)))
+    return false;
+
   std::shared_ptr<IAddonBackendConnection> connection;
   {
     std::unique_lock lock(m_lock);

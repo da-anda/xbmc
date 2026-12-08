@@ -280,6 +280,11 @@ void Item::setProperty(const String& key, const String& value)
   m_item->SetProperty(key, CVariant{value});
 }
 
+void Item::setCapabilities(const std::vector<String>& capabilities)
+{
+  KODI::LIBRARIES::CAddonBackend::SetCapabilities(*m_item, capabilities);
+}
+
 xbmc::InfoTagVideo* Item::getVideoInfoTag()
 {
   return new xbmc::InfoTagVideo(m_item->GetVideoInfoTag(), true);

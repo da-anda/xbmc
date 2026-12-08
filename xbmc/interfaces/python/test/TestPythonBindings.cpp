@@ -356,6 +356,7 @@ item.setArt({'poster': 'http://server/poster.jpg'})
 item.getVideoInfoTag().setTitle('A movie')
 assert item.getVideoInfoTag().getTitle() == 'A movie'
 assert item.getVideoInfoTag().getMediaType() == 'movie'
+item.setCapabilities(['playstate'])
 
 class Backend(kodilibrary.Backend):
     def __init__(self):
@@ -526,4 +527,17 @@ TEST(TestLibraryBackendBinding, ItemChangesTellWhatChanged)
   EXPECT_FALSE(python->hasLastPlayed());
   EXPECT_TRUE(python->hasResumePoint());
   EXPECT_EQ(0.0, python->getResumePosition());
+  EXPECT_FALSE(python->hasUserRating());
+}
+
+TEST(TestLibraryBackendBinding, ItemChangesTellTheUserRating)
+{
+  KODI::LIBRARIES::ItemChanges changes;
+  changes.userRating = 7;
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ItemChanges> python(
+      new XBMCAddon::kodilibrary::ItemChanges(changes));
+
+  EXPECT_TRUE(python->hasUserRating());
+  EXPECT_EQ(7, python->getUserRating());
+  EXPECT_FALSE(python->hasPlayCount());
 }

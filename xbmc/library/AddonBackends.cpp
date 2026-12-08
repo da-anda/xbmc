@@ -100,8 +100,9 @@ std::set<MEDIA::Capability> CAddonBackends::StoredOf(const ADDON::CAddonExtensio
     const std::string name{values.GetValue(CAPABILITY_TYPE).asString()};
     if (name.empty())
       continue;
-    if (MEDIA::CapabilityFromName(name) == MEDIA::Capability::PLAY_STATE)
-      stored.insert(MEDIA::Capability::PLAY_STATE);
+    const std::optional<MEDIA::Capability> capability{MEDIA::CapabilityFromName(name)};
+    if (capability == MEDIA::Capability::PLAY_STATE || capability == MEDIA::Capability::USER_RATING)
+      stored.insert(*capability);
     else
       ignored.push_back(name);
   }
