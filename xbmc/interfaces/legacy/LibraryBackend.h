@@ -38,6 +38,7 @@ namespace kodilibrary
 {
 #ifndef SWIG
 class CBackendConnection;
+class ItemCall;
 class UpdateCall;
 #endif
 
@@ -395,6 +396,19 @@ public:
   virtual void update(Reference* reference, ItemChanges* changes);
 
   /*!
+   * Looks up the information of one of its items again, for an add-on that declares "refresh".
+   * Raise an exception if it can't; without an override, it can't.
+   */
+  virtual void refresh(Reference* reference);
+
+  /*!
+   * Removes one of its items from its library, for an add-on that declares "delete"; what happens
+   * to the item's files is its own decision. Raise an exception if it can't; without an override,
+   * it can't.
+   */
+  virtual void remove(Reference* reference);
+
+  /*!
    * Names the art types it keeps for one of its items, for an add-on that declares "chooseart".
    * Without an override, there are none, and there is nothing to choose.
    */
@@ -428,6 +442,8 @@ public:
   void CallListArtTypes(ArtTypesRequest* request);
   //! \brief Runs listArt() for a call from Kodi; on the thread that serves.
   void CallListArt(ArtRequest* request);
+  //! \brief Runs refresh() or remove() for a call from Kodi; on the thread that serves.
+  void CallItem(ItemCall* call);
 
 private:
   void Disconnect();
