@@ -22,6 +22,7 @@
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 class CFileItem;
 enum class SettingLevel;
@@ -414,6 +415,8 @@ struct Update
   std::optional<int> playCount{};
   //! The properties that changed, as JSON-RPC describes them.
   std::optional<CVariant> properties{};
+  //! Of a library backend's change: the types it affects, the item's and those holding it
+  std::vector<KODI::MEDIA::MediaType> affected{};
 };
 
 struct Remove
@@ -437,6 +440,11 @@ struct Export
 struct Refresh
 {
   static constexpr const char* MESSAGE = ANNOUNCEMENT::MESSAGE::ON_REFRESH;
+
+  //! The library backend whose items were added or removed; empty for every backend
+  std::string backend{};
+  //! The types the change affects; empty for all of the backend's
+  std::vector<KODI::MEDIA::MediaType> affected{};
 };
 } // namespace EVENT::LIBRARY
 
@@ -462,6 +470,18 @@ struct AudioLibraryEvent : LibraryEvent
 {
   using LibraryEvent::LibraryEvent;
   static constexpr AnnouncementFlag FLAG = AudioLibrary;
+};
+
+/*!
+ * \brief A change a library backend reported, for any content type including a backend's own: an
+ * updated item, which carries its library item reference, or a Refresh for added and removed
+ * items. Both name the item types the change affects, so a listener needs no lookup to know whether
+ * it lists any.
+ */
+struct LibraryBackendEvent : LibraryEvent
+{
+  using LibraryEvent::LibraryEvent;
+  static constexpr AnnouncementFlag FLAG = LibraryBackend;
 };
 
 //! Whether the event is part of a scan or clean, which announces its own end.
@@ -644,6 +664,7 @@ struct Announcement : std::variant<PlayerEvent,
                                    SourcesEvent,
                                    FilesEvent,
                                    SettingsEvent,
+                                   LibraryBackendEvent,
                                    OtherEvent>
 {
   using variant::variant;
