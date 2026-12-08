@@ -80,6 +80,12 @@ public:
   //! \brief What the add-on declares it stores itself, as given to the constructor.
   const std::set<MEDIA::Capability>& GetStored() const { return m_stored; }
 
+  /*!
+   * \brief Names which of the capabilities its add-on declares apply to an item it lists, such as
+   * "playstate"; without, all do.
+   */
+  static void SetCapabilities(CFileItem& item, const std::vector<std::string>& capabilities);
+
   bool List(const ListRequest& request, CFileItemList& items) override;
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details) override;
