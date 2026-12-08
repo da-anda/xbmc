@@ -148,6 +148,8 @@ bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) con
     case MEDIA::Capability::CHOOSE_ART:
       return Stores(capability) && HasChoosableArt(item) && Applies(item, capability);
     case MEDIA::Capability::EDIT_DETAILS:
+    case MEDIA::Capability::REFRESH:
+    case MEDIA::Capability::DELETE:
       return Stores(capability) && IsManagedAsVideo(item) && Applies(item, capability);
     default:
       return false;
@@ -178,6 +180,30 @@ bool CAddonBackend::UpdateItem(const MEDIA::ItemReference& reference, const Item
     connection = m_connection;
   }
   return connection && connection->Update(m_id, reference, changes);
+}
+
+bool CAddonBackend::RefreshItem(const MEDIA::ItemReference& reference)
+{
+  if (!Stores(MEDIA::Capability::REFRESH))
+    return false;
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  return connection && connection->Refresh(m_id, reference);
+}
+
+bool CAddonBackend::RemoveItem(const MEDIA::ItemReference& reference)
+{
+  if (!Stores(MEDIA::Capability::DELETE))
+    return false;
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  return connection && connection->Remove(m_id, reference);
 }
 
 std::vector<std::string> CAddonBackend::GetArtTypes(const MEDIA::ItemReference& reference)

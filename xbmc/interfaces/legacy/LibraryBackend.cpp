@@ -119,6 +119,45 @@ private:
   bool m_stored{false};
 };
 
+/*!
+ * \brief A refresh() or remove() call Kodi waits for.
+ */
+class ItemCall : public AddonClass
+{
+public:
+  enum class Action
+  {
+    REFRESH,
+    REMOVE,
+  };
+
+  ItemCall(Action action, const KODI::MEDIA::ItemReference& reference)
+    : action(action),
+      reference(new Reference(KODI::MEDIA::NameOf(reference.type), reference.id))
+  {
+  }
+
+  void Finish(bool done)
+  {
+    m_done = done;
+    m_finished.Set();
+  }
+  //! Nullopt if the call didn't finish within \p timeout
+  std::optional<bool> Wait(std::chrono::milliseconds timeout)
+  {
+    if (!m_finished.Wait(timeout))
+      return std::nullopt;
+    return m_done;
+  }
+
+  const Action action;
+  AddonClass::Ref<Reference> reference;
+
+private:
+  CEvent m_finished{true};
+  bool m_done{false};
+};
+
 class CBackendConnection : public KODI::LIBRARIES::IAddonBackendConnection
 {
 public:
@@ -203,6 +242,16 @@ public:
     return false;
   }
 
+  bool Refresh(const std::string& backendId, const KODI::MEDIA::ItemReference& reference) override
+  {
+    return Call(backendId, ItemCall::Action::REFRESH, reference);
+  }
+
+  bool Remove(const std::string& backendId, const KODI::MEDIA::ItemReference& reference) override
+  {
+    return Call(backendId, ItemCall::Action::REMOVE, reference);
+  }
+
   std::vector<std::string> ListArtTypes(const std::string& backendId,
                                         const KODI::MEDIA::ItemReference& reference) override
   {
@@ -263,6 +312,29 @@ public:
   }
 
 private:
+  bool Call(const std::string& backendId,
+            ItemCall::Action action,
+            const KODI::MEDIA::ItemReference& reference)
+  {
+    AddonClass::Ref<ItemCall> call{new ItemCall(action, reference)};
+    {
+      std::unique_lock lock(m_lock);
+      if (!m_backend || !m_backend->Queue(new CallbackFunction<Backend, AddonClass::Ref<ItemCall>>(
+                            m_backend, &Backend::CallItem, call)))
+        return false;
+    }
+
+    for (auto waited = 0ms; waited < CALL_TIMEOUT; waited += 100ms)
+    {
+      if (const auto done{call->Wait(100ms)})
+        return *done;
+      if (!IsConnected())
+        break;
+    }
+    CLog::Log(LOGWARNING, "Library backend {} didn't answer in time", backendId);
+    return false;
+  }
+
   bool IsConnected() const
   {
     std::unique_lock lock(m_lock);
@@ -617,6 +689,16 @@ void Backend::update(Reference* reference, ItemChanges* changes)
   throw UnimplementedException("Backend", "update");
 }
 
+void Backend::refresh(Reference* reference)
+{
+  throw UnimplementedException("Backend", "refresh");
+}
+
+void Backend::remove(Reference* reference)
+{
+  throw UnimplementedException("Backend", "remove");
+}
+
 void Backend::listArtTypes(ArtTypesRequest* request)
 {
 }
@@ -821,6 +903,28 @@ void Backend::CallListArt(ArtRequest* request)
   {
     CLog::Log(LOGERROR, "Library backend {} failed to offer art", m_addonId);
     request->Finish(false);
+  }
+}
+
+void Backend::CallItem(ItemCall* call)
+{
+  try
+  {
+    if (call->action == ItemCall::Action::REFRESH)
+      refresh(call->reference);
+    else
+      remove(call->reference);
+    call->Finish(true);
+  }
+  catch (const XbmcCommons::Exception& e)
+  {
+    e.LogThrowMessage();
+    call->Finish(false);
+  }
+  catch (...)
+  {
+    CLog::Log(LOGERROR, "Library backend {} failed to refresh or remove an item", m_addonId);
+    call->Finish(false);
   }
 }
 

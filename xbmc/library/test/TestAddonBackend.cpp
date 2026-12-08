@@ -80,6 +80,16 @@ public:
     updated.push_back(reference.id);
     return true;
   }
+  bool Refresh(const std::string& backendId, const MEDIA::ItemReference& reference) override
+  {
+    updated.push_back("refresh " + reference.id);
+    return true;
+  }
+  bool Remove(const std::string& backendId, const MEDIA::ItemReference& reference) override
+  {
+    updated.push_back("remove " + reference.id);
+    return true;
+  }
   std::vector<std::string> ListArtTypes(const std::string& backendId,
                                         const MEDIA::ItemReference& reference) override
   {
@@ -201,6 +211,8 @@ TEST(TestAddonBackend, StoresWhatItDeclares)
                      ignored));
   EXPECT_EQ((std::set{MEDIA::Capability::CHOOSE_ART, MEDIA::Capability::EDIT_DETAILS}),
             StoredOf(R"(<capability type="chooseart"/><capability type="editdetails"/>)", ignored));
+  EXPECT_EQ((std::set{MEDIA::Capability::REFRESH, MEDIA::Capability::DELETE}),
+            StoredOf(R"(<capability type="refresh"/><capability type="delete"/>)", ignored));
   EXPECT_EQ((std::vector<std::string>{"resume"}), ignored);
 
   CAddonBackend backend{"library.backend.test",         "srv1", "Test", "", {"tvshows"},
@@ -365,4 +377,30 @@ TEST(TestAddonBackend, EditsTheDetailsOfItsItemsIfItDeclaresIt)
   changes.sortTitle = "One";
   EXPECT_FALSE(backend.UpdateItem(*MEDIA::ReferenceOf(movie), changes));
   EXPECT_TRUE(editing.UpdateItem(*MEDIA::ReferenceOf(movie), changes));
+}
+
+TEST(TestAddonBackend, RefreshesAndRemovesItsItemsIfItDeclaresIt)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  CAddonBackend managing{"library.backend.test",
+                         "srv1",
+                         "Test",
+                         "",
+                         {"movies"},
+                         {MEDIA::Capability::REFRESH, MEDIA::Capability::DELETE}};
+  CFileItem movie{"media://backends/library.backend.test/srv1/items/movie/m1", false};
+  const MEDIA::ItemReference reference{"library.backend.test/srv1", MEDIA::TYPE::MOVIE, "m1"};
+  MEDIA::SetReference(movie, reference);
+  const auto connection{std::make_shared<CFakeConnection>()};
+  backend.Connect(connection);
+  managing.Connect(connection);
+
+  EXPECT_FALSE(backend.Can(movie, MEDIA::Capability::REFRESH));
+  EXPECT_FALSE(backend.RefreshItem(reference));
+  EXPECT_FALSE(backend.RemoveItem(reference));
+  EXPECT_TRUE(managing.Can(movie, MEDIA::Capability::REFRESH));
+  EXPECT_TRUE(managing.Can(movie, MEDIA::Capability::DELETE));
+  EXPECT_TRUE(managing.RefreshItem(reference));
+  EXPECT_TRUE(managing.RemoveItem(reference));
+  EXPECT_EQ((std::vector<std::string>{"refresh m1", "remove m1"}), connection->updated);
 }
