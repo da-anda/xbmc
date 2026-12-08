@@ -65,6 +65,11 @@ public:
   //! \brief The add-on no longer serves its backend through \p connection.
   void Disconnect(const std::string& addonId, const IAddonBackendConnection& connection);
 
+  //! \brief The add-on serving through \p connection reports whether its backend is available.
+  void SetOnline(const std::string& addonId,
+                 const IAddonBackendConnection& connection,
+                 bool online);
+
   /*!
    * \brief Whether an add-on may declare \p id as its instance id: [a-z0-9._-], at most 64
    * characters and not only digits, so it can't clash with a numbered instance.
