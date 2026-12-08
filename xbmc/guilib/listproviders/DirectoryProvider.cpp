@@ -48,6 +48,7 @@
 #include "video/guilib/VideoPlayActionProcessor.h"
 #include "video/guilib/VideoSelectActionProcessor.h"
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -104,6 +105,15 @@ private:
 
   void OnLibraryBackendEvent(const ANNOUNCEMENT::LibraryBackendEvent& event) override
   {
+    namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;
+    // A change names the types it affects; none for anything
+    const std::vector<KODI::MEDIA::MediaType>* affected{nullptr};
+    if (const auto* update = std::get_if<LIBRARY::Update>(&event))
+      affected = &update->affected;
+    else if (const auto* refresh = std::get_if<LIBRARY::Refresh>(&event))
+      affected = &refresh->affected;
+    if (affected && !affected->empty() && !m_callback.ListsAnyOf(*affected))
+      return;
     OnLibraryEvent(event, Topic::UNSPECIFIED);
   }
 
@@ -293,6 +303,7 @@ public:
     CFileItemList items;
     if (CDirectory::GetDirectory(m_url, items, "", DIR_FLAG_DEFAULTS))
     {
+      m_content = items.GetContent();
       // sort the items if necessary
       if (m_sort.sortBy != SortBy::NONE)
         items.Sort(m_sort);
@@ -391,6 +402,7 @@ public:
 
   const std::vector<CGUIStaticItemPtr>& GetItems() const { return m_items; }
   const std::string& GetTarget() const { return m_target; }
+  const std::string& GetContent() const { return m_content; }
   std::vector<InfoTagType> GetItemTypes(std::vector<InfoTagType>& itemTypes) const
   {
     itemTypes.clear();
@@ -403,6 +415,7 @@ private:
   std::string m_url;
   std::string m_targetKey;
   std::string m_target;
+  std::string m_content;
   SortDescription m_sort;
   unsigned int m_limit{10};
   CDirectoryProvider::BrowseMode m_browse{CDirectoryProvider::BrowseMode::AUTO};
@@ -562,6 +575,7 @@ void CDirectoryProvider::Reset()
     m_nextJobTimer.Stop();
     m_items.clear();
     m_currentTarget.clear();
+    m_currentContent.clear();
     m_currentUrl.clear();
     m_itemTypes.clear();
     m_currentSort.sortBy = SortBy::NONE;
@@ -605,6 +619,7 @@ void CDirectoryProvider::OnJobComplete(unsigned int jobID, bool success, CJob* j
     }
 
     m_currentTarget = static_cast<CDirectoryJob*>(job)->GetTarget();
+    m_currentContent = static_cast<CDirectoryJob*>(job)->GetContent();
     static_cast<CDirectoryJob*>(job)->GetItemTypes(m_itemTypes);
     if (m_updateState == UpdateState::OK)
       m_updateState = UpdateState::DONE;
@@ -669,6 +684,21 @@ bool CDirectoryProvider::OnEventPublished(Topic topic /*= Topic::UNSPECIFIED*/)
   }
   m_updateState = UpdateState::INVALIDATED;
   return true;
+}
+
+bool CDirectoryProvider::ListsAnyOf(const std::vector<KODI::MEDIA::MediaType>& types) const
+{
+  std::unique_lock lock(m_section);
+  // Values such as genres change with the items they're of; a listing of anything else can't tell
+  const KODI::MEDIA::TYPE listed{KODI::MEDIA::MediaTypeFromName(m_currentContent)};
+  if (!KODI::MEDIA::IsMedia(listed))
+    return true;
+  return std::ranges::any_of(types,
+                             [this, listed](const KODI::MEDIA::MediaType& type)
+                             {
+                               return type == listed || (type.IsCustom() &&
+                                                         type.Name() == m_currentContent);
+                             });
 }
 
 std::string CDirectoryProvider::GetTarget(const CFileItem& item) const

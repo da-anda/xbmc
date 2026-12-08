@@ -158,3 +158,7 @@ constexpr const int GUI_MSG_PVR_SELECT_CHANNEL_NUMBER = GUI_MSG_USER + 51;
 
 // Sent as GUI_MSG_NOTIFY_ALL when the setting level in force has changed
 constexpr const int GUI_MSG_SETTING_LEVEL_CHANGED = GUI_MSG_USER + 52;
+
+// Sent as GUI_MSG_NOTIFY_ALL when items of a library backend were added or removed; string params:
+// the backend, and the content type (empty for all)
+constexpr const int GUI_MSG_LIBRARY_CHANGED = GUI_MSG_USER + 53;

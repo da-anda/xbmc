@@ -52,6 +52,7 @@
 #include "interfaces/generic/ScriptInvocationManager.h"
 #include "jobs/JobManager.h"
 #include "messaging/helpers/DialogOKHelper.h"
+#include "media/MediaType.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/Network.h"
@@ -93,6 +94,30 @@ using namespace KODI;
 using namespace KODI::MESSAGING;
 using KODI::MEDIA::MediaSection;
 using namespace std::chrono_literals;
+
+namespace
+{
+/*!
+ * Whether a listing lists items of a type a library change affects, by its content. Values such as
+ * genres change with the items they're of. A message naming no types affects any library listing.
+ */
+bool ListsAnyOf(const CFileItemList& items, const CGUIMessage& message)
+{
+  const MEDIA::TYPE listed{MEDIA::MediaTypeFromName(items.GetContent())};
+  if (listed == MEDIA::TYPE::NONE)
+    return false;
+  if (message.GetNumStringParams() == 0 || !MEDIA::IsMedia(listed))
+    return true;
+  for (size_t i = 0; i < message.GetNumStringParams(); ++i)
+  {
+    const std::string& name{message.GetStringParam(i)};
+    if (const MEDIA::MediaType type{MEDIA::MediaType::Of(name)};
+        type == listed || (type.IsCustom() && name == items.GetContent()))
+      return true;
+  }
+  return false;
+}
+} // namespace
 
 CGUIMediaWindow::CGUIMediaWindow(int id, const char* xmlFile)
   : CGUIWindow(id, xmlFile),
@@ -373,6 +398,16 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
           Refresh(true);
           m_viewControl.SetSelectedItem(iItem);
         }
+        return true;
+      }
+      else if (message.GetParam1() == GUI_MSG_LIBRARY_CHANGED && IsActive())
+      {
+        if (m_vecItemsUpdating || !ListsAnyOf(*m_vecItems, message))
+          return true;
+        CUpdateGuard ug(m_vecItemsUpdating);
+        const int selected{m_viewControl.GetSelectedItem()};
+        Refresh(true);
+        m_viewControl.SetSelectedItem(selected);
         return true;
       }
       else if (message.GetParam1()==GUI_MSG_UPDATE && IsActive())
