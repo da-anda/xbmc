@@ -14,9 +14,11 @@
 #include "filesystem/IDirectory.h"
 #include "library/LibraryManager.h"
 #include "library/test/FakeLibraryBackend.h"
+#include "media/LibraryItemReference.h"
 #include "profiles/ProfileManager.h"
 #include "settings/SettingsComponent.h"
 #include "utils/URIUtils.h"
+#include "utils/Variant.h"
 
 #include <string>
 #include <vector>
@@ -130,6 +132,15 @@ TEST_F(TestBackendsNode, ListsTheBackendsOfItsGroup)
             (List("library://test-library-directory/backends.xml/library.backend.fake/v/")));
   EXPECT_EQ((std::vector<std::string>{"library://test-library-directory/backends.xml/"}),
             (List("library://test-library-directory/")));
+
+  CFileItemList items;
+  CDirectory::GetDirectory("library://test-library-directory/backends.xml/", items, "",
+                           DIR_FLAG_DEFAULTS);
+  ASSERT_EQ(2, items.Size());
+  EXPECT_EQ("library.backend.fake/v",
+            items[0]->GetProperty(KODI::MEDIA::PROPERTY_BACKEND).asString());
+  EXPECT_EQ("library.backend.fake/m",
+            items[1]->GetProperty(KODI::MEDIA::PROPERTY_BACKEND).asString());
 }
 
 TEST_F(TestBackendsNode, AnInlineNodeListsTheBackendsInItsPlace)

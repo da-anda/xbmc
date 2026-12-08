@@ -230,14 +230,14 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
                                                     const std::set<Detail>& details) const
 {
   const std::shared_ptr<ILibraryBackend> backend{GetBackend(reference.backend)};
-  return backend ? backend->GetItem(reference, details) : nullptr;
+  return backend && backend->IsAvailable() ? backend->GetItem(reference, details) : nullptr;
 }
 
 bool CLibraryManager::ListFrom(ILibraryBackend& backend,
                                const ListRequest& request,
                                CFileItemList& items) const
 {
-  return backend.List(request, items);
+  return backend.IsAvailable() && backend.List(request, items);
 }
 
 std::string CLibraryManager::ChildrenPathOf(const CFileItem& item)

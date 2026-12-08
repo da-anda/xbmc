@@ -394,3 +394,25 @@ TEST_F(TestMediaDirectory, ALocalOnlySectionIsTheLocalLibrarysListing)
   EXPECT_EQ((std::vector<std::string>{"Local movie"}), Labels(movies));
   EXPECT_TRUE(m_backend->requests.empty());
 }
+
+TEST_F(TestMediaDirectory, AnUnavailableBackendStaysListedMarkedUnavailable)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+  m_backend->available = false;
+
+  CFileItemList backends;
+  ASSERT_TRUE(List("media://backends/", backends));
+  ASSERT_EQ(3, backends.Size());
+  EXPECT_FALSE(backends[0]->HasProperty(XFILE::CMediaDirectory::UNAVAILABLE_PROPERTY));
+  EXPECT_TRUE(backends[2]->GetProperty(XFILE::CMediaDirectory::UNAVAILABLE_PROPERTY).asBoolean());
+  EXPECT_EQ("library.backend.fake/srv1",
+            backends[2]->GetProperty(KODI::MEDIA::PROPERTY_BACKEND).asString());
+
+  CFileItemList sections;
+  EXPECT_TRUE(List("media://backends/library.backend.fake/srv1/content/", sections));
+  EXPECT_FALSE(sections.IsEmpty());
+
+  CFileItemList movies;
+  EXPECT_FALSE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", movies));
+  EXPECT_TRUE(m_backend->requests.empty()) << "an unavailable backend isn't asked";
+}

@@ -250,3 +250,17 @@ TEST(TestLibraryManager, AContentTypeIsLocalOnlyUntilAnotherBackendServesIt)
   EXPECT_FALSE(manager.IsLocalOnly("movies"));
   EXPECT_TRUE(manager.IsLocalOnly("tvshows"));
 }
+
+TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToList)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>("library.backend.fake/srv1")};
+  backend->available = false;
+  manager.Register(backend);
+
+  CFileItemList items;
+  EXPECT_FALSE(manager.ListFrom(*backend, ListRequest{}, items));
+  EXPECT_TRUE(backend->requests.empty());
+  EXPECT_FALSE(manager.GetItem({"library.backend.fake/srv1", MEDIA::TYPE::MOVIE, "m1"}));
+  EXPECT_TRUE(backend->itemsAsked.empty());
+}

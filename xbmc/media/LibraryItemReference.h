@@ -23,6 +23,12 @@ namespace KODI::MEDIA
 inline constexpr std::string_view LOCAL_VIDEO_LIBRARY{"database/video"};
 inline constexpr std::string_view LOCAL_MUSIC_LIBRARY{"database/music"};
 
+/*!
+ * \brief The list item property naming a backend instance: the one a library item belongs to, or
+ * the one an item of the backends listings stands for.
+ */
+inline constexpr const char* PROPERTY_BACKEND{"library.backend"};
+
 //! \brief Whether a backend instance id is one of the local databases.
 constexpr bool IsLocalLibrary(std::string_view backend)
 {

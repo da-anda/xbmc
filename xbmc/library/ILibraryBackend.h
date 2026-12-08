@@ -58,6 +58,12 @@ public:
   virtual std::string GetIcon() const { return {}; }
 
   /*!
+   * \brief Whether it can be asked now. One that isn't, such as a media server that is down,
+   * stays known and listed, marked unavailable, and requests to it fail at once.
+   */
+  virtual bool IsAvailable() const { return true; }
+
+  /*!
    * \brief Asks itself again what content it has, after items were added or removed.
    */
   virtual void LearnContent() {}
