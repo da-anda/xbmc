@@ -56,6 +56,18 @@ public:
     return false;
   }
 
+  //! \brief Asks the add-on to look up the information of one of its items again.
+  virtual bool Refresh(const std::string& backendId, const MEDIA::ItemReference& reference)
+  {
+    return false;
+  }
+
+  //! \brief Asks the add-on to remove one of its items from its library.
+  virtual bool Remove(const std::string& backendId, const MEDIA::ItemReference& reference)
+  {
+    return false;
+  }
+
   //! \brief Asks the add-on for the art types it keeps for one of its items.
   virtual std::vector<std::string> ListArtTypes(const std::string& backendId,
                                                 const MEDIA::ItemReference& reference)
@@ -114,6 +126,8 @@ public:
   //! \brief What the add-on told LearnContent(); nullopt for a kind it wasn't asked or couldn't tell.
   std::optional<bool> HasContent(Content content) override;
   bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
+  bool RefreshItem(const MEDIA::ItemReference& reference) override;
+  bool RemoveItem(const MEDIA::ItemReference& reference) override;
   std::vector<std::string> GetArtTypes(const MEDIA::ItemReference& reference) override;
   //! \brief What the add-on declares on its "chooseart" capability; none without it.
   ArtOptions GetArtOptions(const MEDIA::ItemReference& reference,
