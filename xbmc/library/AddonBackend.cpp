@@ -147,6 +147,8 @@ bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) con
       return Stores(capability) && IsRated(item) && Applies(item, capability);
     case MEDIA::Capability::CHOOSE_ART:
       return Stores(capability) && HasChoosableArt(item) && Applies(item, capability);
+    case MEDIA::Capability::EDIT_DETAILS:
+      return Stores(capability) && IsManagedAsVideo(item) && Applies(item, capability);
     default:
       return false;
   }
@@ -166,7 +168,8 @@ bool CAddonBackend::UpdateItem(const MEDIA::ItemReference& reference, const Item
       (changes.userRating && !Stores(MEDIA::Capability::USER_RATING)) ||
       (!changes.art.empty() && !Stores(MEDIA::Capability::CHOOSE_ART)) ||
       std::ranges::any_of(changes.art, [this](const auto& art)
-                          { return art.second.isFile && !m_artOptions.upload; }))
+                          { return art.second.isFile && !m_artOptions.upload; }) ||
+      ((changes.title || changes.sortTitle) && !Stores(MEDIA::Capability::EDIT_DETAILS)))
     return false;
 
   std::shared_ptr<IAddonBackendConnection> connection;

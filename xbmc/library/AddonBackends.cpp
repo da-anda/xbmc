@@ -61,7 +61,8 @@ std::vector<std::string> DeclaredContentTypes(const ADDON::IAddon& addon)
 
 //! What Kodi asks add-ons to store, if they declare it
 const std::set<MEDIA::Capability> STORABLE{
-    MEDIA::Capability::PROGRESS, MEDIA::Capability::USER_RATING, MEDIA::Capability::CHOOSE_ART};
+    MEDIA::Capability::PROGRESS, MEDIA::Capability::USER_RATING, MEDIA::Capability::CHOOSE_ART,
+    MEDIA::Capability::EDIT_DETAILS};
 
 constexpr char CAPABILITY_ELEMENT[] = "capability";
 constexpr char CAPABILITY_TYPE[] = "capability@type";
