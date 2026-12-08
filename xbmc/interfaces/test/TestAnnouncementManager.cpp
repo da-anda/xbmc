@@ -9,6 +9,7 @@
 #include "FileItem.h"
 #include "interfaces/AnnouncementManager.h"
 #include "interfaces/AnnouncementV14.h"
+#include "media/LibraryItemReference.h"
 #include "threads/Event.h"
 #include "utils/Variant.h"
 #include "video/VideoInfoTag.h"
@@ -336,4 +337,39 @@ TEST_F(TestAnnouncementManager, ATypedEventIsNotDeliveredForAnotherFlag)
 
   EXPECT_FALSE(announcer.m_typed.Wait(0ms));
   EXPECT_EQ("OnClear", announcer.m_message);
+}
+
+namespace
+{
+class CLibraryBackendAnnouncer : public CLibraryAnnouncer
+{
+public:
+  void OnLibraryBackendEvent(const LibraryBackendEvent& event) override
+  {
+    m_backendEvent = event;
+    m_backendEventReceived.Set();
+  }
+
+  LibraryBackendEvent m_backendEvent;
+  CEvent m_backendEventReceived;
+};
+} // namespace
+
+TEST_F(TestAnnouncementManager, ALibraryBackendEventReachesOnlyItsOwnListeners)
+{
+  CLibraryBackendAnnouncer backends;
+  CLibraryAnnouncer everything;
+  m_manager.AddAnnouncer(&backends, LibraryBackend);
+  m_manager.AddAnnouncer(&everything);
+  const auto item = std::make_shared<CFileItem>("m1");
+  KODI::MEDIA::SetReference(*item, {"library.backend.test/srv1", KODI::MEDIA::TYPE::MOVIE, "m1"});
+  m_manager.Announce(LibraryBackendEvent{EVENT::LIBRARY::Update{.item = item}});
+  ASSERT_TRUE(backends.m_backendEventReceived.Wait(TIMEOUT));
+  m_manager.RemoveAnnouncer(&backends);
+  m_manager.RemoveAnnouncer(&everything);
+  m_manager.Deinitialize();
+
+  EXPECT_FALSE(everything.m_videoReceived.Wait(0ms));
+  // JSON-RPC and Python listen for everything, which leaves out library backend events
+  EXPECT_EQ(0, ANNOUNCE_ALL & LibraryBackend);
 }
