@@ -558,6 +558,19 @@ TEST(TestLibraryBackendBinding, ItemChangesTellTheChosenArt)
   EXPECT_EQ("", python->getArt("fanart"));
   EXPECT_EQ("/pictures/logo.png", python->getArt("clearlogo"));
   EXPECT_TRUE(python->isArtFile("clearlogo"));
+  EXPECT_FALSE(python->hasTitle());
+}
+
+TEST(TestLibraryBackendBinding, ItemChangesTellTheTitles)
+{
+  KODI::LIBRARIES::ItemChanges changes;
+  changes.sortTitle = "Title, The";
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ItemChanges> python(
+      new XBMCAddon::kodilibrary::ItemChanges(changes));
+
+  EXPECT_FALSE(python->hasTitle());
+  EXPECT_TRUE(python->hasSortTitle());
+  EXPECT_EQ("Title, The", python->getSortTitle());
 }
 
 TEST(TestLibraryBackendBinding, AnArtRequestTakesImagesAndFolders)
