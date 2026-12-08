@@ -74,6 +74,14 @@ public:
                               const IAddonBackendConnection& connection);
 
   /*!
+   * \brief A library backend add-on serving through \p connection reports whether its backend is
+   * available, such as whether its server can be reached.
+   */
+  void SetAddonBackendOnline(const std::string& addonId,
+                             const IAddonBackendConnection& connection,
+                             bool online);
+
+  /*!
    * \brief A backend came online, went offline or learned what it has. Listings and conditions
    * that depend on the backends are updated.
    */

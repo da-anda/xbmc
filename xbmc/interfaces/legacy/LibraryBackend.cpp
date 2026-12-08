@@ -447,6 +447,12 @@ void Backend::notifyContentChanged(const String& contentType)
     CServiceBroker::GetLibraryManager().Changes().ContentChanged(m_backendId, contentType);
 }
 
+void Backend::notifyState(bool online)
+{
+  if (m_connection)
+    CServiceBroker::GetLibraryManager().SetAddonBackendOnline(m_addonId, *m_connection, online);
+}
+
 bool Backend::Queue(Callback* call)
 {
   // Without a handler the call would run on Kodi's thread

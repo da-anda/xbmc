@@ -72,6 +72,16 @@ public:
   //! \brief The add-on registered; null when it went away. Forgets what it has.
   void Connect(std::shared_ptr<IAddonBackendConnection> connection);
 
+  //! \brief Available while its add-on is connected and doesn't report being offline.
+  bool IsAvailable() const override;
+
+  /*!
+   * \brief The add-on reports whether its backend is available, such as whether its server can be
+   * reached; until then it is.
+   * \return whether that changed
+   */
+  bool SetOnline(bool online);
+
   /*!
    * \brief Asks the connected add-on whether it has each kind of content of the content types it
    * serves, and keeps the answers while it stays connected. Waits for the add-on's answers.
@@ -85,6 +95,7 @@ private:
   std::vector<std::string> m_contentTypes;
   mutable CCriticalSection m_lock;
   std::shared_ptr<IAddonBackendConnection> m_connection;
+  bool m_online{true};
   std::map<Content, bool> m_content;
 };
 

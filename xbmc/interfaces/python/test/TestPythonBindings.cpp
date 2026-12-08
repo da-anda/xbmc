@@ -372,6 +372,7 @@ backend.notifyChanged([kodilibrary.Reference('movie', 'm1')])
 backend.notifyAdded([])
 backend.notifyRemoved([kodilibrary.Reference('episode', 'e1')])
 backend.notifyContentChanged('movies')
+backend.notifyState(False)
 )py"));
 }
 

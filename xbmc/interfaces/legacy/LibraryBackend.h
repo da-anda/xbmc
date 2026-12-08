@@ -244,6 +244,11 @@ public:
    * own) changed, such as after a scan on its server; as notifyChanged()
    */
   void notifyContentChanged(const String& contentType);
+  /*!
+   * Tells Kodi whether it can answer, such as whether its server can be reached. While it can't,
+   * Kodi shows it unavailable and asks it nothing; as notifyChanged()
+   */
+  void notifyState(bool online);
 
   /*!
    * Answers Kodi's calls until Kodi stops the add-on, then disconnects the backend. Calls wait
