@@ -197,6 +197,18 @@ public:
                      const std::string& folder,
                      CFileItemList& choices) const;
 
+  /*!
+   * \brief Asks the backend of an item to look up its information again.
+   * \return false if the item has no such backend, or the backend failed
+   */
+  bool RefreshItem(const CFileItem& item) const;
+
+  /*!
+   * \brief Asks the backend of an item to remove it from its library.
+   * \return false if the item has no such backend, or the backend failed
+   */
+  bool RemoveItem(const CFileItem& item) const;
+
 private:
   mutable CCriticalSection m_lock;
   std::vector<std::shared_ptr<ILibraryBackend>> m_backends;

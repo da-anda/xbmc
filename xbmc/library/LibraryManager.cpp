@@ -381,4 +381,30 @@ bool CLibraryManager::GetArtChoices(const MEDIA::ItemReference& reference,
   return backend && backend->GetArtChoices(reference, artType, folder, choices);
 }
 
+bool CLibraryManager::RefreshItem(const CFileItem& item) const
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const auto backend{BackendOf(*this, reference)};
+  if (!backend)
+    return false;
+  if (backend->RefreshItem(*reference))
+    return true;
+  CLog::Log(LOGWARNING, "Library backend {} didn't refresh {} {}", backend->GetId(),
+            MEDIA::NameOf(reference->type), reference->id);
+  return false;
+}
+
+bool CLibraryManager::RemoveItem(const CFileItem& item) const
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const auto backend{BackendOf(*this, reference)};
+  if (!backend)
+    return false;
+  if (backend->RemoveItem(*reference))
+    return true;
+  CLog::Log(LOGWARNING, "Library backend {} didn't remove {} {}", backend->GetId(),
+            MEDIA::NameOf(reference->type), reference->id);
+  return false;
+}
+
 } // namespace KODI::LIBRARIES

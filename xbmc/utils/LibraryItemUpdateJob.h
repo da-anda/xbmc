@@ -29,4 +29,10 @@ bool UpdateItemInBackground(const CFileItem& item, const ItemChanges& changes);
  * \return false if it wasn't stored, or for an item of no library backend
  */
 bool UpdateItemWaiting(const CFileItem& item, const ItemChanges& changes);
+
+//! \brief Has the backend of an item look up its information again, as UpdateItemWaiting() does.
+bool RefreshItemWaiting(const CFileItem& item);
+
+//! \brief Has the backend of an item remove it from its library, as UpdateItemWaiting() does.
+bool RemoveItemWaiting(const CFileItem& item);
 } // namespace KODI::LIBRARIES

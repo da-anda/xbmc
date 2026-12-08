@@ -686,6 +686,13 @@ void CGUIDialogMusicInfo::RefreshInfo()
   if (!MEDIA::Can(*m_item, MEDIA::Capability::REFRESH))
     return;
 
+  if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
+  {
+    if (KODI::LIBRARIES::RefreshItemWaiting(*m_item))
+      Close();
+    return;
+  }
+
   // Check if scanning
   if (CMusicLibraryQueue::GetInstance().IsScanningLibrary())
   {

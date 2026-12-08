@@ -161,6 +161,19 @@ public:
   }
 
   /*!
+   * \brief Looks up the information of one of its items again.
+   * \return false if it can't, or failed
+   */
+  virtual bool RefreshItem(const MEDIA::ItemReference& reference) { return false; }
+
+  /*!
+   * \brief Removes one of its items from its library; what happens to the item's files is its
+   * own decision.
+   * \return false if it can't, or failed
+   */
+  virtual bool RemoveItem(const MEDIA::ItemReference& reference) { return false; }
+
+  /*!
    * \brief The content types it can serve: Kodi's are the sections of media:// ("movies",
    * "tvshows", "musicvideos", "music").
    */

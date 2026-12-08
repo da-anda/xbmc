@@ -429,3 +429,22 @@ TEST(TestLibraryManager, TheBackendStoresTheTitlesOfItsItems)
   EXPECT_EQ("New title", backend->updates[0].second.title);
   EXPECT_EQ("Title, New", backend->updates[0].second.sortTitle);
 }
+
+TEST(TestLibraryManager, TheBackendRefreshesAndRemovesItsItems)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  manager.Register(backend);
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  const CFileItem file{"/movies/a.mkv", false};
+
+  EXPECT_TRUE(manager.RefreshItem(*movie));
+  EXPECT_TRUE(manager.RemoveItem(*movie));
+  EXPECT_FALSE(manager.RefreshItem(file));
+  EXPECT_FALSE(manager.RemoveItem(file));
+  EXPECT_EQ((std::vector<std::string>{"m1"}), backend->refreshed);
+  EXPECT_EQ((std::vector<std::string>{"m1"}), backend->removed);
+
+  backend->storesChanges = false;
+  EXPECT_FALSE(manager.RemoveItem(*movie));
+}

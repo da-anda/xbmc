@@ -148,6 +148,12 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
       int iControl = message.GetSenderId();
       if (iControl == CONTROL_BTN_REFRESH)
       {
+        if (LIBRARIES::CLibraryManager::IsBackendItem(*m_movieItem))
+        {
+          if (LIBRARIES::RefreshItemWaiting(*m_movieItem))
+            Close();
+          return true;
+        }
         if (m_movieItem->GetVideoInfoTag()->GetMediaType() == MEDIA::TYPE::TV_SHOW)
         {
           bool bCanceled=false;
@@ -1488,6 +1494,16 @@ bool CGUIDialogVideoInfo::DeleteVideoItem(const std::shared_ptr<CFileItem>& item
 {
   if (item == nullptr)
     return false;
+
+  // Its backend removes it, and decides what happens to its files
+  if (LIBRARIES::CLibraryManager::IsBackendItem(*item))
+    return MEDIA::Can(*item, MEDIA::Capability::DELETE) &&
+           CGUIDialogYesNo::ShowAndGetInput(
+               CVariant{646},
+               CVariant{StringUtils::Format(
+                   CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(433),
+                   item->GetLabel())}) &&
+           LIBRARIES::RemoveItemWaiting(*item);
 
   // delete the video item from the database
   if (!DeleteVideoItemFromDatabase(item, unavailable))
