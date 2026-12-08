@@ -68,8 +68,8 @@ public:
   explicit CSubscriber(ISubscriberCallback& invalidate) : m_callback(invalidate)
   {
     CServiceBroker::GetAnnouncementManager()->AddAnnouncer(
-        this, ANNOUNCEMENT::VideoLibrary | ANNOUNCEMENT::AudioLibrary | ANNOUNCEMENT::Player |
-                  ANNOUNCEMENT::GUI);
+        this, ANNOUNCEMENT::VideoLibrary | ANNOUNCEMENT::AudioLibrary |
+                  ANNOUNCEMENT::LibraryBackend | ANNOUNCEMENT::Player | ANNOUNCEMENT::GUI);
   }
   ~CSubscriber() override { CServiceBroker::GetAnnouncementManager()->RemoveAnnouncer(this); }
 
@@ -102,6 +102,11 @@ private:
   void OnAudioLibraryEvent(const ANNOUNCEMENT::AudioLibraryEvent& event) override
   {
     OnLibraryEvent(event, Topic::AUDIO_LIBRARY);
+  }
+
+  void OnLibraryBackendEvent(const ANNOUNCEMENT::LibraryBackendEvent& event) override
+  {
+    OnLibraryEvent(event, Topic::UNSPECIFIED);
   }
 
   void OnLibraryEvent(const ANNOUNCEMENT::LibraryEvent& event, Topic topic)

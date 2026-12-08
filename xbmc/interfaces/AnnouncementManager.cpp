@@ -84,6 +84,11 @@ void Deliver(IAnnouncer& announcer, const ANNOUNCEMENT::SettingsEvent& event)
   announcer.OnSettingsEvent(event);
 }
 
+void Deliver(IAnnouncer& announcer, const ANNOUNCEMENT::LibraryBackendEvent& event)
+{
+  announcer.OnLibraryBackendEvent(event);
+}
+
 void Deliver(IAnnouncer& announcer, const ANNOUNCEMENT::OtherEvent& event)
 {
   announcer.OnOtherEvent(event);

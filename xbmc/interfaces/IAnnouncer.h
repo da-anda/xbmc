@@ -27,7 +27,10 @@ enum AnnouncementFlag
   Info = 0x400,
   Sources = 0x800,
   Files = 0x1000,
-  Settings = 0x2000
+  Settings = 0x2000,
+  //! Changes library backends report, without the split into video and audio. Internal: not in
+  //! ANNOUNCE_ALL, so JSON-RPC and Python don't get them.
+  LibraryBackend = 0x4000
 };
 
 const auto ANNOUNCE_ALL =
@@ -72,6 +75,8 @@ inline const char* AnnouncementFlagToString(const AnnouncementFlag& notification
       return "Files";
     case Settings:
       return "Settings";
+    case LibraryBackend:
+      return "LibraryBackend";
     default:
       return "Unknown";
   }
@@ -90,6 +95,7 @@ struct InfoEvent;
 struct SourcesEvent;
 struct FilesEvent;
 struct SettingsEvent;
+struct LibraryBackendEvent;
 struct OtherEvent;
 struct Announcement;
 
@@ -117,6 +123,7 @@ public:
   virtual void OnSourcesEvent(const SourcesEvent& event) {}
   virtual void OnFilesEvent(const FilesEvent& event) {}
   virtual void OnSettingsEvent(const SettingsEvent& event) {}
+  virtual void OnLibraryBackendEvent(const LibraryBackendEvent& event) {}
   virtual void OnOtherEvent(const OtherEvent& event) {}
 };
 }
