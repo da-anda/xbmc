@@ -104,8 +104,9 @@ std::set<MEDIA::Capability> CAddonBackends::StoredOf(const ADDON::CAddonExtensio
     const std::string name{values.GetValue(CAPABILITY_TYPE).asString()};
     if (name.empty())
       continue;
-    if (MEDIA::CapabilityFromName(name) == MEDIA::Capability::PROGRESS)
-      stored.insert(MEDIA::Capability::PROGRESS);
+    const std::optional<MEDIA::Capability> capability{MEDIA::CapabilityFromName(name)};
+    if (capability == MEDIA::Capability::PROGRESS || capability == MEDIA::Capability::USER_RATING)
+      stored.insert(*capability);
     else
       ignored.push_back(name);
   }
