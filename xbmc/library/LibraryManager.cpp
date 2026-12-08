@@ -149,6 +149,14 @@ void CLibraryManager::DisconnectAddonBackend(const std::string& addonId,
     m_addonBackends->Disconnect(addonId, connection);
 }
 
+void CLibraryManager::SetAddonBackendOnline(const std::string& addonId,
+                                            const IAddonBackendConnection& connection,
+                                            bool online)
+{
+  if (m_addonBackends)
+    m_addonBackends->SetOnline(addonId, connection, online);
+}
+
 std::shared_ptr<ILibraryBackend> CLibraryManager::GetBackend(std::string_view id) const
 {
   std::unique_lock lock(m_lock);

@@ -18,6 +18,7 @@
 #include "filesystem/File.h"
 #include "jobs/JobManager.h"
 #include "library/AddonBackend.h"
+#include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
 #include "library/MediaPath.h"
 #include "utils/JSONVariantParser.h"
@@ -194,7 +195,23 @@ void CAddonBackends::Disconnect(const std::string& addonId,
     return;
   it->second.connection.reset();
   it->second.backend->Connect(nullptr);
-  m_manager.NotifyBackendChanged();
+  // Its listings show it unavailable
+  m_manager.Changes().ContentChanged(it->second.backend->GetId(), "");
+}
+
+void CAddonBackends::SetOnline(const std::string& addonId,
+                               const IAddonBackendConnection& connection,
+                               bool online)
+{
+  std::unique_lock lock(m_lock);
+  const auto it{m_backends.find(addonId)};
+  if (it == m_backends.end() || it->second.connection.get() != &connection ||
+      !it->second.backend->SetOnline(online))
+    return;
+  CLog::Log(LOGINFO, "Library backend {} is {}", it->second.backend->GetId(),
+            online ? "online" : "offline");
+  // What it has is asked again, and its listings refresh
+  m_manager.Changes().ContentChanged(it->second.backend->GetId(), "");
 }
 
 bool CAddonBackends::IsValidInstanceId(std::string_view id)
