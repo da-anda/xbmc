@@ -3,6 +3,7 @@ set(SOURCES AddonBackend.cpp
             DatabaseBackend.cpp
             LibraryManager.cpp
             LibrarySortOptions.cpp
+            ListingCache.cpp
             MediaPath.cpp)
 
 set(HEADERS AddonBackend.h
@@ -12,6 +13,7 @@ set(HEADERS AddonBackend.h
             LibraryManager.h
             LibraryNode.h
             LibrarySortOptions.h
+            ListingCache.h
             MediaPath.h)
 
 core_add_library(library)
