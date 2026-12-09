@@ -369,9 +369,11 @@ public:
   /*!
    * Tells Kodi its items changed: play state, details or art, also after it stored a change
    * Kodi asked for. Kodi lists them again. Call it once per change; it returns at once and can be
-   * called on any thread.
+   * called on any thread. \p aspects names what changed, if the add-on knows, as capabilities are
+   * named ("playstate", "userrating", "chooseart", "editdetails"); without them, anything may have.
    */
-  void notifyChanged(const std::vector<Reference*>& references);
+  void notifyChanged(const std::vector<Reference*>& references,
+                     const std::vector<String>& aspects = std::vector<String>());
   //! Tells Kodi it has new items; as notifyChanged()
   void notifyAdded(const std::vector<Reference*>& references);
   //! Tells Kodi items are gone; as notifyChanged()

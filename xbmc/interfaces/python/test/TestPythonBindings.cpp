@@ -371,6 +371,7 @@ backend = Backend()
 assert kodilibrary.register(backend, 'server.user') is False
 # reports of an unregistered backend are dropped
 backend.notifyChanged([kodilibrary.Reference('movie', 'm1')])
+backend.notifyChanged([kodilibrary.Reference('movie', 'm1')], ['userrating'])
 backend.notifyAdded([])
 backend.notifyRemoved([kodilibrary.Reference('episode', 'e1')])
 backend.notifyContentChanged('movies')
