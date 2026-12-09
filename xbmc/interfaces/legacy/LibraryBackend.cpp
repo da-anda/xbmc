@@ -17,6 +17,7 @@
 #include "library/AddonBackend.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
+#include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "music/tags/MusicInfoTag.h"
@@ -30,6 +31,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 
 using namespace std::chrono_literals;
 
@@ -758,13 +760,31 @@ std::vector<KODI::MEDIA::ItemReference> ReferencesOf(const std::string& backendI
   }
   return converted;
 }
+
+//! The aspects named as capabilities are; names Kodi doesn't know are left out
+std::set<KODI::MEDIA::Capability> AspectsOf(const std::vector<String>& names)
+{
+  std::set<KODI::MEDIA::Capability> aspects;
+  for (const String& name : names)
+  {
+    if (const auto aspect{KODI::MEDIA::CapabilityFromName(name)})
+    {
+      aspects.insert(*aspect);
+      // "playstate" covers the resume point
+      if (*aspect == KODI::MEDIA::Capability::PLAY_STATE)
+        aspects.insert(KODI::MEDIA::Capability::RESUME);
+    }
+  }
+  return aspects;
+}
 } // namespace
 
-void Backend::notifyChanged(const std::vector<Reference*>& references)
+void Backend::notifyChanged(const std::vector<Reference*>& references,
+                            const std::vector<String>& aspects)
 {
   if (!m_backendId.empty())
     CServiceBroker::GetLibraryManager().Changes().ItemsChanged(
-        m_backendId, ReferencesOf(m_backendId, references));
+        m_backendId, ReferencesOf(m_backendId, references), AspectsOf(aspects));
 }
 
 void Backend::notifyAdded(const std::vector<Reference*>& references)
