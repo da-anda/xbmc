@@ -35,6 +35,7 @@
 #include "imagefiles/ImageFileURL.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
+#include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
@@ -58,6 +59,7 @@
 #include "utils/DefaultArt.h"
 #include "utils/FileUtils.h"
 #include "utils/ItemProperties.h"
+#include "utils/LibraryItemUpdateJob.h"
 #include "utils/SortUtils.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
@@ -347,6 +349,15 @@ void CGUIDialogVideoInfo::SaveUserrating()
 {
   if (m_startUserrating == m_movieItem->GetVideoInfoTag()->m_iUserRating)
     return;
+
+  if (LIBRARIES::CLibraryManager::IsBackendItem(*m_movieItem))
+  {
+    LIBRARIES::ItemChanges changes;
+    changes.userRating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
+    if (LIBRARIES::UpdateItemWaiting(*m_movieItem, changes))
+      m_startUserrating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
+    return;
+  }
 
   if (VIDEO::LIBRARY::WithDatabase(
           [this](CVideoDatabase& db)
