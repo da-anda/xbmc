@@ -43,7 +43,11 @@ TEST(TestMediaPath, Levels)
 TEST(TestMediaPath, Invalid)
 {
   EXPECT_FALSE(CMediaPath::Parse("videodb://movies/"));
-  EXPECT_FALSE(CMediaPath::Parse("media://movies/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://nosuchsection/"));
+  // As below an instance, a node with an identity isn't reached below its combined listing
+  EXPECT_FALSE(CMediaPath::Parse("media://tvshows/titles/s1/"));
+  // A name doesn't tell one person from another
+  EXPECT_FALSE(CMediaPath::Parse("media://movies/actors/Bob%20Actor/"));
   EXPECT_FALSE(CMediaPath::Parse("media://backends/provider/"));
   EXPECT_FALSE(CMediaPath::Parse("media://backends/provider/1/other/"));
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/nosuchsection/"));
@@ -196,4 +200,34 @@ TEST(TestMediaPath, KodisContentTypesAreVideoOrAudio)
   EXPECT_EQ(MediaGroup::VIDEO, CMediaPath::GroupOf("musicvideos"));
   EXPECT_EQ(MediaGroup::AUDIO, CMediaPath::GroupOf("music"));
   EXPECT_EQ(std::nullopt, CMediaPath::GroupOf("homevideos"));
+}
+
+TEST(TestMediaPath, Combined)
+{
+  const CMediaPath section{Parsed("media://movies/")};
+  EXPECT_EQ(Level::SECTION, section.GetLevel());
+  EXPECT_TRUE(section.IsCombined());
+  EXPECT_EQ("movies", section.GetSection());
+
+  const CMediaPath value{Parsed("media://movies/genres/Science%20Fiction/")};
+  EXPECT_EQ(Level::NODE, value.GetLevel());
+  EXPECT_TRUE(value.IsCombined());
+  EXPECT_EQ("genres", value.GetNode());
+  EXPECT_EQ("Science Fiction", value.GetId());
+  EXPECT_EQ("media://movies/genres/Science%20Fiction/", value.ToString());
+
+  EXPECT_FALSE(Parsed("media://backends/p/i/content/movies/").IsCombined());
+  EXPECT_EQ("media://tvshows/titles/", CMediaPath::Combined("tvshows", "titles").ToString());
+  EXPECT_EQ("media://movies/years/2002/",
+            CMediaPath::Combined("movies", "years").ValuePath("2002"));
+}
+
+TEST(TestMediaPath, RequestOfACombinedValue)
+{
+  const std::optional<ListRequest> request{Parsed("media://movies/genres/Drama/").ToRequest()};
+  ASSERT_TRUE(request);
+  EXPECT_EQ(MEDIA::TYPE::MOVIE, request->kind.type);
+  ASSERT_TRUE(request->parent);
+  // No backend: the value is a name, not one backend's id
+  EXPECT_EQ((MEDIA::ItemReference{"", MEDIA::TYPE::GENRE, "Drama"}), request->parent->reference);
 }

@@ -8,16 +8,82 @@
 
 #include "LibraryManager.h"
 
+#include "FileItem.h"
 #include "FileItemList.h"
 #include "library/AddonBackends.h"
 #include "library/ILibraryBackend.h"
+#include "library/MediaPath.h"
+#include "media/LibraryQuery.h"
+#include "media/LibraryQueryType.h"
+#include "utils/StringUtils.h"
+#include "utils/Variant.h"
 #include "utils/log.h"
 
 #include <algorithm>
 #include <mutex>
+#include <set>
 
 namespace KODI::LIBRARIES
 {
+namespace
+{
+//! The content type a request's media are of; empty if any backend could answer it
+std::string_view ContentTypeOf(const ListRequest& request)
+{
+  return CMediaPath::SectionOf(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type);
+}
+
+//! The field of a library query a value of a kind is given in; empty if there is none
+std::string FieldOf(const Kind& kind)
+{
+  using enum MEDIA::TYPE;
+  if (kind.facet == Facet::YEAR)
+    return "year";
+  switch (kind.type)
+  {
+    case GENRE:
+    case STUDIO:
+    case COUNTRY:
+    case TAG:
+      return std::string{MEDIA::NameOf(kind.type)};
+    default:
+      return {};
+  }
+}
+
+/*!
+ * The request's query with a rule for the value its parent is, such as a genre's name or a year.
+ * Nullopt if the value's kind can't be given in a query.
+ */
+std::optional<MEDIA::CLibraryQuery> QueryWithValue(const ListRequest& request)
+{
+  const std::string field{FieldOf(request.parent->kind)};
+  const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
+  if (field.empty() || !type)
+    return std::nullopt;
+
+  CVariant json{CVariant::VariantTypeObject};
+  if (request.query)
+    request.query->Save(json);
+  json["type"] = std::string{MEDIA::LIBRARY_QUERY::NameOf(*type)};
+  CVariant rule{CVariant::VariantTypeObject};
+  rule["field"] = field;
+  rule["operator"] = "is";
+  rule["value"] = CVariant{CVariant::VariantTypeArray};
+  rule["value"].push_back(request.parent->reference.id);
+  CVariant rules{CVariant::VariantTypeObject};
+  rules["and"] = CVariant{CVariant::VariantTypeArray};
+  if (json.isMember("rules"))
+    rules["and"].push_back(json["rules"]);
+  rules["and"].push_back(rule);
+  json["rules"] = rules;
+
+  MEDIA::CLibraryQuery query;
+  if (!query.Load(json))
+    return std::nullopt;
+  return query;
+}
+} // namespace
 
 CLibraryManager::CLibraryManager() = default;
 
@@ -80,19 +146,39 @@ std::vector<std::shared_ptr<ILibraryBackend>> CLibraryManager::GetBackends() con
 
 bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) const
 {
-  // Every backend lists the first items up to the page's end; the page is cut from the merge
   ListRequest each{request};
+  std::optional<MEDIA::CLibraryQuery> narrowed;
+  if (request.parent && request.parent->reference.backend.empty())
+  {
+    narrowed = QueryWithValue(request);
+    if (!narrowed)
+      return false;
+    each.query = &*narrowed;
+    each.parent.reset();
+  }
+  // Every backend lists the first items up to the page's end; the page is cut from the merge
   each.sorting.limitStart = 0;
 
+  // Values such as genres or years are merged by name. Nodes with an identity and people are not:
+  // they need an external id to be matched by.
+  const bool byName{!CMediaPath::HasIdentityPath(request.kind.type) &&
+                    request.kind.facet != Facet::PERSON};
+  std::set<std::string, std::less<>> names;
+  const std::string_view contentType{ContentTypeOf(request)};
   int answered{0};
   CFileItemList merged;
   for (const auto& backend : GetBackends())
   {
+    if (!contentType.empty() && !backend->Serves(contentType))
+      continue;
     CFileItemList backendItems;
-    if (backend->List(each, backendItems))
+    if (!backend->List(each, backendItems))
+      continue;
+    ++answered;
+    for (const auto& item : backendItems)
     {
-      merged.Append(backendItems);
-      ++answered;
+      if (!byName || names.insert(StringUtils::ToLower(item->GetLabel())).second)
+        merged.Add(item);
     }
   }
 

@@ -167,7 +167,7 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
   if (segments.empty())
     return result;
   if (segments[0] != BACKENDS)
-    return std::nullopt;
+    return result.ParseSection(segments, 0) ? std::optional{result} : std::nullopt;
 
   result.m_level = Level::BACKENDS;
   if (segments.size() == 1)
@@ -203,28 +203,34 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
   result.m_level = Level::CONTENT;
   if (segments.size() == 4)
     return result;
+  return result.ParseSection(segments, 4) ? std::optional{result} : std::nullopt;
+}
 
-  const SectionInfo* section{FindSection(segments[4])};
+bool CMediaPath::ParseSection(const std::vector<std::string>& segments, size_t first)
+{
+  const SectionInfo* section{FindSection(segments[first])};
   if (!section)
-    return std::nullopt;
-  result.m_section = section->name;
-  result.m_level = Level::SECTION;
-  if (segments.size() == 5)
-    return result;
+    return false;
+  m_section = section->name;
+  m_level = Level::SECTION;
+  if (segments.size() == first + 1)
+    return true;
 
-  const NodeInfo* node{FindNode(*section, segments[5])};
+  const NodeInfo* node{FindNode(*section, segments[first + 1])};
   if (!node)
-    return std::nullopt;
-  result.m_node = node->name;
-  result.m_level = Level::NODE;
-  if (segments.size() == 6)
-    return result;
+    return false;
+  m_node = node->name;
+  m_level = Level::NODE;
+  if (segments.size() == first + 2)
+    return true;
 
-  // Nodes with an identity are reached by their identity path, not below their listing
-  if (segments.size() != 7 || HasIdentityPath(node->type))
-    return std::nullopt;
-  result.m_id = segments[6];
-  return result;
+  // Nodes with an identity are reached by their identity path, not below their listing. Combined,
+  // a person is reached below their backend: a name doesn't tell one person from another.
+  if (segments.size() != first + 3 || HasIdentityPath(node->type) ||
+      (m_backend.empty() && node->facet == Facet::PERSON))
+    return false;
+  m_id = segments[first + 2];
+  return true;
 }
 
 CMediaPath CMediaPath::OfBackend(std::string_view backend,
@@ -241,6 +247,15 @@ CMediaPath CMediaPath::OfBackend(std::string_view backend,
     path.m_level = Level::INSTANCE;
   else
     path.m_level = node.empty() ? Level::SECTION : Level::NODE;
+  return path;
+}
+
+CMediaPath CMediaPath::Combined(std::string_view section, std::string_view node)
+{
+  CMediaPath path;
+  path.m_section = section;
+  path.m_node = node;
+  path.m_level = node.empty() ? Level::SECTION : Level::NODE;
   return path;
 }
 
@@ -286,6 +301,20 @@ std::string CMediaPath::ToString() const
   std::string path{SCHEME};
   if (m_level == Level::ROOT)
     return path;
+
+  if (IsCombined())
+  {
+    path += Encoded(m_section) + "/";
+    if (m_level == Level::NODE)
+    {
+      path += Encoded(m_node) + "/";
+      if (!m_id.empty())
+        path += Encoded(m_id) + "/";
+    }
+    if (!m_filter.empty())
+      path += "?filter=" + CURL::Encode(m_filter);
+    return path;
+  }
 
   path += std::string{BACKENDS} + "/";
   if (m_level != Level::BACKENDS)
@@ -398,6 +427,28 @@ std::vector<std::string_view> CMediaPath::NodesOf(std::string_view section)
       nodes.push_back(node.name);
   }
   return nodes;
+}
+
+std::string_view CMediaPath::SectionOf(MEDIA::TYPE type)
+{
+  switch (type)
+  {
+    case MOVIE:
+    case VIDEO_COLLECTION:
+      return "movies";
+    case TV_SHOW:
+    case SEASON:
+    case EPISODE:
+      return "tvshows";
+    case MUSIC_VIDEO:
+      return "musicvideos";
+    case ARTIST:
+    case ALBUM:
+    case SONG:
+      return "music";
+    default:
+      return {};
+  }
 }
 
 } // namespace KODI::LIBRARIES

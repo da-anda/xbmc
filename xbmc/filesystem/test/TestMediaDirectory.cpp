@@ -12,6 +12,7 @@
 #include "URL.h"
 #include "filesystem/MediaDirectory.h"
 #include "library/LibraryManager.h"
+#include "library/MediaPath.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
@@ -23,6 +24,7 @@
 #include <gtest/gtest.h>
 
 using namespace KODI;
+using KODI::LIBRARIES::CMediaPath;
 using KODI::LIBRARIES::TEST::CFakeLibraryBackend;
 
 namespace
@@ -275,10 +277,92 @@ TEST_F(TestMediaDirectory, PassesTheDetailsTheCallerWants)
   ASSERT_EQ(1u, m_backend->requests.size());
   EXPECT_EQ((std::set{LIBRARIES::Detail::CAST, LIBRARIES::Detail::STREAM_DETAILS}),
             m_backend->requests[0].details);
+
+  // and in a combined listing
+  CFileItemList combined;
+  combined.SetProperty(ITEM::PROPERTY::SET_VIDEODB_DETAILS, VideoDbDetailsUniqueID);
+  ASSERT_TRUE(List("media://movies/titles/", combined));
+  ASSERT_EQ(2u, m_backend->requests.size());
+  EXPECT_EQ((std::set{LIBRARIES::Detail::UNIQUE_IDS}), m_backend->requests[1].details);
 }
 
 TEST_F(TestMediaDirectory, UnknownBackend)
 {
   CFileItemList items;
   EXPECT_FALSE(List("media://backends/other/1/content/", items));
+}
+
+TEST_F(TestMediaDirectory, TheRootListsTheSectionsAndTheBackends)
+{
+  CFileItemList items;
+  ASSERT_TRUE(List("media://", items));
+  EXPECT_EQ((std::vector<std::string>{"media://movies/", "media://tvshows/", "media://musicvideos/",
+                                      "media://music/", "media://backends/"}),
+            Paths(items));
+}
+
+TEST_F(TestMediaDirectory, CombinedValuesAreKeyedByName)
+{
+  auto genre{Listed(MEDIA::TYPE::GENRE, "g1")};
+  genre->SetLabel("Science Fiction");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://movies/genres/", items));
+  EXPECT_EQ((std::vector<std::string>{"media://movies/genres/Science%20Fiction/"}), Paths(items));
+  EXPECT_TRUE(items[0]->IsFolder());
+}
+
+TEST_F(TestMediaDirectory, ACombinedPersonLeadsToTheirBackend)
+{
+  auto actor{Listed(MEDIA::TYPE::ACTOR, "p2")};
+  actor->SetLabel("Bob Actor");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://movies/actors/", items));
+  EXPECT_EQ((std::vector<std::string>{
+                "media://backends/library.backend.fake/srv1/content/movies/actors/p2/"}),
+            Paths(items));
+  EXPECT_TRUE(items[0]->IsFolder());
+
+  // A filtered listing's person is narrowed the same way
+  CMediaPath filtered{CMediaPath::Combined("movies", "actors")};
+  filtered.SetFilter(
+      R"({"type":"movies","rules":{"and":[{"field":"year","operator":"is","value":"2002"}]}})");
+  CFileItemList narrowed;
+  ASSERT_TRUE(List(filtered.ToString(), narrowed));
+  ASSERT_EQ(1, narrowed.Size());
+  const std::optional<CMediaPath> path{CMediaPath::Parse(narrowed[0]->GetPath())};
+  ASSERT_TRUE(path);
+  EXPECT_EQ("library.backend.fake/srv1", path->GetBackend());
+  EXPECT_EQ(filtered.GetFilter(), path->GetFilter());
+}
+
+TEST_F(TestMediaDirectory, CombinedItemsKeepTheirBackendsPaths)
+{
+  CTestLibrary library{"TestMediaDirectoryCombined"};
+  const int idMovie{library.AddMovie("Local movie")};
+  ASSERT_GT(idMovie, 0);
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+  Listed(MEDIA::TYPE::TV_SHOW, "s1");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://movies/titles/", items));
+  ASSERT_EQ(3, items.Size());
+  EXPECT_EQ(idMovie, items[0]->GetVideoInfoTag()->m_iDbId);
+  EXPECT_FALSE(items[0]->GetPath().starts_with("media://"));
+  EXPECT_EQ("media://backends/library.backend.fake/srv1/items/movie/m1", items[1]->GetPath());
+  EXPECT_EQ("media://backends/library.backend.fake/srv1/items/tvshow/s1/", items[2]->GetPath());
+}
+
+TEST_F(TestMediaDirectory, ACombinedValueListsWhatEveryBackendHasOfIt)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://movies/genres/Drama/", items));
+  ASSERT_EQ(1u, m_backend->requests.size());
+  EXPECT_FALSE(m_backend->requests[0].parent);
+  ASSERT_TRUE(m_backend->queries[0]);
+  EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/movie/m1"}),
+            Paths(items));
 }

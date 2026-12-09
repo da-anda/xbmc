@@ -119,6 +119,7 @@ TEST(TestLibraryManager, PagesTheMergedListing)
   manager.Register(second);
 
   const ListRequest request{.kind = MEDIA::TYPE::MOVIE,
+                            .of = MEDIA::TYPE::MOVIE,
                             .sorting = {.sortBy = SortBy::LABEL,
                                         .sortOrder = SortOrder::ASCENDING,
                                         .limitStart = 1,
@@ -150,4 +151,71 @@ TEST(TestLibraryManager, GivesOneItemOfItsBackend)
 
   EXPECT_FALSE(manager.GetItem({"provider/1", MEDIA::TYPE::MOVIE, "m2"}));
   EXPECT_FALSE(manager.GetItem({"provider/2", MEDIA::TYPE::MOVIE, "m1"}));
+}
+
+TEST(TestLibraryManager, MergesValuesByName)
+{
+  CLibraryManager manager;
+  const auto first{std::make_shared<CFakeLibraryBackend>("database/video")};
+  first->labels = {"Drama", "Comedy"};
+  const auto second{std::make_shared<CFakeLibraryBackend>("provider/1")};
+  second->labels = {"drama", "Action"};
+  manager.Register(first);
+  manager.Register(second);
+
+  CFileItemList genres;
+  ASSERT_TRUE(manager.List({.kind = MEDIA::TYPE::GENRE, .of = MEDIA::TYPE::MOVIE}, genres));
+  EXPECT_EQ(3, genres.Size());
+
+  // Nodes with an identity are not merged: two backends' movies of one title are two movies
+  first->labels = {"Movie"};
+  second->labels = {"Movie"};
+  CFileItemList movies;
+  ASSERT_TRUE(manager.List({.kind = MEDIA::TYPE::MOVIE, .of = MEDIA::TYPE::MOVIE}, movies));
+  EXPECT_EQ(2, movies.Size());
+
+  // Neither are people: two people can have one name
+  first->labels = {"Bob Actor"};
+  second->labels = {"Bob Actor"};
+  CFileItemList actors;
+  ASSERT_TRUE(manager.List(
+      {.kind = Kind{Facet::PERSON, std::string{ROLE::ACTOR}}, .of = MEDIA::TYPE::MOVIE}, actors));
+  EXPECT_EQ(2, actors.Size());
+}
+
+TEST(TestLibraryManager, AValueNarrowsEachBackendsListing)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>("provider/1")};
+  backend->labels = {"Movie"};
+  manager.Register(backend);
+
+  const ListRequest request{.kind = MEDIA::TYPE::MOVIE,
+                            .of = MEDIA::TYPE::MOVIE,
+                            .parent =
+                                Node{{"", MEDIA::TYPE::GENRE, "Drama"}, Kind{MEDIA::TYPE::GENRE}}};
+  CFileItemList items;
+  ASSERT_TRUE(manager.List(request, items));
+  ASSERT_EQ(1u, backend->requests.size());
+  EXPECT_FALSE(backend->requests[0].parent);
+  ASSERT_TRUE(backend->queries[0]);
+  std::string json;
+  ASSERT_TRUE(backend->queries[0]->SaveAsJson(json));
+  EXPECT_NE(std::string::npos, json.find(R"("field":"genre")")) << json;
+  EXPECT_NE(std::string::npos, json.find("Drama")) << json;
+}
+
+TEST(TestLibraryManager, AsksOnlyTheBackendsOfTheSection)
+{
+  CLibraryManager manager;
+  const auto video{std::make_shared<CFakeLibraryBackend>("provider/1")};
+  const auto music{
+      std::make_shared<CFakeLibraryBackend>("provider/2", std::vector<std::string>{"music"})};
+  manager.Register(video);
+  manager.Register(music);
+
+  CFileItemList items;
+  manager.List({.kind = MEDIA::TYPE::MOVIE, .of = MEDIA::TYPE::MOVIE}, items);
+  EXPECT_EQ(1u, video->requests.size());
+  EXPECT_TRUE(music->requests.empty());
 }

@@ -21,7 +21,9 @@ namespace KODI::LIBRARIES
 /*!
  * \brief A media:// path: the libraries of the library backends.
  *
- * - media://                                    the ways to browse ("backends")
+ * - media://                                    the sections and the ways to browse ("backends")
+ * - media://<section>/<node>/[<value>/]         combined: the section from every instance; values
+ *                                               (a genre, a year, a person) are keyed by name
  * - media://backends/                           every backend instance
  * - media://backends/<provider>/<instance>/     the ways to browse an instance
  * - media://backends/<provider>/<instance>/content/<section>/<node>/[<value>/]
@@ -67,6 +69,9 @@ public:
                               std::string_view section = {},
                               std::string_view node = {});
 
+  //! \brief The combined listing of a section's node, or without a node the section.
+  static CMediaPath Combined(std::string_view section, std::string_view node = {});
+
   //! \brief The identity path of a node, a folder when \p folder.
   static std::string IdentityPath(const MEDIA::ItemReference& reference, bool folder);
 
@@ -86,7 +91,13 @@ public:
 
   Level GetLevel() const { return m_level; }
   //! "<provider>/<instance>"
+  //! \brief Empty for a combined path, and for the root and the list of instances
   const std::string& GetBackend() const { return m_backend; }
+  //! \brief Whether the path lists a section from every instance
+  bool IsCombined() const
+  {
+    return m_backend.empty() && (m_level == Level::SECTION || m_level == Level::NODE);
+  }
   const std::string& GetSection() const { return m_section; }
   const std::string& GetNode() const { return m_node; }
   //! The value of a node, or the id of an item
@@ -114,9 +125,14 @@ public:
   //! \brief The nodes a section has, in the order they are shown.
   static std::vector<std::string_view> NodesOf(std::string_view section);
 
+  //! \brief The section items of a type are browsed in, such as "tvshows" for episodes; empty if none.
+  static std::string_view SectionOf(MEDIA::TYPE type);
+
   bool operator==(const CMediaPath&) const = default;
 
 private:
+  bool ParseSection(const std::vector<std::string>& segments, size_t first);
+
   Level m_level{Level::ROOT};
   std::string m_backend;
   std::string m_section;
