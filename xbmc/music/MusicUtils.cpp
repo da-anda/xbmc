@@ -29,6 +29,7 @@
 #include "guilib/GUIKeyboardFactory.h"
 #include "guilib/GUIWindowManager.h"
 #include "jobs/JobManager.h"
+#include "library/ILibraryBackend.h"
 #include "media/MediaType.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbUrl.h"
@@ -48,6 +49,7 @@
 #include "utils/Artwork.h"
 #include "utils/FileUtils.h"
 #include "utils/ItemProperties.h"
+#include "utils/LibraryItemUpdateJob.h"
 #include "utils/PlaceholderPaths.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
@@ -389,6 +391,11 @@ int ShowSelectRatingDialog(int iSelected)
 
 void UpdateSongRatingJob(const std::shared_ptr<CFileItem>& pItem, int userrating)
 {
+  LIBRARIES::ItemChanges changes;
+  changes.userRating = userrating;
+  if (LIBRARIES::UpdateItemInBackground(*pItem, changes))
+    return;
+
   // Asynchronously update the song user rating in music library
   const CMusicInfoTag* tag = pItem->GetMusicInfoTag();
   CSetSongRatingJob* job;

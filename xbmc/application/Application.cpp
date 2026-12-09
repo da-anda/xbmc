@@ -56,6 +56,7 @@
 #include "events/EventLog.h"
 #include "events/NotificationEvent.h"
 #include "language/LanguageLoader.h"
+#include "library/ILibraryBackend.h"
 #ifdef HAVE_LIBBLURAY
 #include "filesystem/BlurayDiscCache.h"
 #endif
@@ -67,6 +68,7 @@
 #include "network/DNSNameCache.h"
 #include "network/NetworkFileItemClassify.h"
 #include "playlists/PlayListFileItemClassify.h"
+#include "utils/LibraryItemUpdateJob.h"
 #include "video/VideoFileItemClassify.h"
 #ifdef HAS_FILESYSTEM_NFS
 #include "filesystem/NFSFile.h"
@@ -1181,9 +1183,12 @@ bool CApplication::OnAction(const CAction &action)
       // Mirror changes to GUI item
       CServiceBroker::GetGUI()->GetInfoManager().SetCurrentItem(*m_itemCurrentFile);
 
-      VIDEO::LIBRARY::SetVideoUserRating(m_itemCurrentFile->GetVideoInfoTag()->m_iDbId,
-                                         m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating,
-                                         m_itemCurrentFile->GetVideoInfoTag()->GetMediaType());
+      LIBRARIES::ItemChanges changes;
+      changes.userRating = m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating;
+      if (!LIBRARIES::UpdateItemInBackground(*m_itemCurrentFile, changes))
+        VIDEO::LIBRARY::SetVideoUserRating(m_itemCurrentFile->GetVideoInfoTag()->m_iDbId,
+                                           m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating,
+                                           m_itemCurrentFile->GetVideoInfoTag()->GetMediaType());
       // The playlist and windows show it; the library reports its own items
       CGUILibraryAnnouncementHandler::UpdateItem(m_itemCurrentFile);
     }
