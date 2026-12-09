@@ -43,6 +43,7 @@ set(SOURCES ActorProtocol.cpp
             JSONVariantWriter.cpp
             LabelFormatter.cpp
             LegacyPathTranslation.cpp
+            LibraryItemUpdateJob.cpp
             log.cpp
             Mime.cpp
             MovingSpeed.cpp
@@ -148,6 +149,7 @@ set(HEADERS ActorProtocol.h
             JSONVariantWriter.h
             LabelFormatter.h
             LegacyPathTranslation.h
+            LibraryItemUpdateJob.h
             LockInfo.h
             log.h
             logtypes.h

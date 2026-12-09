@@ -54,6 +54,10 @@ struct ItemChanges
     double total{0.0};
   };
   std::optional<Resume> resume;
+  //! 0 for none, else 1 to 10
+  std::optional<int> userRating;
+
+  bool HasPlayState() const { return playCount || lastPlayed || resume; }
 };
 
 /*!

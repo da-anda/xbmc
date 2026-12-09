@@ -29,6 +29,7 @@
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
+#include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
@@ -55,6 +56,7 @@
 #include "utils/FileExtensionProvider.h"
 #include "utils/FileUtils.h"
 #include "utils/ItemProperties.h"
+#include "utils/LibraryItemUpdateJob.h"
 #include "utils/PlaceholderPaths.h"
 #include "utils/ProgressJob.h"
 #include "utils/StringUtils.h"
@@ -388,12 +390,19 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
       // For albums update user rating if it has changed
       if (!m_bArtistInfo && m_startUserrating != m_item->GetMusicInfoTag()->GetUserrating())
       {
-        m_hasUpdatedUserrating = true;
+        KODI::LIBRARIES::ItemChanges changes;
+        changes.userRating = m_item->GetMusicInfoTag()->GetUserrating();
+        if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
+          KODI::LIBRARIES::UpdateItemWaiting(*m_item, changes);
+        else
+        {
+          m_hasUpdatedUserrating = true;
 
-        // Asynchronously update song userrating in library
-        CSetUserratingJob *job = new CSetUserratingJob(m_item->GetMusicInfoTag()->GetAlbumId(),
-                                                       m_item->GetMusicInfoTag()->GetUserrating());
-        CServiceBroker::GetJobManager()->AddJob(job, nullptr);
+          // Asynchronously update song userrating in library
+          CSetUserratingJob* job = new CSetUserratingJob(
+              m_item->GetMusicInfoTag()->GetAlbumId(), m_item->GetMusicInfoTag()->GetUserrating());
+          CServiceBroker::GetJobManager()->AddJob(job, nullptr);
+        }
       }
       if (m_hasRefreshed || m_hasUpdatedUserrating)
       {
