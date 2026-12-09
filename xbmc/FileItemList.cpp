@@ -16,6 +16,7 @@
 #include "filesystem/MusicDatabaseDirectory.h"
 #include "filesystem/StackDirectory.h"
 #include "filesystem/VideoDatabaseDirectory.h"
+#include "library/ListingCache.h"
 #include "music/MusicFileItemClassify.h"
 #include "playlists/PlayListFileItemClassify.h"
 #include "settings/AdvancedSettings.h"
@@ -937,6 +938,8 @@ bool CFileItemList::Load(int windowID)
 {
   CFile file;
   auto path = GetDiscFileCache(windowID);
+  if (KODI::LIBRARIES::LISTING_CACHE::IsExpired(path))
+    return false;
   try
   {
     if (file.Open(path))
@@ -1030,6 +1033,9 @@ std::string CFileItemList::GetDiscFileCache(int windowID) const
 
   if (PLAYLIST::IsSmartPlayList(*this))
     return StringUtils::Format("special://temp/archive_cache/sp-{:08x}.fi", crc);
+
+  if (const std::string prefix{KODI::LIBRARIES::LISTING_CACHE::PrefixOf(strPath)}; !prefix.empty())
+    return StringUtils::Format("special://temp/archive_cache/{}{:08x}.fi", prefix, crc);
 
   if (windowID)
     return StringUtils::Format("special://temp/archive_cache/{}-{:08x}.fi", windowID, crc);

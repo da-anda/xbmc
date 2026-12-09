@@ -66,8 +66,10 @@ public:
   std::vector<std::shared_ptr<ILibraryBackend>> GetBackends() const;
 
   /*!
-   * \brief Lists what a request asks for from every backend that can answer it. The answers of
-   * several backends are merged into one listing of the requested order and size.
+   * \brief Lists what a request asks for from every backend serving its section that can answer
+   * it. The answers of several backends are merged into one listing of the requested order and
+   * page; values such as genres or years are merged by name. A parent without a backend is such a
+   * value, and narrows each backend's listing by it.
    * \return false if no backend answered
    */
   bool List(const ListRequest& request, CFileItemList& items) const;

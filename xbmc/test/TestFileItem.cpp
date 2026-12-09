@@ -12,7 +12,9 @@
 #include "URL.h"
 #include "Util.h"
 #include "filesystem/Directory.h"
+#include "filesystem/SpecialProtocol.h"
 #include "language/LanguageLoader.h"
+#include "library/ListingCache.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
 #include "platform/Filesystem.h"
@@ -25,7 +27,10 @@
 #include "utils/URIUtils.h"
 #include "video/VideoInfoTag.h"
 
+#include <chrono>
+#include <filesystem>
 #include <fstream>
+#include <memory>
 #include <tuple>
 #include <utility>
 
@@ -1540,4 +1545,30 @@ TEST(TestFileItemList, AddSortMethodLeavesTheSortOrderToTheView)
   ASSERT_EQ(2u, details.size());
   for (const auto& sort : details)
     EXPECT_EQ(SortOrder::NONE, sort.m_sortDescription.sortOrder);
+}
+
+TEST(TestFileItemList, CachesALibraryListingUnderItsGroupForALifetime)
+{
+  const std::string cache{"special://temp/archive_cache/"};
+  ASSERT_TRUE(XFILE::CDirectory::Create(cache));
+  CFileItemList items{"library://video/movies/titles.xml/"};
+  items.Add(std::make_shared<CFileItem>("media://movies/titles/", true));
+  ASSERT_TRUE(items.Save(10025));
+
+  CFileItemList files;
+  XFILE::CDirectory::GetDirectory(cache, files, ".fi", XFILE::DIR_FLAG_NO_FILE_DIRS);
+  ASSERT_EQ(1, files.Size());
+  EXPECT_TRUE(URIUtils::GetFileName(files[0]->GetPath()).starts_with("lib-video-"));
+
+  CFileItemList loaded{"library://video/movies/titles.xml/"};
+  EXPECT_TRUE(loaded.Load(10025));
+
+  std::filesystem::last_write_time(CSpecialProtocol::TranslatePath(files[0]->GetPath()),
+                                   std::filesystem::file_time_type::clock::now() -
+                                       KODI::LIBRARIES::LISTING_CACHE::LIFETIME -
+                                       std::chrono::seconds{1});
+  CFileItemList expired{"library://video/movies/titles.xml/"};
+  EXPECT_FALSE(expired.Load(10025));
+
+  XFILE::CDirectory::RemoveRecursive(cache);
 }

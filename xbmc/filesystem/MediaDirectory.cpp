@@ -154,21 +154,26 @@ void ShowItemOf(const CMediaPath& path, CFileItemList& items)
   }
 }
 
+//! The request a path's listing makes, narrowed by \p query if the path has a filter
+std::optional<LIBRARIES::ListRequest> RequestOf(const CMediaPath& path, MEDIA::CLibraryQuery& query)
+{
+  std::optional<LIBRARIES::ListRequest> request{path.ToRequest()};
+  if (!request || path.GetFilter().empty())
+    return request;
+  if (!query.LoadFromJson(path.GetFilter()))
+    return std::nullopt;
+  request->query = &query;
+  return request;
+}
+
 //! Lists a node of a backend
 bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFileItemList& items)
 {
-  std::optional<LIBRARIES::ListRequest> request{path.ToRequest()};
+  MEDIA::CLibraryQuery query;
+  std::optional<LIBRARIES::ListRequest> request{RequestOf(path, query)};
   if (!request)
     return false;
   request->details = DetailsWantedBy(items);
-
-  MEDIA::CLibraryQuery query;
-  if (!path.GetFilter().empty())
-  {
-    if (!query.LoadFromJson(path.GetFilter()))
-      return false;
-    request->query = &query;
-  }
 
   CFileItemList listed;
   if (!backend.List(*request, listed))
@@ -181,6 +186,70 @@ bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFile
     else
       CLog::LogF(LOGDEBUG, "{} listed {} without a reference of its own, left out", backend.GetId(),
                  item->GetLabel());
+  }
+  items.SetContent(ContentOf(request->kind));
+  return true;
+}
+
+/*!
+ * \brief Gives an item of a combined listing its path. Values are merged by name and lead to what
+ * every backend has of them; a person leads to what its backend has of them, nodes with an
+ * identity to their backend's identity path, and the database's items keep their own paths.
+ * \return false for an item that can't have a path here, such as one without a reference
+ */
+bool SetCombinedPath(CFileItem& item, const CMediaPath& path, const LIBRARIES::Kind& listed)
+{
+  const bool person{listed.facet == LIBRARIES::Facet::PERSON};
+  if (!person && !CMediaPath::HasIdentityPath(listed.type))
+  {
+    item.SetDynPath({});
+    item.SetFolder(true);
+    item.SetPath(path.ValuePath(item.GetLabel()));
+    return true;
+  }
+
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference)
+    return false;
+  if (reference->IsLocal())
+    return true;
+  if (person)
+  {
+    CMediaPath own{CMediaPath::OfBackend(reference->backend, path.GetSection(), path.GetNode())};
+    own.SetFilter(path.GetFilter());
+    item.SetDynPath({});
+    item.SetFolder(true);
+    item.SetPath(own.ValuePath(reference->id));
+    return true;
+  }
+  if (!CMediaPath::HasIdentityPath(reference->type))
+    return false;
+  const bool folder{CMediaPath::HasChildren(reference->type)};
+  item.SetDynPath({});
+  item.SetFolder(folder);
+  item.SetPath(CMediaPath::IdentityPath(*reference, folder));
+  return true;
+}
+
+//! Lists a node of a section from every backend serving it
+bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
+{
+  MEDIA::CLibraryQuery query;
+  std::optional<LIBRARIES::ListRequest> request{RequestOf(path, query)};
+  if (!request)
+    return false;
+  request->details = DetailsWantedBy(items);
+
+  CFileItemList listed;
+  if (!CServiceBroker::GetLibraryManager().List(*request, listed))
+    return false;
+
+  for (const auto& item : listed)
+  {
+    if (SetCombinedPath(*item, path, request->kind))
+      items.Add(item);
+    else
+      CLog::LogF(LOGDEBUG, "{} was listed without a reference, left out", item->GetLabel());
   }
   items.SetContent(ContentOf(request->kind));
   return true;
@@ -210,7 +279,9 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
   switch (path->GetLevel())
   {
     case CMediaPath::Level::ROOT:
-      AddFolder(items, CMediaPath::OfBackend("").ToString(), Localized(14022));
+      for (const std::string_view section : CMediaPath::Sections())
+        AddFolder(items, CMediaPath::Combined(section).ToString(), LabelOf(section));
+      AddFolder(items, CMediaPath::OfBackend("").ToString(), Localized(24083));
       return true;
 
     case CMediaPath::Level::BACKENDS:
@@ -220,6 +291,16 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
 
     default:
       break;
+  }
+
+  if (path->IsCombined())
+  {
+    if (path->GetLevel() == CMediaPath::Level::NODE)
+      return ListCombinedNode(*path, items);
+    items.SetLabel(LabelOf(path->GetSection()));
+    for (const std::string_view node : CMediaPath::NodesOf(path->GetSection()))
+      AddFolder(items, CMediaPath::Combined(path->GetSection(), node).ToString(), LabelOf(node));
+    return true;
   }
 
   const std::shared_ptr<LIBRARIES::ILibraryBackend> backend{manager.GetBackend(path->GetBackend())};
