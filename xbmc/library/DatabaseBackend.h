@@ -8,9 +8,11 @@
 
 #pragma once
 
+#include "interfaces/IAnnouncer.h"
 #include "library/ILibraryBackend.h"
 #include "media/MediaType.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -19,10 +21,21 @@ class CFileItem;
 namespace KODI::LIBRARIES
 {
 
+class CLibraryChanges;
+
 /*!
  * \brief A local database as a library backend: the video database, or the music database.
+ *
+ * The databases announce their changes as VideoLibrary and AudioLibrary events, for JSON-RPC and
+ * Python. The backend reports them to the library from there, as an add-on reports what its server
+ * tells it. While a scan or clean runs it reports nothing; its end is reported as a change of
+ * everything.
+ *
+ * A change that moves an entry to another file of a movie (another default version, another
+ * Blu-ray playlist) can't be reported: the database lists the versions of a movie as entries with
+ * the same id, told apart by their file, so their writers update the windows themselves.
  */
-class CDatabaseBackend : public ILibraryBackend
+class CDatabaseBackend : public ILibraryBackend, private ANNOUNCEMENT::IAnnouncer
 {
 public:
   enum class Database
@@ -31,14 +44,18 @@ public:
     MUSIC,
   };
 
-  explicit CDatabaseBackend(Database database);
+  /*!
+   * \param changes where it reports its database's changes; none for nowhere
+   */
+  explicit CDatabaseBackend(Database database, std::weak_ptr<CLibraryChanges> changes = {});
+  ~CDatabaseBackend() override;
 
   const std::string& GetId() const override;
   std::string GetName() const override;
   std::vector<std::string> GetContentTypes() const override;
 
   bool List(const ListRequest& request, CFileItemList& items) override;
-  //! \brief None: its items are reached by their own paths.
+  //! \brief One of its items by its database id, as a listing by that id gives it.
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details) override;
   std::optional<bool> HasContent(Content content) override;
@@ -59,12 +76,23 @@ public:
    */
   static std::optional<std::string> ChildrenPathOf(const CFileItem& item);
 
+  //! \brief Reports a change its database announced.
+  void Report(const ANNOUNCEMENT::LibraryEvent& event);
+
 private:
+  void OnVideoLibraryEvent(const ANNOUNCEMENT::VideoLibraryEvent& event) override;
+  void OnAudioLibraryEvent(const ANNOUNCEMENT::AudioLibraryEvent& event) override;
+
   //! Whether items of a type are kept in its database
   bool Keeps(MEDIA::TYPE type) const;
 
   Database m_database;
   std::string m_id;
+  std::weak_ptr<CLibraryChanges> m_changes;
+  bool m_listening{false};
+  //! Only the announcement thread touches these
+  bool m_scanning{false};
+  bool m_cleaning{false};
 };
 
 } // namespace KODI::LIBRARIES

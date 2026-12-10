@@ -93,9 +93,9 @@ bool CServiceManager::InitForTesting()
 
   m_libraryManager = std::make_unique<LIBRARIES::CLibraryManager>();
   m_libraryManager->Register(std::make_shared<LIBRARIES::CDatabaseBackend>(
-      LIBRARIES::CDatabaseBackend::Database::VIDEO));
+      LIBRARIES::CDatabaseBackend::Database::VIDEO, m_libraryManager->ChangesWhileAlive()));
   m_libraryManager->Register(std::make_shared<LIBRARIES::CDatabaseBackend>(
-      LIBRARIES::CDatabaseBackend::Database::MUSIC));
+      LIBRARIES::CDatabaseBackend::Database::MUSIC, m_libraryManager->ChangesWhileAlive()));
 
   init_level = 1;
   return true;
@@ -196,9 +196,9 @@ bool CServiceManager::InitStageTwo(const std::string& profilesUserDataFolder)
 
   m_libraryManager = std::make_unique<LIBRARIES::CLibraryManager>();
   m_libraryManager->Register(std::make_shared<LIBRARIES::CDatabaseBackend>(
-      LIBRARIES::CDatabaseBackend::Database::VIDEO));
+      LIBRARIES::CDatabaseBackend::Database::VIDEO, m_libraryManager->ChangesWhileAlive()));
   m_libraryManager->Register(std::make_shared<LIBRARIES::CDatabaseBackend>(
-      LIBRARIES::CDatabaseBackend::Database::MUSIC));
+      LIBRARIES::CDatabaseBackend::Database::MUSIC, m_libraryManager->ChangesWhileAlive()));
 
   m_serviceAddons = std::make_unique<ADDON::CServiceAddonManager>(*m_addonMgr);
 

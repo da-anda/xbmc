@@ -18,6 +18,7 @@
 #include "dialogs/ImageChoices.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
@@ -141,12 +142,8 @@ bool CGUIDialogSongInfo::OnMessage(CGUIMessage& message)
         // Asynchronously update song userrating in library
         MUSIC_UTILS::UpdateSongRatingJob(m_song, m_song->GetMusicInfoTag()->GetUserrating());
 
-        // Send a message to all windows to tell them to update the fileitem
-        // This communicates the rating change to the music lib window, current playlist and OSD.
-        // The music lib window item is updated to but changes to the rating when it is the sort
-        // do not show on screen until refresh() that fetches the list from scratch, sorts etc.
-        CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_song);
-        CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
+        // The library reports its own items once the rating is stored
+        CGUILibraryAnnouncementHandler::UpdateItem(m_song);
       }
       CGUIMessage msg(GUI_MSG_LABEL_RESET, GetID(), CONTROL_LIST);
       OnMessage(msg);
@@ -467,11 +464,9 @@ void CGUIDialogSongInfo::OnGetArt()
       }
     }
 
-    // Get new artwork to show in other places e.g. on music lib window,
-    // current playlist and player OSD.
-    CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_song);
-    CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
-
+    // Show the new artwork elsewhere, e.g. in the current playlist; the library reports its own
+    // items once the art is stored
+    CGUILibraryAnnouncementHandler::UpdateItem(m_song);
   }
 
   // Re-open the art type selection dialog as we come back from

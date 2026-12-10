@@ -73,3 +73,11 @@ void CGUILibraryAnnouncementHandler::OnLibraryBackendEvent(
            refresh && !refresh->backend.empty())
     RefreshListingsOf(refresh->affected);
 }
+
+void CGUILibraryAnnouncementHandler::UpdateItem(const std::shared_ptr<CFileItem>& item, int flags)
+{
+  if (!item || KODI::MEDIA::ReferenceOf(*item))
+    return;
+  CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, flags, item);
+  CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+}
