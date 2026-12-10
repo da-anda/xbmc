@@ -26,10 +26,11 @@ namespace MUSIC_UTILS
   can be selected, or a new art type added. The new art type is added as a new item
   in the list, as well as returned as the selected art type.
   \param artitems [in/out] a fileitem list to display
+  \param allowNewType whether a new art type can be added
   \return the selected art type e.g. "fanart" or empty string when cancelled.
   \sa FillArtTypesList
   */
-std::string ShowSelectArtTypeDialog(CFileItemList& artitems);
+std::string ShowSelectArtTypeDialog(CFileItemList& artitems, bool allowNewType = true);
 
 /*! \brief Helper function to build a list of art types for a music library item.
   This fetches the possible types of art for a song, album or artist, and the

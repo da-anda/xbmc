@@ -13,6 +13,7 @@
 #include "ServiceBroker.h"
 #include "TextureCache.h"
 #include "Util.h"
+#include "dialogs/ArtChooser.h"
 #include "dialogs/GUIDialogBusy.h"
 #include "dialogs/GUIDialogFileBrowser.h"
 #include "dialogs/ImageChoices.h"
@@ -22,6 +23,7 @@
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
+#include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicFileItemClassify.h"
@@ -326,9 +328,30 @@ std::string CGUIDialogSongInfo::GetContent()
 */
 void CGUIDialogSongInfo::OnGetArt()
 {
-  std::string type = MUSIC_UTILS::ShowSelectArtTypeDialog(m_artTypeList);
+  const bool isBackendItem{KODI::LIBRARIES::CLibraryManager::IsBackendItem(*m_song)};
+  std::string type = MUSIC_UTILS::ShowSelectArtTypeDialog(
+      m_artTypeList,
+      !isBackendItem || CServiceBroker::GetLibraryManager().GetArtOptions(*m_song, "").addArtType);
   if (type.empty())
     return; // Cancelled
+
+  if (isBackendItem)
+  {
+    if (const std::optional<std::string> art{ART::ChooseArt(*m_song, type)})
+    {
+      m_song->SetArt(type, *art);
+      for (const auto& artitem : m_artTypeList)
+      {
+        if (artitem->GetProperty("artType") == type)
+        {
+          artitem->SetArt(ART::TYPE::THUMB, *art);
+          break;
+        }
+      }
+    }
+    OnGetArt();
+    return;
+  }
 
   CFileItemList items;
   KODI::ART::Artwork primeArt = m_song->GetArt(); // Song art without fallbacks

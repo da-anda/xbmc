@@ -15,6 +15,7 @@
 #include "TextureCache.h"
 #include "URL.h"
 #include "addons/Scraper.h"
+#include "dialogs/ArtChooser.h"
 #include "dialogs/GUIDialogBusy.h"
 #include "dialogs/GUIDialogFileBrowser.h"
 #include "dialogs/GUIDialogProgress.h"
@@ -843,9 +844,30 @@ For each type of art the options are:
 */
 void CGUIDialogMusicInfo::OnGetArt()
 {
-  std::string type = MUSIC_UTILS::ShowSelectArtTypeDialog(*m_artTypeList);
+  const bool isBackendItem{KODI::LIBRARIES::CLibraryManager::IsBackendItem(*m_item)};
+  std::string type = MUSIC_UTILS::ShowSelectArtTypeDialog(
+      *m_artTypeList,
+      !isBackendItem || CServiceBroker::GetLibraryManager().GetArtOptions(*m_item, "").addArtType);
   if (type.empty())
     return; // Cancelled
+
+  if (isBackendItem)
+  {
+    if (const std::optional<std::string> art{ART::ChooseArt(*m_item, type)})
+    {
+      m_item->SetArt(type, *art);
+      for (const auto& artitem : *m_artTypeList)
+      {
+        if (artitem->GetProperty("artType") == type)
+        {
+          artitem->SetArt(ART::TYPE::THUMB, *art);
+          break;
+        }
+      }
+    }
+    OnGetArt();
+    return;
+  }
 
   CFileItemList items;
   const KODI::ART::Artwork& primeArt = m_item->GetArt(); // art without fallbacks
