@@ -588,14 +588,38 @@ bool ItemsById(CVideoDatabase& db,
                const std::string& ids,
                CFileItemList& items)
 {
-  if (itemType != MEDIA::TYPE::MUSIC_VIDEO)
+  CFileItemList listed;
+  switch (itemType)
   {
-    return false;
+    using enum MEDIA::TYPE;
+    case MOVIE:
+      db.GetMoviesByWhere(DB_PATH::MOVIE_TITLES,
+                          CDatabase::Filter("movie_view.idMovie IN (" + ids + ")"), listed);
+      break;
+    case VIDEO_COLLECTION:
+      db.GetSetsByWhere(DB_PATH::MOVIE_SETS, CDatabase::Filter("`sets`.idSet IN (" + ids + ")"),
+                        listed);
+      break;
+    case TV_SHOW:
+      db.GetTvShowsByWhere(DB_PATH::TVSHOW_TITLES,
+                           CDatabase::Filter("tvshow_view.idShow IN (" + ids + ")"), listed);
+      break;
+    case SEASON:
+      db.GetSeasonsByWhere(DB_PATH::TVSHOW_TITLES,
+                           CDatabase::Filter("season_view.idSeason IN (" + ids + ")"), listed);
+      break;
+    case EPISODE:
+      db.GetEpisodesByWhere(DB_PATH::TVSHOW_TITLES,
+                            CDatabase::Filter("episode_view.idEpisode IN (" + ids + ")"), listed);
+      break;
+    case MUSIC_VIDEO:
+      db.GetMusicVideosByWhere(DB_PATH::MUSICVIDEO_TITLES,
+                               CDatabase::Filter("idMVideo IN (" + ids + ")"), listed);
+      break;
+    default:
+      return false;
   }
-  CFileItemList musicVideos;
-  db.GetMusicVideosByWhere(DB_PATH::MUSICVIDEO_TITLES,
-                           CDatabase::Filter("idMVideo IN (" + ids + ")"), musicVideos);
-  items.Append(musicVideos);
+  items.Append(listed);
   return true;
 }
 
