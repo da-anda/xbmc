@@ -30,6 +30,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "jobs/JobManager.h"
 #include "library/ILibraryBackend.h"
+#include "library/LibraryManager.h"
 #include "media/MediaType.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbUrl.h"
@@ -281,17 +282,10 @@ void AddAvailableArtTypes(std::vector<std::string>& artTypes,
   }
 }
 
-bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist)
+namespace
 {
-  const CMusicInfoTag& tag = *musicitem.GetMusicInfoTag();
-  if (tag.GetDatabaseId() < 1 || tag.GetType().empty())
-    return false;
-  const MEDIA::TYPE type = tag.GetMediaType();
-  if (type != MEDIA::TYPE::ARTIST && type != MEDIA::TYPE::ALBUM && type != MEDIA::TYPE::SONG)
-    return false;
-
-  artlist.Clear();
-
+std::vector<std::string> ArtTypesOfDatabaseItem(const CMusicInfoTag& tag)
+{
   CMusicDatabase db;
   db.Open();
 
@@ -303,6 +297,26 @@ bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist)
   AddAvailableArtTypes(artTypes, tag, db);
 
   db.Close();
+  return artTypes;
+}
+} // namespace
+
+bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist)
+{
+  const CMusicInfoTag& tag = *musicitem.GetMusicInfoTag();
+  // The backend of an item names the art types it keeps for it
+  const bool isBackendItem{LIBRARIES::CLibraryManager::IsBackendItem(musicitem)};
+  if (!isBackendItem && (tag.GetDatabaseId() < 1 || tag.GetType().empty()))
+    return false;
+  const MEDIA::TYPE type = tag.GetMediaType();
+  if (type != MEDIA::TYPE::ARTIST && type != MEDIA::TYPE::ALBUM && type != MEDIA::TYPE::SONG)
+    return false;
+
+  artlist.Clear();
+
+  const std::vector<std::string> artTypes{
+      isBackendItem ? CServiceBroker::GetLibraryManager().GetArtTypes(musicitem)
+                    : ArtTypesOfDatabaseItem(tag)};
 
   for (const auto& type : artTypes)
   {
@@ -319,7 +333,7 @@ bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist)
   return !artlist.IsEmpty();
 }
 
-std::string ShowSelectArtTypeDialog(CFileItemList& artitems)
+std::string ShowSelectArtTypeDialog(CFileItemList& artitems, bool allowNewType)
 {
   // Prompt for choice
   CGUIDialogSelect* dialog =
@@ -331,7 +345,7 @@ std::string ShowSelectArtTypeDialog(CFileItemList& artitems)
   dialog->SetHeading(CVariant{13521});
   dialog->Reset();
   dialog->SetUseDetails(true);
-  dialog->EnableButton(true, 13516);
+  dialog->EnableButton(allowNewType, 13516);
 
   dialog->SetItems(artitems);
   dialog->Open();
