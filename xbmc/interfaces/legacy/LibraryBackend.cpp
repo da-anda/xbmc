@@ -20,11 +20,13 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "music/tags/MusicInfoTag.h"
+#include "utils/ArtTypes.h"
 #include "utils/SortUtils.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
 #include "video/VideoInfoTag.h"
 
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -201,6 +203,59 @@ public:
     return false;
   }
 
+  std::vector<std::string> ListArtTypes(const std::string& backendId,
+                                        const KODI::MEDIA::ItemReference& reference) override
+  {
+    AddonClass::Ref<ArtTypesRequest> call{new ArtTypesRequest(reference)};
+    {
+      std::unique_lock lock(m_lock);
+      if (!m_backend ||
+          !m_backend->Queue(new CallbackFunction<Backend, AddonClass::Ref<ArtTypesRequest>>(
+              m_backend, &Backend::CallListArtTypes, call)))
+        return {};
+    }
+
+    for (auto waited = 0ms; waited < CALL_TIMEOUT; waited += 100ms)
+    {
+      if (const auto answered{call->Wait(100ms)})
+        return *answered ? call->GetArtTypes() : std::vector<std::string>{};
+      if (!IsConnected())
+        break;
+    }
+    CLog::Log(LOGWARNING, "Library backend {} didn't name art types in time", backendId);
+    return {};
+  }
+
+  bool ListArt(const std::string& backendId,
+               const KODI::MEDIA::ItemReference& reference,
+               const std::string& artType,
+               const std::string& folder,
+               CFileItemList& choices) override
+  {
+    AddonClass::Ref<ArtRequest> call{new ArtRequest(reference, artType, folder)};
+    {
+      std::unique_lock lock(m_lock);
+      if (!m_backend ||
+          !m_backend->Queue(new CallbackFunction<Backend, AddonClass::Ref<ArtRequest>>(
+              m_backend, &Backend::CallListArt, call)))
+        return false;
+    }
+
+    for (auto waited = 0ms; waited < CALL_TIMEOUT; waited += 100ms)
+    {
+      if (const auto answered{call->Wait(100ms)})
+      {
+        if (*answered)
+          call->GetChoices(choices);
+        return *answered;
+      }
+      if (!IsConnected())
+        break;
+    }
+    CLog::Log(LOGWARNING, "Library backend {} didn't offer art in time", backendId);
+    return false;
+  }
+
   void Detach()
   {
     std::unique_lock lock(m_lock);
@@ -249,6 +304,111 @@ double ItemChanges::getResumePosition() const
 double ItemChanges::getResumeTotal() const
 {
   return m_changes.resume ? m_changes.resume->total : 0.0;
+}
+
+std::vector<String> ItemChanges::getArtTypes() const
+{
+  std::vector<String> types;
+  for (const auto& [type, url] : m_changes.art)
+    types.push_back(type);
+  return types;
+}
+
+String ItemChanges::getArt(const String& artType) const
+{
+  const auto it{m_changes.art.find(artType)};
+  return it != m_changes.art.end() ? it->second.image : String{};
+}
+
+bool ItemChanges::isArtFile(const String& artType) const
+{
+  const auto it{m_changes.art.find(artType)};
+  return it != m_changes.art.end() && it->second.isFile;
+}
+
+ArtTypesRequest::ArtTypesRequest(const KODI::MEDIA::ItemReference& reference)
+  : m_reference(reference)
+{
+}
+
+ArtTypesRequest::~ArtTypesRequest() = default;
+
+Reference* ArtTypesRequest::getReference() const
+{
+  return new Reference(KODI::MEDIA::NameOf(m_reference.type), m_reference.id);
+}
+
+void ArtTypesRequest::addArtType(const String& artType)
+{
+  if (!artType.empty() && std::ranges::find(m_artTypes, artType) == m_artTypes.end())
+    m_artTypes.push_back(artType);
+}
+
+void ArtTypesRequest::Finish(bool answered)
+{
+  m_answered = answered;
+  m_finished.Set();
+}
+
+std::optional<bool> ArtTypesRequest::Wait(std::chrono::milliseconds timeout)
+{
+  if (!m_finished.Wait(timeout))
+    return std::nullopt;
+  return m_answered;
+}
+
+ArtRequest::ArtRequest(const KODI::MEDIA::ItemReference& reference, String artType, String folder)
+  : m_reference(reference),
+    m_artType(std::move(artType)),
+    m_folder(std::move(folder))
+{
+}
+
+ArtRequest::~ArtRequest() = default;
+
+Reference* ArtRequest::getReference() const
+{
+  return new Reference(KODI::MEDIA::NameOf(m_reference.type), m_reference.id);
+}
+
+void ArtRequest::addImage(const String& url, const String& label)
+{
+  if (!url.empty())
+    m_choices.push_back({url, label, {}, false});
+}
+
+void ArtRequest::addFolder(const String& id, const String& label, const String& thumb)
+{
+  if (!id.empty())
+    m_choices.push_back({id, label, thumb, true});
+}
+
+void ArtRequest::GetChoices(CFileItemList& choices) const
+{
+  for (const Choice& choice : m_choices)
+  {
+    const auto item{std::make_shared<CFileItem>()};
+    // As given: a folder's path is the backend's id, without the slash a folder path gets
+    item->SetPath(choice.path);
+    item->SetFolder(choice.folder);
+    item->SetLabel(choice.label);
+    if (!choice.thumb.empty())
+      item->SetArt(KODI::ART::TYPE::THUMB, choice.thumb);
+    choices.Add(item);
+  }
+}
+
+void ArtRequest::Finish(bool answered)
+{
+  m_answered = answered;
+  m_finished.Set();
+}
+
+std::optional<bool> ArtRequest::Wait(std::chrono::milliseconds timeout)
+{
+  if (!m_finished.Wait(timeout))
+    return std::nullopt;
+  return m_answered;
 }
 
 Item::Item(const String& id, const String& type)
@@ -457,6 +617,14 @@ void Backend::update(Reference* reference, ItemChanges* changes)
   throw UnimplementedException("Backend", "update");
 }
 
+void Backend::listArtTypes(ArtTypesRequest* request)
+{
+}
+
+void Backend::listArt(ArtRequest* request)
+{
+}
+
 void Backend::serve()
 {
   if (!m_monitor)
@@ -615,6 +783,44 @@ void Backend::CallUpdate(UpdateCall* call)
   {
     CLog::Log(LOGERROR, "Library backend {} failed to store a change", m_addonId);
     call->Finish(false);
+  }
+}
+
+void Backend::CallListArtTypes(ArtTypesRequest* request)
+{
+  try
+  {
+    listArtTypes(request);
+    request->Finish(true);
+  }
+  catch (const XbmcCommons::Exception& e)
+  {
+    e.LogThrowMessage();
+    request->Finish(false);
+  }
+  catch (...)
+  {
+    CLog::Log(LOGERROR, "Library backend {} failed to name art types", m_addonId);
+    request->Finish(false);
+  }
+}
+
+void Backend::CallListArt(ArtRequest* request)
+{
+  try
+  {
+    listArt(request);
+    request->Finish(true);
+  }
+  catch (const XbmcCommons::Exception& e)
+  {
+    e.LogThrowMessage();
+    request->Finish(false);
+  }
+  catch (...)
+  {
+    CLog::Log(LOGERROR, "Library backend {} failed to offer art", m_addonId);
+    request->Finish(false);
   }
 }
 

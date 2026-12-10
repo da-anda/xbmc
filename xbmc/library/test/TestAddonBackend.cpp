@@ -27,9 +27,8 @@ using namespace KODI::LIBRARIES;
 
 namespace
 {
-//! What the library backend extension of an add-on declares, with \p declarations inside it
-std::set<MEDIA::Capability> StoredOf(const std::string& declarations,
-                                     std::vector<std::string>& ignored)
+//! The library backend extension of an add-on, with \p declarations inside it
+ADDON::AddonInfoPtr Declaring(const std::string& declarations)
 {
   CXBMCTinyXML2 doc;
   EXPECT_TRUE(doc.Parse(R"(<addon id="library.backend.test" name="Test" version="1.0.0">)"
@@ -38,9 +37,24 @@ std::set<MEDIA::Capability> StoredOf(const std::string& declarations,
   const ADDON::AddonInfoPtr info{
       ADDON::CAddonInfoBuilder::Generate(doc.RootElement(), ADDON::RepositoryDirInfo{})};
   EXPECT_NE(nullptr, info);
+  EXPECT_NE(nullptr, info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr);
+  return info;
+}
+
+//! What the library backend extension of an add-on declares, with \p declarations inside it
+std::set<MEDIA::Capability> StoredOf(const std::string& declarations,
+                                     std::vector<std::string>& ignored)
+{
+  const ADDON::AddonInfoPtr info{Declaring(declarations)};
   const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
-  EXPECT_NE(nullptr, type);
   return type ? CAddonBackends::StoredOf(*type, ignored) : std::set<MEDIA::Capability>{};
+}
+
+ArtOptions ArtOptionsOf(const std::string& declarations)
+{
+  const ADDON::AddonInfoPtr info{Declaring(declarations)};
+  const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
+  return type ? CAddonBackends::ArtOptionsOf(*type) : ArtOptions{};
 }
 
 class CFakeConnection : public IAddonBackendConnection
@@ -64,6 +78,20 @@ public:
               const ItemChanges& changes) override
   {
     updated.push_back(reference.id);
+    return true;
+  }
+  std::vector<std::string> ListArtTypes(const std::string& backendId,
+                                        const MEDIA::ItemReference& reference) override
+  {
+    return {"poster", "clearlogo"};
+  }
+  bool ListArt(const std::string& backendId,
+               const MEDIA::ItemReference& reference,
+               const std::string& artType,
+               const std::string& folder,
+               CFileItemList& choices) override
+  {
+    choices.Add(std::make_shared<CFileItem>(reference.id + "/" + folder + artType + ".jpg", false));
     return true;
   }
 
@@ -171,6 +199,8 @@ TEST(TestAddonBackend, StoresWhatItDeclares)
             StoredOf(R"(<capability type="playstate"/><capability type="resume"/>)"
                      R"(<capability type="userrating"/>)",
                      ignored));
+  EXPECT_EQ((std::set{MEDIA::Capability::CHOOSE_ART}),
+            StoredOf(R"(<capability type="chooseart"/>)", ignored));
   EXPECT_EQ((std::vector<std::string>{"resume"}), ignored);
 
   CAddonBackend backend{"library.backend.test",         "srv1", "Test", "", {"tvshows"},
@@ -256,4 +286,64 @@ TEST(TestAddonBackend, AnItemNamesTheCapabilitiesThatApplyToIt)
   CAddonBackend::SetCapabilities(season, {"playstate"});
   EXPECT_FALSE(backend.Can(season, MEDIA::Capability::USER_RATING));
   EXPECT_TRUE(backend.Can(season, MEDIA::Capability::PLAY_STATE));
+}
+
+TEST(TestAddonBackend, OffersTheArtOfItsItemsIfItDeclaresChoosingIt)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  CFileItem movie{"media://backends/library.backend.test/srv1/items/movie/m1", false};
+  MEDIA::SetReference(movie, {"library.backend.test/srv1", MEDIA::TYPE::MOVIE, "m1"});
+  const MEDIA::ItemReference reference{"library.backend.test/srv1", MEDIA::TYPE::MOVIE, "m1"};
+  const auto connection{std::make_shared<CFakeConnection>()};
+  backend.Connect(connection);
+  EXPECT_FALSE(backend.Can(movie, MEDIA::Capability::CHOOSE_ART));
+  CFileItemList choices;
+  EXPECT_FALSE(backend.GetArtChoices(reference, "poster", "", choices));
+
+  EXPECT_TRUE(backend.GetArtTypes(reference).empty());
+  EXPECT_FALSE(backend.GetArtOptions(reference, "poster").upload);
+
+  CAddonBackend choosing{"library.backend.test",         "srv1", "Test", "", {"movies"},
+                         {MEDIA::Capability::CHOOSE_ART}};
+  choosing.Connect(connection);
+  EXPECT_TRUE(choosing.Can(movie, MEDIA::Capability::CHOOSE_ART));
+  EXPECT_EQ((std::vector<std::string>{"poster", "clearlogo"}), choosing.GetArtTypes(reference));
+  ASSERT_TRUE(choosing.GetArtChoices(reference, "poster", "", choices));
+  ASSERT_EQ(1, choices.Size());
+  EXPECT_EQ("m1/poster.jpg", choices[0]->GetPath());
+  choices.Clear();
+  ASSERT_TRUE(choosing.GetArtChoices(reference, "poster", "tmdb/", choices));
+  EXPECT_EQ("m1/tmdb/poster.jpg", choices[0]->GetPath());
+  ItemChanges changes;
+  changes.art.emplace("poster", ItemChanges::Art{"m1/poster.jpg"});
+  EXPECT_TRUE(choosing.UpdateItem(reference, changes));
+  EXPECT_FALSE(backend.UpdateItem(reference, changes));
+
+  // An image file only if it declares uploading
+  ItemChanges file;
+  file.art.emplace("poster", ItemChanges::Art{"/pictures/poster.jpg", true});
+  EXPECT_FALSE(choosing.UpdateItem(reference, file));
+  CAddonBackend uploading{
+      "library.backend.test", "srv1", "Test", "", {"movies"}, {MEDIA::Capability::CHOOSE_ART},
+      ArtOptions{true, false}};
+  uploading.Connect(connection);
+  EXPECT_TRUE(uploading.GetArtOptions(reference, "poster").upload);
+  EXPECT_FALSE(uploading.GetArtOptions(reference, "poster").mirror);
+  EXPECT_TRUE(uploading.UpdateItem(reference, file));
+
+  CFileItem album{"media://backends/library.backend.test/srv1/items/album/a1/", true};
+  MEDIA::SetReference(album, {"library.backend.test/srv1", MEDIA::TYPE::ALBUM, "a1"});
+  EXPECT_TRUE(choosing.Can(album, MEDIA::Capability::CHOOSE_ART));
+}
+
+TEST(TestAddonBackend, DeclaresWhatItDoesWithArtOnChoosingIt)
+{
+  EXPECT_FALSE(ArtOptionsOf(R"(<capability type="chooseart"/>)").upload);
+  EXPECT_FALSE(ArtOptionsOf(R"(<capability type="chooseart"/>)").addArtType);
+  const ArtOptions options{
+      ArtOptionsOf(R"(<capability type="playstate"/>)"
+                   R"(<capability type="chooseart" upload="true" addarttype="true"/>)")};
+  EXPECT_TRUE(options.upload);
+  EXPECT_TRUE(options.addArtType);
+  EXPECT_FALSE(ArtOptionsOf(R"(<capability type="playstate" upload="true"/>)").upload);
 }

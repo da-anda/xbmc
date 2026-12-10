@@ -55,8 +55,14 @@ std::vector<std::string> DeclaredContentTypes(const ADDON::IAddon& addon)
   return types;
 }
 
+//! What Kodi asks add-ons to store, if they declare it
+const std::set<MEDIA::Capability> STORABLE{
+    MEDIA::Capability::PLAY_STATE, MEDIA::Capability::USER_RATING, MEDIA::Capability::CHOOSE_ART};
+
 constexpr char CAPABILITY_ELEMENT[] = "capability";
 constexpr char CAPABILITY_TYPE[] = "capability@type";
+constexpr char CAPABILITY_UPLOAD[] = "capability@upload";
+constexpr char CAPABILITY_ADD_ART_TYPE[] = "capability@addarttype";
 
 //! What an add-on stores itself, as its extension's capability elements declare
 std::set<MEDIA::Capability> DeclaredStored(const ADDON::IAddon& addon)
@@ -70,6 +76,14 @@ std::set<MEDIA::Capability> DeclaredStored(const ADDON::IAddon& addon)
     CLog::Log(LOGDEBUG, "Library backend {} declares capabilities Kodi doesn't ask it for: {}",
               addon.ID(), StringUtils::Join(ignored, " "));
   return stored;
+}
+
+//! What an add-on does with art besides storing an image it offers, as its extension declares
+ArtOptions DeclaredArtOptions(const ADDON::IAddon& addon)
+{
+  const auto* info{dynamic_cast<const ADDON::CAddon*>(&addon)};
+  const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
+  return type ? CAddonBackends::ArtOptionsOf(*type) : ArtOptions{};
 }
 } // namespace
 
@@ -101,12 +115,27 @@ std::set<MEDIA::Capability> CAddonBackends::StoredOf(const ADDON::CAddonExtensio
     if (name.empty())
       continue;
     const std::optional<MEDIA::Capability> capability{MEDIA::CapabilityFromName(name)};
-    if (capability == MEDIA::Capability::PLAY_STATE || capability == MEDIA::Capability::USER_RATING)
+    if (capability && STORABLE.contains(*capability))
       stored.insert(*capability);
     else
       ignored.push_back(name);
   }
   return stored;
+}
+
+ArtOptions CAddonBackends::ArtOptionsOf(const ADDON::CAddonExtensions& extension)
+{
+  ArtOptions options;
+  for (const auto& [element, values] : extension.GetValues())
+  {
+    if (element != CAPABILITY_ELEMENT ||
+        MEDIA::CapabilityFromName(values.GetValue(CAPABILITY_TYPE).asString()) !=
+            MEDIA::Capability::CHOOSE_ART)
+      continue;
+    options.upload = values.GetValue(CAPABILITY_UPLOAD).asBoolean();
+    options.addArtType = values.GetValue(CAPABILITY_ADD_ART_TYPE).asBoolean();
+  }
+  return options;
 }
 
 CAddonBackends::CAddonBackends(ADDON::CAddonMgr& addonMgr, CLibraryManager& manager)
@@ -156,8 +185,8 @@ void CAddonBackends::Add(const std::shared_ptr<ADDON::IAddon>& addon)
   const auto known{declared.find(addon->ID())};
   const std::string instance{known != declared.end() ? known->second : DEFAULT_INSTANCE};
   auto backend{std::make_shared<CAddonBackend>(addon->ID(), instance, addon->Name(), addon->Icon(),
-                                               DeclaredContentTypes(*addon),
-                                               DeclaredStored(*addon))};
+                                               DeclaredContentTypes(*addon), DeclaredStored(*addon),
+                                               DeclaredArtOptions(*addon))};
   {
     std::unique_lock lock(m_lock);
     if (const auto it{m_backends.find(addon->ID())}; it != m_backends.end())
@@ -206,7 +235,8 @@ bool CAddonBackends::Connect(const std::string& addonId,
     m_manager.Unregister(registered.backend->GetId());
     registered.backend = std::make_shared<CAddonBackend>(
         addonId, instanceId, registered.name, registered.backend->GetIcon(),
-        registered.backend->GetContentTypes(), registered.backend->GetStored());
+        registered.backend->GetContentTypes(), registered.backend->GetStored(),
+        registered.backend->GetDeclaredArtOptions());
     m_manager.Register(registered.backend);
     CLog::Log(LOGINFO, "Library backend {} declares the instance id {}", addonId, instanceId);
   }

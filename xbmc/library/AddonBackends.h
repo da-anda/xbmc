@@ -30,6 +30,7 @@ namespace KODI::LIBRARIES
 {
 class CAddonBackend;
 class CLibraryManager;
+struct ArtOptions;
 class IAddonBackendConnection;
 
 /*!
@@ -63,6 +64,13 @@ public:
    */
   static std::set<MEDIA::Capability> StoredOf(const ADDON::CAddonExtensions& extension,
                                               std::vector<std::string>& ignored);
+
+  /*!
+   * \brief What an extension's "chooseart" capability element declares the add-on does with art
+   * besides storing an image it offers: <capability type="chooseart" upload="true"
+   * addarttype="true"/>.
+   */
+  static ArtOptions ArtOptionsOf(const ADDON::CAddonExtensions& extension);
 
   /*!
    * \brief An add-on serves its backend from now on, as the instance it declares.

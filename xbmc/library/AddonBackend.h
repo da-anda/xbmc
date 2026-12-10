@@ -55,6 +55,26 @@ public:
   {
     return false;
   }
+
+  //! \brief Asks the add-on for the art types it keeps for one of its items.
+  virtual std::vector<std::string> ListArtTypes(const std::string& backendId,
+                                                const MEDIA::ItemReference& reference)
+  {
+    return {};
+  }
+
+  /*!
+   * \brief Asks the add-on what it offers to choose from for an art type of one of its items, as
+   * ILibraryBackend::GetArtChoices().
+   */
+  virtual bool ListArt(const std::string& backendId,
+                       const MEDIA::ItemReference& reference,
+                       const std::string& artType,
+                       const std::string& folder,
+                       CFileItemList& choices)
+  {
+    return false;
+  }
 };
 
 /*!
@@ -69,7 +89,8 @@ public:
                 std::string name,
                 std::string icon,
                 std::vector<std::string> contentTypes,
-                std::set<MEDIA::Capability> stored = {});
+                std::set<MEDIA::Capability> stored = {},
+                ArtOptions artOptions = {});
 
   const std::string& GetId() const override { return m_id; }
   std::string GetName() const override { return m_name; }
@@ -93,6 +114,16 @@ public:
   //! \brief What the add-on told LearnContent(); nullopt for a kind it wasn't asked or couldn't tell.
   std::optional<bool> HasContent(Content content) override;
   bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
+  std::vector<std::string> GetArtTypes(const MEDIA::ItemReference& reference) override;
+  //! \brief What the add-on declares on its "chooseart" capability; none without it.
+  ArtOptions GetArtOptions(const MEDIA::ItemReference& reference,
+                           const std::string& artType) const override;
+  //! \brief What the add-on declares on its "chooseart" capability, whether or not it stores art.
+  const ArtOptions& GetDeclaredArtOptions() const { return m_artOptions; }
+  bool GetArtChoices(const MEDIA::ItemReference& reference,
+                     const std::string& artType,
+                     const std::string& folder,
+                     CFileItemList& choices) override;
 
   //! \brief The add-on registered; null when it went away. Forgets what it has.
   void Connect(std::shared_ptr<IAddonBackendConnection> connection);
@@ -119,6 +150,7 @@ private:
   std::string m_icon;
   std::vector<std::string> m_contentTypes;
   std::set<MEDIA::Capability> m_stored;
+  ArtOptions m_artOptions;
   mutable CCriticalSection m_lock;
   std::shared_ptr<IAddonBackendConnection> m_connection;
   bool m_online{true};

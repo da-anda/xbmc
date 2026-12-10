@@ -29,6 +29,7 @@
 #include <vector>
 
 class CFileItem;
+class CFileItemList;
 #endif
 
 namespace XBMCAddon
@@ -101,6 +102,17 @@ public:
   bool hasUserRating() const { return m_changes.userRating.has_value(); }
   //! 0 for none, else 1 to 10
   int getUserRating() const { return m_changes.userRating.value_or(0); }
+  //! The art types whose image was chosen ("poster", "fanart", ...)
+  std::vector<String> getArtTypes() const;
+  //! The image chosen for an art type, empty for none: one listArt() offered, or an image file
+  //! (isArtFile())
+  String getArt(const String& artType) const;
+  /*!
+   * Whether the image of an art type is an image file the user chose, by its path in Kodi's file
+   * system, for an add-on whose "chooseart" capability declares upload="true". The add-on reads it
+   * (xbmcvfs) and stores it itself, such as by uploading it to its server.
+   */
+  bool isArtFile(const String& artType) const;
 
 #ifndef SWIG
 private:
@@ -249,6 +261,87 @@ private:
 };
 
 /*!
+ * \brief What Kodi asks a backend for the art types it keeps for one of its items, for the user to
+ * choose images of. The backend answers with addArtType() and returns.
+ */
+class ArtTypesRequest : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit ArtTypesRequest(const KODI::MEDIA::ItemReference& reference);
+#endif
+  ~ArtTypesRequest() override;
+
+  Reference* getReference() const;
+  //! An art type the item can have: "poster", "fanart", ...
+  void addArtType(const String& artType);
+
+#ifndef SWIG
+  void Finish(bool answered);
+  //! Nullopt if there is no answer by \p timeout
+  std::optional<bool> Wait(std::chrono::milliseconds timeout);
+  const std::vector<std::string>& GetArtTypes() const { return m_artTypes; }
+
+private:
+  KODI::MEDIA::ItemReference m_reference;
+  std::vector<std::string> m_artTypes;
+  CEvent m_finished{true};
+  bool m_answered{false};
+#endif
+};
+
+/*!
+ * \brief What Kodi asks a backend for the images of an art type of one of its items, for the user
+ * to choose from, or for those in one of its folders of them. The backend answers with addImage()
+ * and addFolder() and returns.
+ */
+class ArtRequest : public AddonClass
+{
+public:
+#ifndef SWIG
+  ArtRequest(const KODI::MEDIA::ItemReference& reference, String artType, String folder);
+#endif
+  ~ArtRequest() override;
+
+  Reference* getReference() const;
+  //! "poster", "fanart", ...
+  String getArtType() const { return m_artType; }
+  //! The id of the folder the user opened, as addFolder() gave it; empty for the art type's choices
+  String getFolder() const { return m_folder; }
+  //! An image to choose from, by its URL; a label to show, if it has one
+  void addImage(const String& url, const String& label = emptyString);
+  /*!
+   * A folder of more images to choose from, such as those of one provider, by an id of the
+   * backend's own; opening it asks listArt() again, with the id as getFolder(). A thumbnail to
+   * show, if it has one.
+   */
+  void addFolder(const String& id, const String& label, const String& thumb = emptyString);
+
+#ifndef SWIG
+  void Finish(bool answered);
+  //! Nullopt if there is no answer by \p timeout
+  std::optional<bool> Wait(std::chrono::milliseconds timeout);
+  //! The images and folders it added, as ILibraryBackend::GetArtChoices() lists them
+  void GetChoices(CFileItemList& choices) const;
+
+private:
+  struct Choice
+  {
+    std::string path;
+    std::string label;
+    std::string thumb;
+    bool folder{false};
+  };
+  KODI::MEDIA::ItemReference m_reference;
+  String m_artType;
+  String m_folder;
+  std::vector<Choice> m_choices;
+  CEvent m_finished{true};
+  bool m_answered{false};
+#endif
+};
+
+/*!
  * \brief kodilibrary.Backend: a library backend served by a library backend add-on. Subclass it,
  * override the methods for what the backend offers, register it with kodilibrary.register() and
  * call serve(). Kodi calls the methods on the thread that runs serve(), one after another.
@@ -291,10 +384,22 @@ public:
 
   /*!
    * Stores what changed of one of its items, for the capabilities the add-on declares it stores
-   * ("playstate": play count, last played, resume point; "userrating"). Raise an exception if it
-   * can't be stored; without an override, nothing is.
+   * ("playstate": play count, last played, resume point; "userrating"; "chooseart"). Raise an
+   * exception if it can't be stored; without an override, nothing is.
    */
   virtual void update(Reference* reference, ItemChanges* changes);
+
+  /*!
+   * Names the art types it keeps for one of its items, for an add-on that declares "chooseart".
+   * Without an override, there are none, and there is nothing to choose.
+   */
+  virtual void listArtTypes(ArtTypesRequest* request);
+
+  /*!
+   * Offers the images of an art type of one of its items to choose from, and folders with more of
+   * them, for an add-on that declares "chooseart". Without an override, there are none.
+   */
+  virtual void listArt(ArtRequest* request);
 
   /*!
    * Answers Kodi's calls until Kodi stops the add-on, then disconnects the backend. Calls wait
@@ -314,6 +419,10 @@ public:
 
   //! \brief Runs update() for a call from Kodi; on the thread that serves.
   void CallUpdate(UpdateCall* call);
+  //! \brief Runs listArtTypes() for a call from Kodi; on the thread that serves.
+  void CallListArtTypes(ArtTypesRequest* request);
+  //! \brief Runs listArt() for a call from Kodi; on the thread that serves.
+  void CallListArt(ArtRequest* request);
 
 private:
   void Disconnect();
