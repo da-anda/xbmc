@@ -36,6 +36,21 @@ public:
     return Count<ANNOUNCEMENT::EVENT::LIBRARY::Update>(type, id);
   }
 
+  //! The last library update announced; null for none
+  const ANNOUNCEMENT::EVENT::LIBRARY::Update* LastUpdate() const
+  {
+    for (auto it = m_announcementQueue.rbegin(); it != m_announcementQueue.rend(); ++it)
+    {
+      const ANNOUNCEMENT::LibraryEvent* library{std::get_if<ANNOUNCEMENT::VideoLibraryEvent>(&*it)};
+      if (!library)
+        library = std::get_if<ANNOUNCEMENT::AudioLibraryEvent>(&*it);
+      if (const auto* update{library ? std::get_if<ANNOUNCEMENT::EVENT::LIBRARY::Update>(library)
+                                     : nullptr})
+        return update;
+    }
+    return nullptr;
+  }
+
   //! A Files announcement, as its message and the data JSON-RPC and Python are given
   struct FileAnnouncement
   {
