@@ -250,6 +250,9 @@ void SaveToVideoDatabase(CFileItem& item,
         {
           videodatabase.CommitTransaction();
           updateListing = true;
+          if (item.GetVideoInfoTag()->m_iDbId > 0)
+            CVideoDatabase::AnnounceUpdate(item.GetVideoInfoTag()->GetMediaType(),
+                                           item.GetVideoInfoTag()->m_iDbId);
         }
         else
         {

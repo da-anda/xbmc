@@ -14293,6 +14293,16 @@ bool CVideoDatabase::SetVideoUserRating(int dbId, int rating, MEDIA::TYPE mediaT
       sql = PrepareSQL("UPDATE seasons SET userrating=%i WHERE idSeason = %i", rating, dbId);
 
     m_pDS->exec(sql);
+    if (m_announceUpdates)
+    {
+      // Widgets reload on the announcement
+      CUtil::DeleteVideoDatabaseDirectoryCache();
+      CVariant changed{CVariant::VariantTypeObject};
+      changed["userrating"] = rating;
+      CServiceBroker::GetAnnouncementManager()->Announce(
+          ANNOUNCEMENT::VideoLibraryEvent{ANNOUNCEMENT::EVENT::LIBRARY::Update{
+              .type = mediaType, .id = dbId, .properties = std::move(changed)}});
+    }
     return true;
   }
   catch (...)
