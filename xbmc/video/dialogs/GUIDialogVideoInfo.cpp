@@ -16,6 +16,7 @@
 #include "ServiceBroker.h"
 #include "TextureCache.h"
 #include "Util.h"
+#include "dialogs/ArtChooser.h"
 #include "dialogs/GUIDialogBusy.h"
 #include "dialogs/GUIDialogFileBrowser.h"
 #include "dialogs/GUIDialogProgress.h"
@@ -945,6 +946,22 @@ std::vector<std::string> GetArtTypesList(const CVideoInfoTag& tag)
   return artTypes;
 }
 
+//! The art types the backend of an item keeps for it, asked while the busy dialog shows
+std::vector<std::string> GetBackendArtTypes(const CFileItem& item)
+{
+  class CGetArtTypes : public IRunnable
+  {
+  public:
+    explicit CGetArtTypes(const CFileItem& item) : m_item(item) {}
+    void Run() override { m_types = CServiceBroker::GetLibraryManager().GetArtTypes(m_item); }
+
+    const CFileItem& m_item;
+    std::vector<std::string> m_types;
+  } getArtTypes{item};
+  CGUIDialogBusy::Wait(&getArtTypes, 100, false);
+  return getArtTypes.m_types;
+}
+
 class CArtTypeChooser
 {
 public:
@@ -979,14 +996,20 @@ bool CArtTypeChooser::ChooseArtType()
   if (!dialog || !m_item->HasVideoInfoTag())
     return false;
 
+  // A backend names the art types it keeps, and whether it takes others
+  const bool isBackendItem{LIBRARIES::CLibraryManager::IsBackendItem(*m_item)};
+
   dialog->SetHeading(CVariant{13511});
   dialog->Reset();
   dialog->SetUseDetails(true);
-  dialog->EnableButton(true, 13516); // Enable "Add art type" button
+  dialog->EnableButton(
+      !isBackendItem || CServiceBroker::GetLibraryManager().GetArtOptions(*m_item, "").addArtType,
+      13516); // "Add art type" button
 
   if (m_items.IsEmpty())
   {
-    const std::vector<std::string> availableArtTypes = GetArtTypesList(*m_item->GetVideoInfoTag());
+    const std::vector<std::string> availableArtTypes =
+        isBackendItem ? GetBackendArtTypes(*m_item) : GetArtTypesList(*m_item->GetVideoInfoTag());
 
     // maps art types to resource ids
     static constexpr auto name2idMap = make_map<std::string_view, int>({
@@ -1871,6 +1894,16 @@ bool CGUIDialogVideoInfo::ManageVideoItemArtwork(const std::shared_ptr<CFileItem
 {
   if (item == nullptr || !item->HasVideoInfoTag() || mediaType.empty() || artType.empty())
     return false;
+
+  // The backend of the item offers the images and stores the choice
+  if (LIBRARIES::CLibraryManager::IsBackendItem(*item))
+  {
+    const std::optional<std::string> art{ART::ChooseArt(*item, artType)};
+    if (!art)
+      return false;
+    item->SetArt(artType, *art);
+    return true;
+  }
 
   const std::unique_ptr<VIDEO::IVideoItemArtworkHandler> artHandler =
       VIDEO::IVideoItemArtworkHandlerFactory::Create(item, mediaType, artType);
