@@ -1306,6 +1306,21 @@ TEST_F(TestVideoDatabase, DeleteMovieRemovesTheAssetsOfADeletedMovie)
 
 // The clean finds the source of a movie through its parent path, which must follow the default
 // version into another source
+TEST_F(TestVideoDatabase, AChangedUserRatingIsAnnounced)
+{
+  const int idMovie{AddMovie("/movies/Rated (2010).mkv")};
+  ASSERT_GT(idMovie, 0);
+  const auto announcements{std::make_shared<CQueuedAnnouncements>()};
+  const CScopedAnnouncementManager registered{announcements};
+
+  ASSERT_TRUE(m_db.SetVideoUserRating(idMovie, 8, KODI::MEDIA::TYPE::MOVIE));
+  EXPECT_EQ(1, announcements->CountUpdated(KODI::MEDIA::TYPE::MOVIE, idMovie));
+  const auto* update{announcements->LastUpdate()};
+  ASSERT_NE(nullptr, update);
+  ASSERT_TRUE(update->properties);
+  EXPECT_EQ(8, (*update->properties)["userrating"].asInteger());
+}
+
 TEST_F(TestVideoDatabase, SetDefaultVideoVersionMovesTheParentPath)
 {
   const int idMovie{AddMovie("/movies/Movie (2010)/Movie (2010).mkv")};
