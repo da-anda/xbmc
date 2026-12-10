@@ -11,6 +11,8 @@
 #include "filesystem/SpecialProtocol.h"
 #include "music/MusicDatabase.h"
 #include "settings/AdvancedSettings.h"
+#include "test/TestAnnouncements.h"
+#include "test/TestLibrary.h"
 
 #include <gtest/gtest.h>
 
@@ -87,4 +89,22 @@ TEST_F(TestMusicDatabase, CommitTransactionSucceedsWithoutAGUI)
   ASSERT_TRUE(m_db.ExecuteQuery("INSERT INTO discography VALUES (2, 'Album', '2026', 'release')"));
   EXPECT_TRUE(m_db.CommitTransaction());
   EXPECT_EQ("1", m_db.GetSingleValue("SELECT COUNT(*) FROM discography"));
+}
+
+TEST(TestMusicDatabaseAnnouncements, ChangedUserRatingsAndArtAreAnnounced)
+{
+  CTestLibrary library{"TestMusicDatabaseAnnouncements"};
+  const int idSong{library.AddSong("Song", "Album", "Artist")};
+  ASSERT_GT(idSong, 0);
+  CMusicDatabase& db{library.Music()};
+  const auto announcements{std::make_shared<CQueuedAnnouncements>()};
+  const CScopedAnnouncementManager registered{announcements};
+
+  ASSERT_TRUE(db.SetSongUserrating(idSong, 7));
+  EXPECT_EQ(1, announcements->CountAudioUpdated(KODI::MEDIA::TYPE::SONG, idSong));
+  ASSERT_NE(nullptr, announcements->LastUpdate());
+  ASSERT_TRUE(announcements->LastUpdate()->properties);
+  EXPECT_EQ(7, (*announcements->LastUpdate()->properties)["userrating"].asInteger());
+  db.SetItemUpdated(idSong, KODI::MEDIA::TYPE::SONG);
+  EXPECT_EQ(2, announcements->CountAudioUpdated(KODI::MEDIA::TYPE::SONG, idSong));
 }

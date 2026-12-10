@@ -107,14 +107,26 @@ void AnnounceRemove(MEDIA::TYPE content, int id)
           content, id, CMusicLibraryQueue::GetInstance().IsScanningLibrary()}});
 }
 
-void AnnounceUpdate(MEDIA::TYPE content, int id, bool added = false)
+void AnnounceUpdate(MEDIA::TYPE content,
+                    int id,
+                    bool added = false,
+                    std::optional<CVariant> properties = {})
 {
   CServiceBroker::GetAnnouncementManager()->Announce(
       ANNOUNCEMENT::AudioLibraryEvent{ANNOUNCEMENT::EVENT::LIBRARY::Update{
           .type = content,
           .id = id,
           .transaction = CMusicLibraryQueue::GetInstance().IsScanningLibrary(),
-          .added = added}});
+          .added = added,
+          .properties = std::move(properties)}});
+}
+
+//! The properties of a changed user rating, as JSON-RPC names them
+CVariant UserRatingChanged(int userrating)
+{
+  CVariant changed{CVariant::VariantTypeObject};
+  changed["userrating"] = userrating;
+  return changed;
 }
 
 class CTemporaryTable
@@ -11496,6 +11508,7 @@ bool CMusicDatabase::SetSongUserrating(int idSong, int userrating)
     std::string sql =
         PrepareSQL("UPDATE song SET userrating ='%i' WHERE idSong = %i", userrating, idSong);
     m_pDS->exec(sql);
+    AnnounceUpdate(MEDIA::TYPE::SONG, idSong, false, UserRatingChanged(userrating));
     return true;
   }
   catch (...)
@@ -11519,6 +11532,7 @@ bool CMusicDatabase::SetAlbumUserrating(const int idAlbum, int userrating)
     std::string sql =
         PrepareSQL("UPDATE album SET iUserrating='%i' WHERE idAlbum = %i", userrating, idAlbum);
     m_pDS->exec(sql);
+    AnnounceUpdate(MEDIA::TYPE::ALBUM, idAlbum, false, UserRatingChanged(userrating));
     return true;
   }
   catch (...)
@@ -12944,6 +12958,7 @@ void CMusicDatabase::SetItemUpdated(int mediaId, MEDIA::TYPE mediaType)
         return;
     }
     m_pDS->exec(strSQL);
+    AnnounceUpdate(mediaType, mediaId);
   }
   catch (...)
   {
