@@ -51,6 +51,12 @@ public:
     return nullptr;
   }
 
+  //! Updates the music library announced
+  long CountAudioUpdated(KODI::MEDIA::TYPE type, int id) const
+  {
+    return Count<ANNOUNCEMENT::EVENT::LIBRARY::Update, ANNOUNCEMENT::AudioLibraryEvent>(type, id);
+  }
+
   //! A Files announcement, as its message and the data JSON-RPC and Python are given
   struct FileAnnouncement
   {
@@ -72,14 +78,13 @@ public:
   }
 
 private:
-  template<class Event>
+  template<class Event, class Library = ANNOUNCEMENT::VideoLibraryEvent>
   long Count(KODI::MEDIA::TYPE type, int id) const
   {
     return std::ranges::count_if(m_announcementQueue,
                                  [type, id](const ANNOUNCEMENT::Announcement& announcement)
                                  {
-                                   const auto* library{
-                                       std::get_if<ANNOUNCEMENT::VideoLibraryEvent>(&announcement)};
+                                   const auto* library{std::get_if<Library>(&announcement)};
                                    const auto* event{std::get_if<Event>(library)};
                                    return event && event->type == type && event->id == id;
                                  });
