@@ -8,13 +8,17 @@
 
 #pragma once
 
+#include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <fmt/format.h> //! \todo remove after upgrade to libfmt >= 10.0
 
 namespace KODI::MEDIA
 {
+
+enum class Capability;
 
 //! \brief What an item in a library listing is: media, or a kind the library is browsed by.
 enum class TYPE
@@ -67,6 +71,9 @@ bool IsMedia(TYPE type);
 //! \brief Whether a media item of this type holds other items, as an album holds songs.
 bool IsContainer(TYPE type);
 
+//! \brief The types that may hold an item of this type, as a season and a TV show hold episodes.
+std::vector<TYPE> ParentsOf(TYPE type);
+
 //! \brief The localized name of a media type as a heading, e.g. "Movie". Empty for the others.
 std::string GetCapitalLocalization(TYPE type);
 
@@ -107,6 +114,18 @@ private:
   TYPE m_type{TYPE::NONE};
   std::string m_custom;
 };
+
+/*!
+ * \brief The types a change to an item of this type affects: the type, and going up step by step,
+ * every type holding the last one that shows one of the changed aspects as its own, such as a
+ * season and a TV show the play state of an episode. No aspects for a change of anything. A custom
+ * type affects itself.
+ */
+std::vector<MediaType> AffectedBy(const MediaType& type, const std::set<Capability>& aspects = {});
+
+//! \brief The types adding or removing an item of this type affects: the type and every type
+//! holding it, going up step by step, whatever they show of it.
+std::vector<MediaType> AffectedByAddingOrRemoving(const MediaType& type);
 
 //! \brief The name a type is stored and exposed under, the custom name for a custom type.
 inline const std::string& NameOf(const MediaType& type)
