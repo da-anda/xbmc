@@ -6,8 +6,10 @@
  *  See LICENSES/README.md for more information.
  */
 
+#include "media/ItemCapabilities.h"
 #include "media/MediaType.h"
 
+#include <algorithm>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -129,4 +131,53 @@ TEST(TestMediaType, ABackendsOwnTypeKeepsItsName)
   EXPECT_EQ(TYPE::NONE, MediaType::Of(CUSTOM_TYPE_PREFIX));
   EXPECT_EQ(TYPE::NONE, MediaType::Of("x-Home/Video"));
   EXPECT_EQ("", NameOf(TYPE::CUSTOM));
+}
+
+TEST(TestMediaType, ATypeThatHoldsOthersIsAContainer)
+{
+  for (const TYPE type :
+       {TYPE::TV_SHOW, TYPE::SEASON, TYPE::VIDEO_COLLECTION, TYPE::ARTIST, TYPE::ALBUM})
+    EXPECT_TRUE(IsContainer(type)) << NameOf(type);
+  // Media groups hold no items of their own
+  for (const TYPE type : {TYPE::MOVIE, TYPE::EPISODE, TYPE::MUSIC_VIDEO, TYPE::SONG, TYPE::VIDEO,
+                          TYPE::MUSIC, TYPE::GENRE})
+    EXPECT_FALSE(IsContainer(type)) << NameOf(type);
+}
+
+namespace
+{
+std::vector<std::string> Sorted(const std::vector<MediaType>& types)
+{
+  std::vector<std::string> names;
+  for (const MediaType& type : types)
+    names.push_back(NameOf(type));
+  std::ranges::sort(names);
+  return names;
+}
+} // namespace
+
+TEST(TestMediaType, AChangeAffectsTheTypesHoldingItThatShowWhatChanged)
+{
+  using enum Capability;
+  // A change of anything goes up along what holders show of it
+  EXPECT_EQ((std::vector<std::string>{"episode", "season", "tvshow"}),
+            Sorted(AffectedBy(TYPE::EPISODE)));
+  EXPECT_EQ((std::vector<std::string>{"movie", "set"}), Sorted(AffectedBy(TYPE::MOVIE)));
+  // An artist shows nothing of its songs and music videos
+  EXPECT_EQ((std::vector<std::string>{"album", "song"}), Sorted(AffectedBy(TYPE::SONG)));
+  EXPECT_EQ((std::vector<std::string>{"musicvideo"}), Sorted(AffectedBy(TYPE::MUSIC_VIDEO)));
+
+  EXPECT_EQ((std::vector<std::string>{"episode", "season", "tvshow"}),
+            Sorted(AffectedBy(TYPE::EPISODE, {RESUME})));
+  EXPECT_EQ((std::vector<std::string>{"episode"}),
+            Sorted(AffectedBy(TYPE::EPISODE, {USER_RATING})));
+  EXPECT_EQ((std::vector<std::string>{"x-photo"}), Sorted(AffectedBy(MediaType::Of("x-photo"))));
+}
+
+TEST(TestMediaType, AddingOrRemovingAnItemAffectsEveryTypeHoldingIt)
+{
+  EXPECT_EQ((std::vector<std::string>{"album", "artist", "song"}),
+            Sorted(AffectedByAddingOrRemoving(TYPE::SONG)));
+  EXPECT_EQ((std::vector<std::string>{"artist", "musicvideo"}),
+            Sorted(AffectedByAddingOrRemoving(TYPE::MUSIC_VIDEO)));
 }
