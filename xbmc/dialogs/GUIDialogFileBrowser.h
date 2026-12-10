@@ -67,6 +67,23 @@ public:
                               std::string& path,
                               bool* flip = NULL,
                               int label = 21371);
+  /*!
+   * \brief Lets the user choose an image in a folder or the folders in it, such as what a library
+   * backend offers for an art type of an item, starting in the folder.
+   * \param directory the folder, ending with "/"
+   * \param items entries shown first in the folder, such as KODI::ART::CHOICE::CURRENT
+   * \param shares where to browse for an image file ("Browse"); none for no browsing
+   * \param path the chosen image, or the path of one of \p items
+   * \param browsed set to whether the image was browsed to in \p shares
+   * \param flip null for no "Mirror image", else set to whether to mirror the image
+   */
+  static bool ShowAndGetImage(const std::string& directory,
+                              const CFileItemList& items,
+                              const std::vector<CMediaSource>& shares,
+                              const std::string& heading,
+                              std::string& path,
+                              bool& browsed,
+                              bool* flip = nullptr);
   static bool ShowAndGetImageList(const std::vector<CMediaSource>& shares,
                                   const std::string& heading,
                                   std::vector<std::string>& path);
@@ -81,6 +98,8 @@ public:
 
 protected:
   void GoParentFolder();
+  //! Whether \p path is the folder ShowAndGetImage() started in, which has no parent here
+  bool IsStartFolder(const std::string& path) const;
   void OnClick(int iItem);
   void OnSort();
   void ClearFileItems();
@@ -110,6 +129,9 @@ protected:
   bool m_singleList;              // if true, we have no shares or anything
   bool m_multipleSelection;
   std::vector<std::string> m_markedPath;
+  //! The folder ShowAndGetImage() starts in, and the entries it shows first there
+  std::string m_startFolder;
+  std::unique_ptr<CFileItemList> m_startItems;
 
   CPictureThumbLoader m_thumbLoader;
   CGUIViewControl m_viewControl;
