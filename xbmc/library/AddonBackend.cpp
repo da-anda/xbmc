@@ -38,6 +38,38 @@ bool Applies(const CFileItem& item, MEDIA::Capability capability)
                              { return MEDIA::CapabilityFromName(name) == capability; });
 }
 
+//! Whether the video info dialog and "Manage" menu handle items of an item's type
+bool IsManagedAsVideo(const CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference)
+    return false;
+  using enum MEDIA::TYPE;
+  switch (reference->type)
+  {
+    case MOVIE:
+    case TV_SHOW:
+    case SEASON:
+    case EPISODE:
+    case MUSIC_VIDEO:
+    case VIDEO_COLLECTION:
+      return true;
+    default:
+      return false;
+  }
+}
+
+//! Whether the info dialogs let the user choose the art of items of an item's type
+bool HasChoosableArt(const CFileItem& item)
+{
+  if (IsManagedAsVideo(item))
+    return true;
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  using enum MEDIA::TYPE;
+  return reference &&
+         (reference->type == ARTIST || reference->type == ALBUM || reference->type == SONG);
+}
+
 //! Whether items of an item's type have a user rating
 bool IsRated(const CFileItem& item)
 {
@@ -84,12 +116,14 @@ CAddonBackend::CAddonBackend(const std::string& addonId,
                              std::string name,
                              std::string icon,
                              std::vector<std::string> contentTypes,
-                             std::set<MEDIA::Capability> stored)
+                             std::set<MEDIA::Capability> stored,
+                             ArtOptions artOptions)
   : m_id(addonId + "/" + instance),
     m_name(std::move(name)),
     m_icon(std::move(icon)),
     m_contentTypes(std::move(contentTypes)),
-    m_stored(std::move(stored))
+    m_stored(std::move(stored)),
+    m_artOptions(artOptions)
 {
 }
 
@@ -111,6 +145,8 @@ bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) con
       return Stores(capability) && !item.IsFolder() && Applies(item, capability);
     case MEDIA::Capability::USER_RATING:
       return Stores(capability) && IsRated(item) && Applies(item, capability);
+    case MEDIA::Capability::CHOOSE_ART:
+      return Stores(capability) && HasChoosableArt(item) && Applies(item, capability);
     default:
       return false;
   }
@@ -127,7 +163,10 @@ bool CAddonBackend::Stores(MEDIA::Capability capability) const
 bool CAddonBackend::UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes)
 {
   if ((changes.HasPlayState() && !Stores(MEDIA::Capability::PLAY_STATE)) ||
-      (changes.userRating && !Stores(MEDIA::Capability::USER_RATING)))
+      (changes.userRating && !Stores(MEDIA::Capability::USER_RATING)) ||
+      (!changes.art.empty() && !Stores(MEDIA::Capability::CHOOSE_ART)) ||
+      std::ranges::any_of(changes.art, [this](const auto& art)
+                          { return art.second.isFile && !m_artOptions.upload; }))
     return false;
 
   std::shared_ptr<IAddonBackendConnection> connection;
@@ -136,6 +175,39 @@ bool CAddonBackend::UpdateItem(const MEDIA::ItemReference& reference, const Item
     connection = m_connection;
   }
   return connection && connection->Update(m_id, reference, changes);
+}
+
+std::vector<std::string> CAddonBackend::GetArtTypes(const MEDIA::ItemReference& reference)
+{
+  if (!Stores(MEDIA::Capability::CHOOSE_ART))
+    return {};
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  return connection ? connection->ListArtTypes(m_id, reference) : std::vector<std::string>{};
+}
+
+ArtOptions CAddonBackend::GetArtOptions(const MEDIA::ItemReference& reference,
+                                        const std::string& artType) const
+{
+  return Stores(MEDIA::Capability::CHOOSE_ART) ? m_artOptions : ArtOptions{};
+}
+
+bool CAddonBackend::GetArtChoices(const MEDIA::ItemReference& reference,
+                                  const std::string& artType,
+                                  const std::string& folder,
+                                  CFileItemList& choices)
+{
+  if (!Stores(MEDIA::Capability::CHOOSE_ART))
+    return false;
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  return connection && connection->ListArt(m_id, reference, artType, folder, choices);
 }
 
 bool CAddonBackend::List(const ListRequest& request, CFileItemList& items)

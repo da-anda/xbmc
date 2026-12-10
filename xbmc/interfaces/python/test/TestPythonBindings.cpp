@@ -12,6 +12,7 @@
 // clang-format on
 
 #include "FileItem.h"
+#include "FileItemList.h"
 #include "filesystem/SpecialProtocol.h"
 #include "interfaces/legacy/LanguageHook.h"
 #include "interfaces/legacy/LibraryBackend.h"
@@ -540,4 +541,45 @@ TEST(TestLibraryBackendBinding, ItemChangesTellTheUserRating)
   EXPECT_TRUE(python->hasUserRating());
   EXPECT_EQ(7, python->getUserRating());
   EXPECT_FALSE(python->hasPlayCount());
+}
+
+TEST(TestLibraryBackendBinding, ItemChangesTellTheChosenArt)
+{
+  KODI::LIBRARIES::ItemChanges changes;
+  changes.art.emplace("poster", KODI::LIBRARIES::ItemChanges::Art{"http://server/p.jpg"});
+  changes.art.emplace("fanart", KODI::LIBRARIES::ItemChanges::Art{});
+  changes.art.emplace("clearlogo", KODI::LIBRARIES::ItemChanges::Art{"/pictures/logo.png", true});
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ItemChanges> python(
+      new XBMCAddon::kodilibrary::ItemChanges(changes));
+
+  EXPECT_EQ((std::vector<std::string>{"clearlogo", "fanart", "poster"}), python->getArtTypes());
+  EXPECT_EQ("http://server/p.jpg", python->getArt("poster"));
+  EXPECT_FALSE(python->isArtFile("poster"));
+  EXPECT_EQ("", python->getArt("fanart"));
+  EXPECT_EQ("/pictures/logo.png", python->getArt("clearlogo"));
+  EXPECT_TRUE(python->isArtFile("clearlogo"));
+}
+
+TEST(TestLibraryBackendBinding, AnArtRequestTakesImagesAndFolders)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ArtRequest> request(
+      new XBMCAddon::kodilibrary::ArtRequest({"p/i", KODI::MEDIA::TYPE::MOVIE, "m1"}, "poster",
+                                             "tmdb"));
+  EXPECT_EQ("tmdb", request->getFolder());
+  request->addImage("http://server/p1.jpg");
+  request->addImage("http://server/p2.jpg", "Original");
+  request->addFolder("fanarttv", "fanart.tv", "http://server/logo.png");
+  request->addImage("");
+
+  CFileItemList choices;
+  request->GetChoices(choices);
+  ASSERT_EQ(3, choices.Size());
+  EXPECT_EQ("http://server/p1.jpg", choices[0]->GetPath());
+  EXPECT_FALSE(choices[0]->IsFolder());
+  EXPECT_EQ("", choices[0]->GetLabel());
+  EXPECT_EQ("Original", choices[1]->GetLabel());
+  EXPECT_EQ("fanarttv", choices[2]->GetPath());
+  EXPECT_TRUE(choices[2]->IsFolder());
+  EXPECT_EQ("fanart.tv", choices[2]->GetLabel());
+  EXPECT_EQ("http://server/logo.png", choices[2]->GetArt("thumb"));
 }

@@ -44,6 +44,9 @@ namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; }
 %newobject XBMCAddon::kodilibrary::ListRequest::getSort;
 %newobject XBMCAddon::kodilibrary::ItemRequest::getReference;
 
+%newobject XBMCAddon::kodilibrary::ArtTypesRequest::getReference;
+%newobject XBMCAddon::kodilibrary::ArtRequest::getReference;
+
 /* one line per shape crossing the boundary in this module */
 %template() std::vector<std::string>;
 %template() std::vector<XBMCAddon::kodilibrary::Reference*>;
@@ -59,6 +62,8 @@ namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; }
 %nodefaultctor XBMCAddon::kodilibrary::ItemRequest;
 
 %nodefaultctor XBMCAddon::kodilibrary::ItemChanges;
+%nodefaultctor XBMCAddon::kodilibrary::ArtTypesRequest;
+%nodefaultctor XBMCAddon::kodilibrary::ArtRequest;
 
 %include "interfaces/legacy/LibraryBackend.h"
 
