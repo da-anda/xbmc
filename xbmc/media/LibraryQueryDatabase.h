@@ -108,7 +108,8 @@ std::optional<std::vector<int>> IdsOf(const Source& source,
 
 /*!
  * \brief Adds the items of a source with these ids to \p items, in no particular order.
- * \return false if the source is not of songs or music videos, or the database could not be opened
+ * \return false if the source is of no item type the databases list, or the database could not
+ * be opened
  */
 bool ItemsById(const Source& source, const std::vector<int>& ids, CFileItemList& items);
 

@@ -9,11 +9,19 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "URL.h"
+#include "interfaces/AnnouncementEvents.h"
 #include "library/DatabaseBackend.h"
+#include "library/LibraryChanges.h"
+#include "library/LibraryManager.h"
+#include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "test/TestLibrary.h"
 
 #include <algorithm>
+#include <chrono>
+#include <memory>
+#include <variant>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -115,4 +123,110 @@ TEST(TestDatabaseBackend, EachDatabaseServesItsOwnContent)
   EXPECT_FALSE(music.List(Request(Kind{MOVIE}, MOVIE), items));
   EXPECT_FALSE(video.CountArtistsInRole("composer"));
   EXPECT_FALSE(music.HasContent(Content::MOVIES));
+}
+
+TEST(TestDatabaseBackend, ListsItemsByTheirIds)
+{
+  CTestLibrary library{"TestDatabaseBackendIds"};
+  const int idMovie{library.AddMovie("Movie one", "Saga")};
+  ASSERT_GT(library.AddMovie("Movie two"), 0);
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idMovie, 0);
+  ASSERT_GT(idSong, 0);
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  CFileItemList movies;
+  ListRequest byId{Request(Kind{MOVIE}, MOVIE)};
+  byId.ids = {std::to_string(idMovie)};
+  ASSERT_TRUE(video.List(byId, movies));
+  ASSERT_EQ(1, movies.Size());
+  EXPECT_EQ("Movie one", movies[0]->GetLabel());
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  CFileItemList songs;
+  byId = Request(Kind{SONG}, SONG);
+  byId.ids = {std::to_string(idSong)};
+  ASSERT_TRUE(music.List(byId, songs));
+  ASSERT_EQ(1, songs.Size());
+  EXPECT_EQ("Song one", songs[0]->GetLabel());
+
+  byId.ids = {"not an id"};
+  EXPECT_FALSE(music.List(byId, songs));
+
+  const auto movie{
+      video.GetItem({std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MOVIE, std::to_string(idMovie)}, {})};
+  ASSERT_TRUE(movie);
+  EXPECT_EQ("Movie one", movie->GetLabel());
+  EXPECT_FALSE(music.GetItem({std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG, "not an id"}, {}));
+}
+
+namespace
+{
+namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;
+
+//! A video database backend reporting to changes it can flush and announcing to a list
+class TestDatabaseBackendReports : public ::testing::Test
+{
+protected:
+  TestDatabaseBackendReports() { m_manager.Register(m_backend); }
+
+  std::vector<ANNOUNCEMENT::LibraryBackendEvent> Flushed()
+  {
+    m_changes->Flush();
+    std::vector<ANNOUNCEMENT::LibraryBackendEvent> events;
+    for (const auto& announcement : m_announced)
+    {
+      if (const auto* event = std::get_if<ANNOUNCEMENT::LibraryBackendEvent>(&announcement))
+        events.push_back(*event);
+    }
+    return events;
+  }
+
+  CTestLibrary m_library{"TestDatabaseBackendReports"};
+  CLibraryManager m_manager;
+  std::vector<ANNOUNCEMENT::Announcement> m_announced;
+  std::shared_ptr<CLibraryChanges> m_changes{
+      std::make_shared<CLibraryChanges>(m_manager,
+                                        std::chrono::milliseconds{0},
+                                        [this](const ANNOUNCEMENT::Announcement& announcement)
+                                        { m_announced.push_back(announcement); })};
+  std::shared_ptr<CDatabaseBackend> m_backend{
+      std::make_shared<CDatabaseBackend>(CDatabaseBackend::Database::VIDEO, m_changes)};
+};
+} // namespace
+
+TEST_F(TestDatabaseBackendReports, AChangedItemIsListedAgainWithItsOwnPath)
+{
+  const int idMovie{m_library.AddMovie("Movie one")};
+  ASSERT_GT(idMovie, 0);
+  m_backend->Report(LIBRARY::Update{.type = MOVIE, .id = idMovie});
+
+  const auto events{Flushed()};
+  ASSERT_EQ(1u, events.size());
+  const auto* update{std::get_if<LIBRARY::Update>(&events[0])};
+  ASSERT_NE(nullptr, update);
+  ASSERT_NE(nullptr, update->item);
+  EXPECT_EQ(idMovie, update->item->GetVideoInfoTag()->m_iDbId);
+  EXPECT_FALSE(update->item->GetPath().starts_with("media://")) << "local items keep their paths";
+  EXPECT_EQ(std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MEDIA::ReferenceOf(*update->item)->backend);
+}
+
+TEST_F(TestDatabaseBackendReports, AScanIsReportedOnceWhenItEnds)
+{
+  m_backend->Report(LIBRARY::ScanStarted{});
+  m_backend->Report(LIBRARY::Update{.type = MOVIE, .id = 1, .added = true});
+  EXPECT_TRUE(Flushed().empty()) << "nothing while the scan runs";
+
+  m_backend->Report(LIBRARY::ScanFinished{});
+  const auto events{Flushed()};
+  ASSERT_EQ(1u, events.size());
+  const auto* refresh{std::get_if<LIBRARY::Refresh>(&events[0])};
+  ASSERT_NE(nullptr, refresh);
+  EXPECT_TRUE(refresh->affected.empty()) << "everything of the backend";
+}
+
+TEST_F(TestDatabaseBackendReports, AFileOfNoLibraryIsntReported)
+{
+  m_backend->Report(LIBRARY::Update{.type = MOVIE, .id = -1});
+  EXPECT_TRUE(Flushed().empty());
 }

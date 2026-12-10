@@ -149,6 +149,8 @@ public:
    * changed content type. The rest of Kodi learns of them from library announcements.
    */
   CLibraryChanges& Changes() { return *m_reports; }
+  //! \brief Changes(), for a reporter that may outlive the manager.
+  std::weak_ptr<CLibraryChanges> ChangesWhileAlive() const { return m_reports; }
 
 private:
   mutable CCriticalSection m_lock;
@@ -158,7 +160,7 @@ private:
   //! Late, as it unregisters its backends when it goes
   std::unique_ptr<CAddonBackends> m_addonBackends;
   //! Last, as it stops handling reports, which use the rest, when it goes
-  std::unique_ptr<CLibraryChanges> m_reports;
+  std::shared_ptr<CLibraryChanges> m_reports;
 };
 
 } // namespace KODI::LIBRARIES

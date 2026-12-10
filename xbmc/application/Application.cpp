@@ -80,6 +80,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "guilib/StereoscopicsManager.h"
 #include "guilib/TextureManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/InertialScrollingHandler.h"
 #include "input/InputManager.h"
 #include "input/actions/Action.h"
@@ -1125,9 +1126,8 @@ bool CApplication::OnAction(const CAction &action)
       // Asynchronously update song userrating in music library
       MUSIC_UTILS::UpdateSongRatingJob(m_itemCurrentFile, userrating);
 
-      // Tell all windows (e.g. playlistplayer, media windows) to update the fileitem
-      CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_itemCurrentFile);
-      CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
+      // The playlist and windows show it; the library reports its own items
+      CGUILibraryAnnouncementHandler::UpdateItem(m_itemCurrentFile);
     }
     return true;
   }
@@ -1155,9 +1155,8 @@ bool CApplication::OnAction(const CAction &action)
       // Asynchronously update song userrating in music library
       MUSIC_UTILS::UpdateSongRatingJob(m_itemCurrentFile, m_itemCurrentFile->GetMusicInfoTag()->GetUserrating());
 
-      // send a message to all windows to tell them to update the fileitem (eg playlistplayer, media windows)
-      CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_itemCurrentFile);
-      CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
+      // The playlist and windows show it; the library reports its own items
+      CGUILibraryAnnouncementHandler::UpdateItem(m_itemCurrentFile);
     }
 
     return true;
@@ -1185,9 +1184,8 @@ bool CApplication::OnAction(const CAction &action)
       VIDEO::LIBRARY::SetVideoUserRating(m_itemCurrentFile->GetVideoInfoTag()->m_iDbId,
                                          m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating,
                                          m_itemCurrentFile->GetVideoInfoTag()->GetMediaType());
-      // send a message to all windows to tell them to update the fileitem (eg playlistplayer, media windows)
-      CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_itemCurrentFile);
-      CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
+      // The playlist and windows show it; the library reports its own items
+      CGUILibraryAnnouncementHandler::UpdateItem(m_itemCurrentFile);
     }
     return true;
   }

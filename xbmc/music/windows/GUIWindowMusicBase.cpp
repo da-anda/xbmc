@@ -185,6 +185,10 @@ bool CGUIWindowMusicBase::OnMessage(CGUIMessage& message)
 
   // update the display
   case GUI_MSG_SCAN_FINISHED:
+    // A library listing refreshes when its library reports the scan
+    if (!URIUtils::IsLibraryContent(m_vecItems->GetPath()))
+      Refresh();
+    break;
   case GUI_MSG_REFRESH_THUMBS: // Never called as is secondary msg sent as GUI_MSG_NOTIFY_ALL
     Refresh();
     break;

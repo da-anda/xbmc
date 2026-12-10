@@ -24,6 +24,7 @@
 #include "filesystem/MusicDatabaseDirectory/QueryParams.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "imagefiles/ImageFileURL.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
@@ -361,12 +362,8 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
       }
       if (m_hasRefreshed || m_hasUpdatedUserrating)
       {
-        // Send a message to all windows to tell them to update the item.
-        // This communicates changes to the music lib window.
-        // The music lib window item is updated to but changes to the rating when it is the sort
-        // do not show on screen until refresh() that fetches the list from scratch, sorts etc.
-        CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_item);
-        CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
+        // The library reports its own items once the changes are stored
+        CGUILibraryAnnouncementHandler::UpdateItem(m_item);
       }
 
       CGUIMessage msg(GUI_MSG_LABEL_RESET, GetID(), CONTROL_LIST);
@@ -948,11 +945,9 @@ void CGUIDialogMusicInfo::OnGetArt()
       }
     }
 
-    // Get new artwork to show in other places e.g. on music lib window, but this does
-    // not update artist, album or fallback art for the currently playing song as it
-    // is a different item with different ID and media type
-    CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_item);
-    CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
+    // The library reports its own items once the art is stored. This doesn't update the artist,
+    // album or fallback art of the playing song, a different item with its own id and type
+    CGUILibraryAnnouncementHandler::UpdateItem(m_item);
   }
 
   // Re-open the art type selection dialog as we come back from

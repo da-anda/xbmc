@@ -17,6 +17,7 @@
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIMessage.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "interfaces/AnnouncementManager.h"
 #include "log.h"
 #include "media/MediaType.h"
@@ -301,10 +302,16 @@ void SaveToVideoDatabase(CFileItem& item,
         // Prevent replacing the library title with the remote resource name.
         updateFlags |= GUI_MSG_FLAG_KEEP_CURRENT_LABELS;
       }
-      CGUIMessage message(GUI_MSG_NOTIFY_ALL,
-                          CServiceBroker::GetGUI()->GetWindowManager().GetActiveWindow(), 0,
-                          GUI_MSG_UPDATE_ITEM, updateFlags, msgItem);
-      CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+      if (replacedFileId > 0)
+      {
+        // The entry moves to the file it was played from, which a report can't name
+        CGUIMessage message(GUI_MSG_NOTIFY_ALL,
+                            CServiceBroker::GetGUI()->GetWindowManager().GetActiveWindow(), 0,
+                            GUI_MSG_UPDATE_ITEM, updateFlags, msgItem);
+        CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+      }
+      else
+        CGUILibraryAnnouncementHandler::UpdateItem(msgItem, static_cast<int>(updateFlags));
 
       // Widgets reload on the announcement, which must follow the file change
       if (replacedFileId > 0)

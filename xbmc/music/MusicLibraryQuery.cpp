@@ -339,18 +339,30 @@ bool ItemsById(CMusicDatabase& db,
                const std::string& ids,
                CFileItemList& items)
 {
-  if (itemType != MEDIA::TYPE::SONG)
+  CFileItemList listed;
+  switch (itemType)
   {
-    return false;
+    using enum MEDIA::TYPE;
+    case SONG:
+      db.GetSongsFullByWhere(MUSIC::DB_PATH::SONGS, listed, SortDescription{},
+                             CDatabase::Filter("songview.idSong IN (" + ids + ")"), true);
+      for (const auto& item : listed)
+      {
+        db.SetPropertiesForFileItem(*item);
+      }
+      break;
+    case ALBUM:
+      db.GetAlbumsByWhere(MUSIC::DB_PATH::ALBUMS, listed, SortDescription{},
+                          CDatabase::Filter("albumview.idAlbum IN (" + ids + ")"));
+      break;
+    case ARTIST:
+      db.GetArtistsByWhere(MUSIC::DB_PATH::ARTISTS, listed, SortDescription{},
+                           CDatabase::Filter("artistview.idArtist IN (" + ids + ")"));
+      break;
+    default:
+      return false;
   }
-  CFileItemList songs;
-  db.GetSongsFullByWhere(MUSIC::DB_PATH::SONGS, songs, SortDescription{},
-                         CDatabase::Filter("songview.idSong IN (" + ids + ")"), true);
-  for (const auto& item : songs)
-  {
-    db.SetPropertiesForFileItem(*item);
-  }
-  items.Append(songs);
+  items.Append(listed);
   return true;
 }
 

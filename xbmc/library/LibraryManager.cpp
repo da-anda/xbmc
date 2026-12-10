@@ -88,7 +88,7 @@ std::optional<MEDIA::CLibraryQuery> QueryWithValue(const ListRequest& request)
 }
 } // namespace
 
-CLibraryManager::CLibraryManager() : m_reports(std::make_unique<CLibraryChanges>(*this))
+CLibraryManager::CLibraryManager() : m_reports(std::make_shared<CLibraryChanges>(*this))
 {
 }
 

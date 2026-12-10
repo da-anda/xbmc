@@ -21,6 +21,7 @@
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIMessage.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/WindowTranslator.h"
 #include "input/actions/ActionTranslator.h"
 #include "interfaces/AnnouncementManager.h"
@@ -377,9 +378,7 @@ void CJSONRPCUtils::NotifyItemUpdated()
 
 void CJSONRPCUtils::NotifyItemUpdated(const std::shared_ptr<CFileItem>& item)
 {
-  auto& wm = CServiceBroker::GetGUI()->GetWindowManager();
-  CGUIMessage message(GUI_MSG_NOTIFY_ALL, wm.GetActiveWindow(), 0, GUI_MSG_UPDATE_ITEM, 0, item);
-  wm.SendThreadMessage(message);
+  CGUILibraryAnnouncementHandler::UpdateItem(item);
 }
 
 void CJSONRPCUtils::NotifyItemUpdated(const CVideoInfoTag& info, const KODI::ART::Artwork& artwork)
@@ -387,8 +386,5 @@ void CJSONRPCUtils::NotifyItemUpdated(const CVideoInfoTag& info, const KODI::ART
   CFileItemPtr msgItem(new CFileItem(info));
   if (!artwork.empty())
     msgItem->SetArt(artwork);
-  CGUIMessage message(GUI_MSG_NOTIFY_ALL,
-                      CServiceBroker::GetGUI()->GetWindowManager().GetActiveWindow(), 0,
-                      GUI_MSG_UPDATE_ITEM, 0, msgItem);
-  CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+  CGUILibraryAnnouncementHandler::UpdateItem(msgItem);
 }

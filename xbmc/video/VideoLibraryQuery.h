@@ -89,7 +89,7 @@ std::optional<MEDIA::LIBRARY_QUERY::RangeColumn> RangeColumnOf(Field field, MEDI
 /*!
  * \brief Adds the items of a kind with these ids to \p items.
  * \param ids the ids, separated by commas
- * \return false for a kind other than music videos
+ * \return false for a kind other than movies, sets, TV shows, seasons, episodes and music videos
  */
 bool ItemsById(CVideoDatabase& db,
                MEDIA::TYPE itemType,

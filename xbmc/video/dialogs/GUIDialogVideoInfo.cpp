@@ -30,6 +30,7 @@
 #include "guilib/GUIKeyboardFactory.h"
 #include "guilib/GUIWindow.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "imagefiles/ImageFileURL.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
@@ -330,9 +331,8 @@ void CGUIDialogVideoInfo::SetUserrating(int userrating) const
   {
     m_movieItem->GetVideoInfoTag()->SetUserrating(userrating);
 
-    // send a message to all windows to tell them to update the fileitem (eg playlistplayer, media windows)
-    CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_movieItem);
-    CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
+    // The library reports its own items once the rating is stored
+    CGUILibraryAnnouncementHandler::UpdateItem(m_movieItem);
   }
 }
 

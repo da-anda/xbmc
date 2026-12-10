@@ -67,8 +67,7 @@ public:
   explicit CSubscriber(ISubscriberCallback& invalidate) : m_callback(invalidate)
   {
     CServiceBroker::GetAnnouncementManager()->AddAnnouncer(
-        this, ANNOUNCEMENT::VideoLibrary | ANNOUNCEMENT::AudioLibrary |
-                  ANNOUNCEMENT::LibraryBackend | ANNOUNCEMENT::Player | ANNOUNCEMENT::GUI);
+        this, ANNOUNCEMENT::LibraryBackend | ANNOUNCEMENT::Player | ANNOUNCEMENT::GUI);
   }
   ~CSubscriber() override { CServiceBroker::GetAnnouncementManager()->RemoveAnnouncer(this); }
 
@@ -93,16 +92,6 @@ private:
       OnEventPublished(Topic::PLAYER);
   }
 
-  void OnVideoLibraryEvent(const ANNOUNCEMENT::VideoLibraryEvent& event) override
-  {
-    OnLibraryEvent(event, Topic::VIDEO_LIBRARY);
-  }
-
-  void OnAudioLibraryEvent(const ANNOUNCEMENT::AudioLibraryEvent& event) override
-  {
-    OnLibraryEvent(event, Topic::AUDIO_LIBRARY);
-  }
-
   void OnLibraryBackendEvent(const ANNOUNCEMENT::LibraryBackendEvent& event) override
   {
     namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;
@@ -114,27 +103,7 @@ private:
       affected = &refresh->affected;
     if (affected && !affected->empty() && !m_callback.ListsAnyOf(*affected))
       return;
-    OnLibraryEvent(event, Topic::UNSPECIFIED);
-  }
-
-  void OnLibraryEvent(const ANNOUNCEMENT::LibraryEvent& event, Topic topic)
-  {
-    namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;
-    if (OnEventPublished(topic))
-      return;
-
-    // if we're in a database transaction, don't bother doing anything just yet
-    if (ANNOUNCEMENT::IsTransaction(event))
-      return;
-
-    // if there was a database update, we set the update state
-    // to PENDING to fire off a new job in the next update
-    if (std::holds_alternative<LIBRARY::ScanFinished>(event) ||
-        std::holds_alternative<LIBRARY::CleanFinished>(event) ||
-        std::holds_alternative<LIBRARY::Update>(event) ||
-        std::holds_alternative<LIBRARY::Remove>(event) ||
-        std::holds_alternative<LIBRARY::Refresh>(event))
-      OnEventPublished();
+    OnEventPublished();
   }
 
   CCriticalSection m_critSection;
@@ -403,13 +372,6 @@ public:
   const std::vector<CGUIStaticItemPtr>& GetItems() const { return m_items; }
   const std::string& GetTarget() const { return m_target; }
   const std::string& GetContent() const { return m_content; }
-  std::vector<InfoTagType> GetItemTypes(std::vector<InfoTagType>& itemTypes) const
-  {
-    itemTypes.clear();
-    for (const auto& [type, _] : m_thumbloaders)
-      itemTypes.emplace_back(type);
-    return itemTypes;
-  }
 
 private:
   std::string m_url;
@@ -577,7 +539,6 @@ void CDirectoryProvider::Reset()
     m_currentTarget.clear();
     m_currentContent.clear();
     m_currentUrl.clear();
-    m_itemTypes.clear();
     m_currentSort.sortBy = SortBy::NONE;
     m_currentSort.sortOrder = SortOrder::ASCENDING;
     m_currentLimit = 0;
@@ -620,7 +581,6 @@ void CDirectoryProvider::OnJobComplete(unsigned int jobID, bool success, CJob* j
 
     m_currentTarget = static_cast<CDirectoryJob*>(job)->GetTarget();
     m_currentContent = static_cast<CDirectoryJob*>(job)->GetContent();
-    static_cast<CDirectoryJob*>(job)->GetItemTypes(m_itemTypes);
     if (m_updateState == UpdateState::OK)
       m_updateState = UpdateState::DONE;
   }
@@ -675,12 +635,6 @@ bool CDirectoryProvider::OnEventPublished(Topic topic /*= Topic::UNSPECIFIED*/)
           m_currentSort.sortBy != SortBy::LAST_USED)
         return false;
       break;
-    case Topic::VIDEO_LIBRARY:
-      // We don't need to do anything if there are no fitting items.
-      return std::ranges::find(m_itemTypes, InfoTagType::VIDEO) == m_itemTypes.cend();
-    case Topic::AUDIO_LIBRARY:
-      // We don't need to do anything if there are no fitting items.
-      return std::ranges::find(m_itemTypes, InfoTagType::AUDIO) == m_itemTypes.cend();
   }
   m_updateState = UpdateState::INVALIDATED;
   return true;
