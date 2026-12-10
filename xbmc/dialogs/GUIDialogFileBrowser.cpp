@@ -93,7 +93,8 @@ bool CGUIDialogFileBrowser::OnAction(const CAction &action)
 {
   if (action.GetID() == ACTION_PARENT_DIR)
   {
-    GoParentFolder();
+    if (!IsStartFolder(m_Directory->GetPath()))
+      GoParentFolder();
     return true;
   }
   if ((action.GetID() == ACTION_CONTEXT_MENU || action.GetID() == ACTION_MOUSE_RIGHT_CLICK) && m_Directory->GetPath().empty())
@@ -126,7 +127,8 @@ bool CGUIDialogFileBrowser::OnAction(const CAction &action)
 
 bool CGUIDialogFileBrowser::OnBack(int actionID)
 {
-  if (actionID == ACTION_NAV_BACK && !m_vecItems->IsVirtualDirectoryRoot())
+  if (actionID == ACTION_NAV_BACK && !m_vecItems->IsVirtualDirectoryRoot() &&
+      !IsStartFolder(m_Directory->GetPath()))
   {
     GoParentFolder();
     return true;
@@ -356,7 +358,8 @@ void CGUIDialogFileBrowser::ClearFileItems()
 
 void CGUIDialogFileBrowser::OnSort()
 {
-  if (!m_singleList)
+  // A start folder's choices keep their order
+  if (!m_singleList && m_startFolder.empty())
     m_vecItems->Sort(SortBy::LABEL, SortOrder::ASCENDING);
 }
 
@@ -387,6 +390,7 @@ void CGUIDialogFileBrowser::Update(const std::string &strDirectory)
     CFileItemList items;
     std::string strParentPath;
 
+    const bool isStartFolder{IsStartFolder(strDirectory)};
     // Listed by reference, so a retry can drop the credentials of the path
     CURL url(pathToUrl);
     // Keeps the directory implementation, which holds what it needs from the user (a login)
@@ -419,6 +423,12 @@ void CGUIDialogFileBrowser::Update(const std::string &strDirectory)
       // cancelled
       return;
     }
+    else if (!runnable.GetResult() && isStartFolder)
+    {
+      // Its own entries are still there to choose
+      CLog::Log(LOGERROR, "CGUIDialogFileBrowser::GetDirectory({}) failed",
+                pathToUrl.GetRedacted());
+    }
     else if (!runnable.GetResult())
     {
       CLog::Log(LOGERROR, "CGUIDialogFileBrowser::GetDirectory({}) failed",
@@ -432,8 +442,13 @@ void CGUIDialogFileBrowser::Update(const std::string &strDirectory)
       return;
     }
 
+    if (isStartFolder)
+    {
+      for (int i = m_startItems->Size() - 1; i >= 0; --i)
+        items.AddFront(std::make_shared<CFileItem>(*m_startItems->Get(i)), 0);
+    }
     // check if current directory is a root share
-    if (!m_rootDir.IsSource(strDirectory))
+    else if (!m_rootDir.IsSource(strDirectory))
     {
       if (URIUtils::GetParentPath(strDirectory, strParentPath))
       {
@@ -674,6 +689,11 @@ bool CGUIDialogFileBrowser::HaveDiscOrConnection(SourceType iDriveType)
   return true;
 }
 
+bool CGUIDialogFileBrowser::IsStartFolder(const std::string& path) const
+{
+  return !m_startFolder.empty() && URIUtils::PathEquals(path, m_startFolder, true);
+}
+
 void CGUIDialogFileBrowser::GoParentFolder()
 {
   std::string strPath(m_strParentPath);
@@ -753,6 +773,56 @@ bool CGUIDialogFileBrowser::ShowAndGetImage(const CFileItemList& items,
     *flip = browser->m_bFlip != 0;
 
   CServiceBroker::GetGUI()->GetWindowManager().Delete(browser->GetID());
+  return confirmed;
+}
+
+bool CGUIDialogFileBrowser::ShowAndGetImage(const std::string& directory,
+                                            const CFileItemList& items,
+                                            const std::vector<CMediaSource>& shares,
+                                            const std::string& heading,
+                                            std::string& path,
+                                            bool& browsed,
+                                            bool* flip)
+{
+  CGUIDialogFileBrowser* const browser{GetUniqueBrowserInstance()};
+  if (!browser)
+    return false;
+
+  browser->m_browsingForImages = true;
+  browser->SetHeading(heading);
+  CMediaSource share;
+  // With its slash, so WINDOW_INIT finds the start folder is the source, without asking for it
+  share.strPath = directory;
+  browser->SetSources({share});
+  browser->m_startFolder = directory;
+  browser->m_startItems = std::make_unique<CFileItemList>();
+  browser->m_startItems->Append(items);
+  if (!shares.empty())
+  {
+    auto item = std::make_shared<CFileItem>(KODI::ART::CHOICE::BROWSE, false);
+    item->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(20153));
+    item->SetArt(KODI::ART::TYPE::ICON, KODI::ART::DEFAULT::FOLDER);
+    browser->m_startItems->Add(item);
+  }
+  browser->m_browsingForFolders = 0;
+  browser->m_selectedPath = directory;
+  browser->m_flipEnabled = flip != nullptr;
+  browser->Open();
+  const bool confirmed{browser->IsConfirmed()};
+  browsed = false;
+  if (confirmed)
+    path = browser->m_selectedPath;
+  if (flip)
+    *flip = browser->m_bFlip != 0;
+  CServiceBroker::GetGUI()->GetWindowManager().Delete(browser->GetID());
+
+  if (confirmed && path == KODI::ART::CHOICE::BROWSE)
+  {
+    if (flip)
+      *flip = false;
+    browsed = true;
+    return ShowAndGetImage(shares, heading, path);
+  }
   return confirmed;
 }
 
