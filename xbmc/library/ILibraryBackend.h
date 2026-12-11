@@ -58,6 +58,11 @@ public:
   virtual std::string GetIcon() const { return {}; }
 
   /*!
+   * \brief Asks itself again what content it has, after items were added or removed.
+   */
+  virtual void LearnContent() {}
+
+  /*!
    * \brief The content types it can serve: Kodi's are the sections of media:// ("movies",
    * "tvshows", "musicvideos", "music").
    */
