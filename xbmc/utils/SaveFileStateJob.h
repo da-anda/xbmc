@@ -22,5 +22,8 @@ public:
 
   //! The file an item's resume point and play count are kept against
   static std::string ProgressTrackingFileOf(const CFileItem& item);
+
+  //! Tells the user that the play state of a library item couldn't be stored with its backend
+  static void ReportNotStored(const CFileItem& item);
 };
 

@@ -183,4 +183,6 @@ private:
   // Set on the thread cleaning the library, and read by others
   std::atomic<bool> m_modal{false};
   std::atomic<bool> m_cleaning{false};
+  // Whether a job done since the queue was last empty changed what it didn't report
+  std::atomic<bool> m_unreportedChanges{false};
 };

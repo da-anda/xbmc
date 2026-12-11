@@ -306,7 +306,9 @@ void CVideoLibraryQueue::OnJobComplete(unsigned int jobID, bool success, CJob *j
 {
   if (success)
   {
-    if (QueueEmpty())
+    if (!static_cast<CVideoLibraryJob*>(job)->ReportsItsChanges())
+      m_unreportedChanges = true;
+    if (QueueEmpty() && m_unreportedChanges.exchange(false))
       Refresh();
 
     if (std::strcmp(job->GetType(), CVideoLibraryScanningJob::TYPE) == 0)

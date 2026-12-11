@@ -33,6 +33,11 @@ public:
   */
   virtual bool Cancel() { return false; }
 
+  /*!
+   \brief Whether each change the job made is reported by an event of its own
+   */
+  bool ReportsItsChanges() const { return m_reportsItsChanges; }
+
   // implementation of CJob
   bool DoWork() override;
   const char* GetType() const override { return "VideoLibraryJob"; }
@@ -47,4 +52,6 @@ protected:
    \return True if the process succeeded, false otherwise
    */
   virtual bool Work(CVideoDatabase &db) = 0;
+
+  bool m_reportsItsChanges{false};
 };

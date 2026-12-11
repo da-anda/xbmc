@@ -58,6 +58,7 @@ protected:
     item->GetVideoInfoTag()->SetPlayCount(1);
     MEDIA::SetReference(*item, Movie("m1"));
     m_backend->listed = {item};
+    m_backend->stored = {MEDIA::Capability::PROGRESS};
   }
 
   //! The announcements, as library backend events
