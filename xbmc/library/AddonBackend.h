@@ -13,6 +13,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,17 @@ public:
   virtual std::shared_ptr<CFileItem> GetItem(const std::string& backendId,
                                              const MEDIA::ItemReference& reference,
                                              const std::set<Detail>& details) = 0;
+
+  /*!
+   * \brief Asks the add-on to store a change to one of its items.
+   * \return false if it failed or can't be reached
+   */
+  virtual bool Update(const std::string& backendId,
+                      const MEDIA::ItemReference& reference,
+                      const ItemChanges& changes)
+  {
+    return false;
+  }
 };
 
 /*!
@@ -56,18 +68,25 @@ public:
                 const std::string& instance,
                 std::string name,
                 std::string icon,
-                std::vector<std::string> contentTypes);
+                std::vector<std::string> contentTypes,
+                std::set<MEDIA::Capability> stored = {});
 
   const std::string& GetId() const override { return m_id; }
   std::string GetName() const override { return m_name; }
   std::string GetIcon() const override { return m_icon; }
   std::vector<std::string> GetContentTypes() const override { return m_contentTypes; }
+  bool Can(const CFileItem& item, MEDIA::Capability capability) const override;
+  bool Stores(MEDIA::Capability capability) const override;
+  //! \brief What the add-on declares it stores itself, as given to the constructor.
+  const std::set<MEDIA::Capability>& GetStored() const { return m_stored; }
+
   bool List(const ListRequest& request, CFileItemList& items) override;
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details) override;
 
   //! \brief What the add-on told LearnContent(); nullopt for a kind it wasn't asked or couldn't tell.
   std::optional<bool> HasContent(Content content) override;
+  bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
 
   //! \brief The add-on registered; null when it went away. Forgets what it has.
   void Connect(std::shared_ptr<IAddonBackendConnection> connection);
@@ -93,6 +112,7 @@ private:
   std::string m_name;
   std::string m_icon;
   std::vector<std::string> m_contentTypes;
+  std::set<MEDIA::Capability> m_stored;
   mutable CCriticalSection m_lock;
   std::shared_ptr<IAddonBackendConnection> m_connection;
   bool m_online{true};
