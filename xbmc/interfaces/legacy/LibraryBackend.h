@@ -137,7 +137,8 @@ public:
   ~Item() override;
 
   void setLabel(const String& label);
-  //! A dictionary of art type and URL, such as {"poster": ..., "fanart": ...}
+  //! A dictionary of art type and URL, such as {"poster": ..., "fanart": ...}; the art of the items
+  //! holding it prefixed with their type, such as {"album.thumb": ...} for a song
   void setArt(const Properties& art);
   void setProperty(const String& key, const String& value);
   /*!

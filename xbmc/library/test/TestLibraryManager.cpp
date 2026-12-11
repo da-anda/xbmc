@@ -368,6 +368,34 @@ TEST(TestLibraryManager, ABackendThatStoresThePlayStateListsItsOwn)
   EXPECT_EQ(4, one->GetVideoInfoTag()->GetPlayCount());
 }
 
+TEST(TestLibraryManager, AnItemWithoutArtShowsItsNearestHoldersArt)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  manager.Register(backend);
+  const auto episode{Listed(MEDIA::TYPE::EPISODE, "e1")};
+  episode->SetArt({{"tvshow.fanart", "show-fanart.jpg"},
+                   {"season.fanart", "season-fanart.jpg"},
+                   {"tvshow.poster", "show-poster.jpg"}});
+  const auto song{Listed(MEDIA::TYPE::SONG, "t1")};
+  song->SetArt({{"thumb", "song.jpg"},
+                {"album.thumb", "album.jpg"},
+                {"artist.fanart", "artist-fanart.jpg"}});
+  backend->listed = {episode, song};
+
+  const auto e1{ListedFrom(manager, *backend, "e1")};
+  ASSERT_TRUE(e1);
+  EXPECT_EQ("season-fanart.jpg", e1->GetArt("fanart"));
+  EXPECT_EQ("show-poster.jpg", e1->GetArt("poster"));
+  const auto t1{ListedFrom(manager, *backend, "t1")};
+  ASSERT_TRUE(t1);
+  EXPECT_EQ("song.jpg", t1->GetArt("thumb"));
+  EXPECT_EQ("artist-fanart.jpg", t1->GetArt("fanart"));
+  const auto one{manager.GetItem({std::string{FAKE}, MEDIA::TYPE::EPISODE, "e1"})};
+  ASSERT_TRUE(one);
+  EXPECT_EQ("season-fanart.jpg", one->GetArt("fanart"));
+}
+
 TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToStoreAChange)
 {
   CLibraryManager manager;

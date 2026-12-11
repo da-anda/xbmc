@@ -18,6 +18,7 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryType.h"
+#include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <mutex>
 #include <set>
+#include <vector>
 
 namespace KODI::LIBRARIES
 {
@@ -257,6 +259,53 @@ void ClearPlayState(CFileItem& item)
   }
 }
 
+//! How many types hold a type above it at most: 0 for a TV show, 2 for an episode
+int DepthOf(MEDIA::TYPE type)
+{
+  int depth{0};
+  for (const MEDIA::TYPE parent : MEDIA::ParentsOf(type))
+    depth = std::max(depth, DepthOf(parent) + 1);
+  return depth;
+}
+
+//! The types holding a type, directly or further up, the nearest first: season before TV show
+std::vector<MEDIA::TYPE> HoldersOf(MEDIA::TYPE type)
+{
+  std::vector<MEDIA::TYPE> holders{MEDIA::ParentsOf(type)};
+  for (size_t i = 0; i < holders.size(); ++i)
+  {
+    for (const MEDIA::TYPE parent : MEDIA::ParentsOf(holders[i]))
+    {
+      if (std::ranges::find(holders, parent) == holders.end())
+        holders.push_back(parent);
+    }
+  }
+  std::ranges::stable_sort(holders, std::ranges::greater{}, DepthOf);
+  return holders;
+}
+
+/*!
+ * \brief Lets an item without art of a type show that art of its nearest holder, which the backend
+ * sends as "<holder type>.<art type>", such as a song's "album.thumb".
+ */
+void ShowHoldersArt(CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference)
+    return;
+  for (const MEDIA::TYPE holder : HoldersOf(reference->type))
+  {
+    const std::string prefix{MEDIA::NameOf(holder) + "."};
+    for (const auto& [name, url] : item.GetArt())
+    {
+      if (!name.starts_with(prefix))
+        continue;
+      if (const std::string type{name.substr(prefix.size())}; !item.HasArt(type))
+        item.SetArtFallback(type, name);
+    }
+  }
+}
+
 //! Whether Kodi clears the play state of a backend's items
 bool ShowsNoPlayState(const ILibraryBackend& backend)
 {
@@ -271,8 +320,12 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
   if (!backend || !backend->IsAvailable())
     return nullptr;
   std::shared_ptr<CFileItem> item{backend->GetItem(reference, details)};
-  if (item && ShowsNoPlayState(*backend))
+  if (!item)
+    return nullptr;
+  if (ShowsNoPlayState(*backend))
     ClearPlayState(*item);
+  if (!MEDIA::IsLocalLibrary(backend->GetId()))
+    ShowHoldersArt(*item);
   return item;
 }
 
@@ -286,6 +339,11 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
   {
     for (const auto& item : items)
       ClearPlayState(*item);
+  }
+  if (!MEDIA::IsLocalLibrary(backend.GetId()))
+  {
+    for (const auto& item : items)
+      ShowHoldersArt(*item);
   }
   return true;
 }
