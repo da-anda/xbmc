@@ -16,6 +16,7 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "test/TestLibrary.h"
+#include "utils/Variant.h"
 
 #include <algorithm>
 #include <chrono>
@@ -209,6 +210,22 @@ TEST_F(TestDatabaseBackendReports, AChangedItemIsListedAgainWithItsOwnPath)
   EXPECT_EQ(idMovie, update->item->GetVideoInfoTag()->m_iDbId);
   EXPECT_FALSE(update->item->GetPath().starts_with("media://")) << "local items keep their paths";
   EXPECT_EQ(std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MEDIA::ReferenceOf(*update->item)->backend);
+}
+
+TEST_F(TestDatabaseBackendReports, AnAnnouncedRatingAffectsOnlyTheItemsType)
+{
+  const int idMovie{m_library.AddMovie("Movie one", "Saga")};
+  ASSERT_GT(idMovie, 0);
+  CVariant changed{CVariant::VariantTypeObject};
+  changed["userrating"] = 5;
+  m_backend->Report(LIBRARY::Update{.type = MOVIE, .id = idMovie, .properties = changed});
+
+  const auto events{Flushed()};
+  ASSERT_EQ(1u, events.size());
+  const auto* update{std::get_if<LIBRARY::Update>(&events[0])};
+  ASSERT_NE(nullptr, update);
+  ASSERT_EQ(1u, update->affected.size());
+  EXPECT_EQ(MOVIE, update->affected[0]);
 }
 
 TEST_F(TestDatabaseBackendReports, AScanIsReportedOnceWhenItEnds)
