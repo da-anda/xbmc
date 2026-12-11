@@ -34,6 +34,10 @@ namespace KODI::LIBRARIES
  *                                               identity paths: a node of the instance that has an
  *                                               id, such as a TV show, a season or a movie; the
  *                                               same wherever it is listed. Folders end with "/".
+ * - media://backends/<provider>/<instance>/items/<type>/<id>/artchoices/<art type>/[<folder>/]
+ *                                               what the instance offers to choose from for an
+ *                                               art type of a node, and its folders of more
+ *                                               choices; browsed only to choose art
  * - media://backends/<provider>/<instance>/views/...  reserved for the backend's own structure
  *
  * Sections are "movies", "tvshows", "musicvideos" and "music"; nodes are "titles", "genres",
@@ -57,6 +61,8 @@ public:
     NODE,
     //! A node with an identity
     ITEM,
+    //! What a backend offers to choose from for an art type of a node with an identity
+    ART_CHOICES,
   };
 
   static std::optional<CMediaPath> Parse(std::string_view path);
@@ -74,6 +80,14 @@ public:
 
   //! \brief The identity path of a node, a folder when \p folder.
   static std::string IdentityPath(const MEDIA::ItemReference& reference, bool folder);
+
+  /*!
+   * \brief The path of what the backend of a node offers to choose from for an art type of it, or
+   * of a folder of more choices it listed there.
+   */
+  static std::string ArtChoicesPath(const MEDIA::ItemReference& reference,
+                                    std::string_view artType,
+                                    std::string_view folder = {});
 
   //! \brief Whether nodes of a type have an identity path: those that have an id of their own.
   static bool HasIdentityPath(MEDIA::TYPE type);
@@ -104,6 +118,10 @@ public:
   const std::string& GetId() const { return m_id; }
   //! The type name of an item, also one Kodi doesn't know
   const std::string& GetType() const { return m_type; }
+  //! The art type of art choices
+  const std::string& GetArtType() const { return m_artType; }
+  //! The folder of art choices; empty for the art type's choices
+  const std::string& GetArtFolder() const { return m_artFolder; }
   const std::string& GetFilter() const { return m_filter; }
   void SetFilter(std::string filter) { m_filter = std::move(filter); }
 
@@ -142,6 +160,8 @@ private:
   std::string m_node;
   std::string m_type;
   std::string m_id;
+  std::string m_artType;
+  std::string m_artFolder;
   std::string m_filter;
 };
 

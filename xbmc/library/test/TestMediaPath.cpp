@@ -117,6 +117,30 @@ TEST(TestMediaPath, ABackendsOwnTypeHasAnIdentityPath)
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/rom/r1"));
 }
 
+TEST(TestMediaPath, ArtChoicesAreBelowTheItem)
+{
+  const MEDIA::ItemReference movie{"p/i", MOVIE, "m 1"};
+  EXPECT_EQ("media://backends/p/i/items/movie/m%201/artchoices/poster/",
+            CMediaPath::ArtChoicesPath(movie, "poster"));
+  EXPECT_EQ("media://backends/p/i/items/movie/m%201/artchoices/poster/tmdb%2f2/",
+            CMediaPath::ArtChoicesPath(movie, "poster", "tmdb/2"));
+
+  const CMediaPath path{
+      Parsed("media://backends/p/i/items/movie/m%201/artchoices/poster/tmdb%2f2/")};
+  EXPECT_EQ(Level::ART_CHOICES, path.GetLevel());
+  EXPECT_EQ("p/i", path.GetBackend());
+  EXPECT_EQ("movie", path.GetType());
+  EXPECT_EQ("m 1", path.GetId());
+  EXPECT_EQ("poster", path.GetArtType());
+  EXPECT_EQ("tmdb/2", path.GetArtFolder());
+  EXPECT_FALSE(path.ToRequest());
+  EXPECT_EQ("", Parsed("media://backends/p/i/items/movie/m1/artchoices/poster/").GetArtFolder());
+
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/artchoices/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/art/poster/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/artchoices/poster/f/g/"));
+}
+
 TEST(TestMediaPath, ValuePath)
 {
   const CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "genres")};

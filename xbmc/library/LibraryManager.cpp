@@ -358,4 +358,27 @@ bool CLibraryManager::UpdateItem(const CFileItem& item, const ItemChanges& chang
   return false;
 }
 
+std::vector<std::string> CLibraryManager::GetArtTypes(const CFileItem& item) const
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const auto backend{BackendOf(*this, reference)};
+  return backend ? backend->GetArtTypes(*reference) : std::vector<std::string>{};
+}
+
+ArtOptions CLibraryManager::GetArtOptions(const CFileItem& item, const std::string& artType) const
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const auto backend{BackendOf(*this, reference)};
+  return backend ? backend->GetArtOptions(*reference, artType) : ArtOptions{};
+}
+
+bool CLibraryManager::GetArtChoices(const MEDIA::ItemReference& reference,
+                                    const std::string& artType,
+                                    const std::string& folder,
+                                    CFileItemList& choices) const
+{
+  const auto backend{BackendOf(*this, reference)};
+  return backend && backend->GetArtChoices(reference, artType, folder, choices);
+}
+
 } // namespace KODI::LIBRARIES

@@ -23,6 +23,7 @@ constexpr std::string_view SCHEME{"media://"};
 constexpr std::string_view BACKENDS{"backends"};
 constexpr std::string_view CONTENT{"content"};
 constexpr std::string_view ITEMS{"items"};
+constexpr std::string_view ART_CHOICES{"artchoices"};
 constexpr std::string_view VIEWS{"views"};
 constexpr std::string_view TITLES{"titles"};
 
@@ -187,7 +188,7 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
 
   if (segments[3] == ITEMS)
   {
-    if (segments.size() != 6)
+    if (segments.size() < 6)
       return std::nullopt;
     // Kodi's types and those a backend defines; another name could later become one of Kodi's
     if (MEDIA::MediaType::Of(segments[4]) == MEDIA::TYPE::NONE)
@@ -195,6 +196,14 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
     result.m_level = Level::ITEM;
     result.m_type = segments[4];
     result.m_id = segments[5];
+    if (segments.size() == 6)
+      return result;
+    if (segments.size() > 9 || segments.size() < 8 || segments[6] != ART_CHOICES)
+      return std::nullopt;
+    result.m_level = Level::ART_CHOICES;
+    result.m_artType = segments[7];
+    if (segments.size() == 9)
+      result.m_artFolder = segments[8];
     return result;
   }
 
@@ -271,6 +280,19 @@ std::string CMediaPath::IdentityPath(const MEDIA::ItemReference& reference, bool
   return result;
 }
 
+std::string CMediaPath::ArtChoicesPath(const MEDIA::ItemReference& reference,
+                                       std::string_view artType,
+                                       std::string_view folder)
+{
+  CMediaPath path{OfBackend(reference.backend)};
+  path.m_level = Level::ART_CHOICES;
+  path.m_type = MEDIA::NameOf(reference.type);
+  path.m_id = reference.id;
+  path.m_artType = artType;
+  path.m_artFolder = folder;
+  return path.ToString();
+}
+
 bool CMediaPath::HasIdentityPath(MEDIA::TYPE type)
 {
   switch (type)
@@ -330,7 +352,13 @@ std::string CMediaPath::ToString() const
       path += std::string{VIEWS} + "/";
       break;
     case Level::ITEM:
+    case Level::ART_CHOICES:
       path += std::string{ITEMS} + "/" + Encoded(m_type) + "/" + Encoded(m_id) + "/";
+      if (m_level == Level::ITEM)
+        break;
+      path += std::string{ART_CHOICES} + "/" + Encoded(m_artType) + "/";
+      if (!m_artFolder.empty())
+        path += Encoded(m_artFolder) + "/";
       break;
     case Level::CONTENT:
     case Level::SECTION:

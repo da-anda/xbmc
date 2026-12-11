@@ -381,3 +381,35 @@ TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToStoreAChange)
   EXPECT_FALSE(manager.UpdateItem(*Listed(MEDIA::TYPE::MOVIE, "m1"), changes));
   EXPECT_TRUE(backend->updates.empty());
 }
+
+TEST(TestLibraryManager, TheBackendOffersAndStoresTheArtOfItsItems)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->artTypes = {"poster", "clearlogo"};
+  backend->artOptions.upload = true;
+  backend->artChoices = {"http://server/poster1.jpg", "http://server/poster2.jpg"};
+  manager.Register(backend);
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  const CFileItem file{"/movies/a.mkv", false};
+
+  EXPECT_EQ(backend->artTypes, manager.GetArtTypes(*movie));
+  EXPECT_TRUE(manager.GetArtOptions(*movie, "poster").upload);
+  EXPECT_FALSE(manager.GetArtOptions(*movie, "").addArtType);
+  CFileItemList choices;
+  ASSERT_TRUE(manager.GetArtChoices(*MEDIA::ReferenceOf(*movie), "poster", "f1", choices));
+  ASSERT_EQ(2, choices.Size());
+  EXPECT_EQ("http://server/poster2.jpg", choices[1]->GetPath());
+  EXPECT_EQ((std::pair<std::string, std::string>{"poster", "f1"}), backend->artChoicesAsked.at(0));
+  EXPECT_TRUE(manager.GetArtTypes(file).empty());
+  EXPECT_FALSE(manager.GetArtOptions(file, "poster").upload);
+
+  ItemChanges changes;
+  changes.art.emplace("poster", ItemChanges::Art{"http://server/poster2.jpg"});
+  changes.art.emplace("clearlogo", ItemChanges::Art{"/pictures/logo.png", true});
+  EXPECT_TRUE(manager.UpdateItem(*movie, changes));
+  ASSERT_EQ(1u, backend->updates.size());
+  EXPECT_EQ("http://server/poster2.jpg", backend->updates[0].second.art.at("poster").image);
+  EXPECT_FALSE(backend->updates[0].second.art.at("poster").isFile);
+  EXPECT_TRUE(backend->updates[0].second.art.at("clearlogo").isFile);
+}
