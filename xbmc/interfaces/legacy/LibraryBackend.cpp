@@ -15,6 +15,7 @@
 #include "ServiceBroker.h"
 #include "commons/Exception.h"
 #include "library/AddonBackend.h"
+#include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
@@ -399,7 +400,51 @@ bool Backend::Register(const String& instanceId)
   Disconnect();
   m_connection = std::move(connection);
   m_addonId = addonId;
+  m_backendId = addonId + "/" + instanceId;
   return true;
+}
+
+namespace
+{
+std::vector<KODI::MEDIA::ItemReference> ReferencesOf(const std::string& backendId,
+                                                     const std::vector<Reference*>& references)
+{
+  std::vector<KODI::MEDIA::ItemReference> converted;
+  for (const Reference* reference : references)
+  {
+    if (reference)
+      converted.push_back(
+          {backendId, KODI::MEDIA::MediaType::Of(reference->getType()), reference->getId()});
+  }
+  return converted;
+}
+} // namespace
+
+void Backend::notifyChanged(const std::vector<Reference*>& references)
+{
+  if (!m_backendId.empty())
+    CServiceBroker::GetLibraryManager().Changes().ItemsChanged(
+        m_backendId, ReferencesOf(m_backendId, references));
+}
+
+void Backend::notifyAdded(const std::vector<Reference*>& references)
+{
+  if (!m_backendId.empty())
+    CServiceBroker::GetLibraryManager().Changes().ItemsAdded(m_backendId,
+                                                             ReferencesOf(m_backendId, references));
+}
+
+void Backend::notifyRemoved(const std::vector<Reference*>& references)
+{
+  if (!m_backendId.empty())
+    CServiceBroker::GetLibraryManager().Changes().ItemsRemoved(
+        m_backendId, ReferencesOf(m_backendId, references));
+}
+
+void Backend::notifyContentChanged(const String& contentType)
+{
+  if (!m_backendId.empty())
+    CServiceBroker::GetLibraryManager().Changes().ContentChanged(m_backendId, contentType);
 }
 
 bool Backend::Queue(Callback* call)
