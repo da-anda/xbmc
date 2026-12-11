@@ -8190,7 +8190,11 @@ msgctxt "#14032"
 msgid "Audio cache - Internet"
 msgstr ""
 
-#empty string with id 14033
+#. Shown when a library backend, such as a media server, fails to store a change, e.g. the play state
+#: xbmc/utils/SaveFileStateJob.cpp
+msgctxt "#14033"
+msgid "Couldn't save the change"
+msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#14034"

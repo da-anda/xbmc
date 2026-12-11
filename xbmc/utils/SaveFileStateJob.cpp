@@ -14,17 +14,22 @@
 #include "URIUtils.h"
 #include "URL.h"
 #include "Util.h"
+#include "dialogs/GUIDialogKaiToast.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIMessage.h"
 #include "guilib/GUIWindowManager.h"
 #include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "interfaces/AnnouncementManager.h"
+#include "library/LibraryManager.h"
 #include "log.h"
+#include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/upnp/UPnP.h"
+#include "resources/LocalizeStrings.h"
+#include "resources/ResourcesComponent.h"
 #include "utils/ItemProperties.h"
 #include "utils/Variant.h"
 #include "video/Bookmark.h"
@@ -70,8 +75,49 @@ std::string CSaveFileState::ProgressTrackingFileOf(const CFileItem& item)
   return progressTrackingFile;
 }
 
+void CSaveFileState::ReportNotStored(const CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const auto backend{reference ? CServiceBroker::GetLibraryManager().GetBackend(reference->backend)
+                               : nullptr};
+  CGUIDialogKaiToast::QueueNotification(
+      CGUIDialogKaiToast::Error, backend ? backend->GetName() : item.GetLabel(),
+      CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(14033));
+}
+
 namespace
 {
+//! Stores the play state of an item of a library backend
+bool SaveToLibraryBackend(CFileItem& item, const CBookmark& bookmark, bool updatePlayCount)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference || reference->IsLocal())
+    return false;
+  const auto& manager{CServiceBroker::GetLibraryManager()};
+  // Nothing is kept for a backend that doesn't store the play state, not even by path
+  if (const auto backend{manager.GetBackend(reference->backend)};
+      backend && !backend->Stores(MEDIA::Capability::PLAY_STATE))
+    return true;
+
+  LIBRARIES::ItemChanges changes;
+  changes.lastPlayed = CDateTime::GetCurrentDateTime();
+  const bool video{item.HasVideoInfoTag()};
+  if (video)
+    changes.resume = {bookmark.timeInSeconds, bookmark.totalTimeInSeconds};
+  if (updatePlayCount)
+    changes.playCount =
+        (video ? item.GetVideoInfoTag()->GetPlayCount() : item.GetMusicInfoTag()->GetPlayCount()) +
+        1;
+  if (!manager.UpdateItem(item, changes))
+  {
+    CSaveFileState::ReportNotStored(item);
+    return true;
+  }
+
+  // The windows show it once the backend reports it changed
+  return true;
+}
+
 #ifdef HAS_UPNP
 bool SaveToUPnP(CFileItem& item,
                 CBookmark& bookmark,
@@ -383,6 +429,9 @@ void SaveToMusicDatabase(CFileItem& item,
 
 void CSaveFileState::DoWork(CFileItem& item, CBookmark& bookmark, bool updatePlayCount)
 {
+  if (SaveToLibraryBackend(item, bookmark, updatePlayCount))
+    return;
+
   const std::string progressTrackingFile{ProgressTrackingFileOf(item)};
   if (progressTrackingFile.empty())
     return;
