@@ -34,7 +34,9 @@
 #include "imagefiles/ImageFileURL.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
+#include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "messaging/helpers/DialogOKHelper.h"
 #include "music/MusicDatabase.h"
 #include "music/dialogs/GUIDialogMusicInfo.h"
@@ -355,9 +357,54 @@ void CGUIDialogVideoInfo::SaveUserrating()
   }
 }
 
+namespace
+{
+//! Shows a backend item as its backend has it now, with the details the dialog shows, asked while
+//! the busy dialog shows; without an answer the item stays as listed
+void LoadBackendDetails(CFileItem& item)
+{
+  class CGetItem : public IRunnable
+  {
+  public:
+    explicit CGetItem(MEDIA::ItemReference reference) : m_reference(std::move(reference)) {}
+    void Run() override
+    {
+      using enum LIBRARIES::Detail;
+      m_item = CServiceBroker::GetLibraryManager().GetItem(
+          m_reference, {CAST, RATINGS, TAGS, UNIQUE_IDS, STREAM_DETAILS, SHOW_LINKS});
+    }
+
+    const MEDIA::ItemReference m_reference;
+    std::shared_ptr<CFileItem> m_item;
+  };
+
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference)
+    return;
+  CGetItem getItem{*reference};
+  CGUIDialogBusy::Wait(&getItem, 100, false);
+  if (!getItem.m_item || !getItem.m_item->HasVideoInfoTag())
+    return;
+  const std::string path{item.GetPath()};
+  const bool folder{item.IsFolder()};
+  const CGUIListItem::PropertyMap properties{item.GetProperties()};
+  item = *getItem.m_item;
+  item.SetPath(path);
+  item.SetFolder(folder);
+  for (const auto& [name, value] : properties)
+  {
+    if (!item.HasProperty(name))
+      item.SetProperty(name, value);
+  }
+}
+} // namespace
+
 void CGUIDialogVideoInfo::SetMovie(const CFileItem *item)
 {
   *m_movieItem = *item;
+  // Not again when the dialog shows its own item once more
+  if (item != m_movieItem.get() && LIBRARIES::CLibraryManager::IsBackendItem(*m_movieItem))
+    LoadBackendDetails(*m_movieItem);
 
   // setup cast list
   ClearCastList();
