@@ -46,6 +46,7 @@ namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; }
 
 /* one line per shape crossing the boundary in this module */
 %template() std::vector<std::string>;
+%template() std::vector<XBMCAddon::kodilibrary::Reference*>;
 %template() XBMCAddon::Dictionary<std::string>;
 
 %include "interfaces/legacy/swighelper.h"

@@ -230,6 +230,22 @@ public:
   virtual void getItem(ItemRequest* request);
 
   /*!
+   * Tells Kodi its items changed: play state, details or art, also after it stored a change
+   * Kodi asked for. Kodi lists them again. Call it once per change; it returns at once and can be
+   * called on any thread.
+   */
+  void notifyChanged(const std::vector<Reference*>& references);
+  //! Tells Kodi it has new items; as notifyChanged()
+  void notifyAdded(const std::vector<Reference*>& references);
+  //! Tells Kodi items are gone; as notifyChanged()
+  void notifyRemoved(const std::vector<Reference*>& references);
+  /*!
+   * Tells Kodi much of a content type ("movies", "tvshows", "musicvideos", "music" or one of its
+   * own) changed, such as after a scan on its server; as notifyChanged()
+   */
+  void notifyContentChanged(const String& contentType);
+
+  /*!
    * Answers Kodi's calls until Kodi stops the add-on, then disconnects the backend. Calls wait
    * while the add-on doesn't serve.
    */
@@ -252,6 +268,8 @@ private:
   AddonClass::Ref<xbmc::Monitor> m_monitor;
   std::shared_ptr<CBackendConnection> m_connection;
   std::string m_addonId;
+  //! "<add-on id>/<instance>", once registered
+  std::string m_backendId;
 #endif
 };
 
