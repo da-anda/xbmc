@@ -29,7 +29,9 @@
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
+#include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "messaging/helpers/DialogOKHelper.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbPaths.h"
@@ -105,6 +107,8 @@ public:
     if (dialog->IsCancelled())
       return false;
     CFileItemPtr m_item = dialog->GetCurrentListItem();
+    if (LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
+      return LoadBackendItem(*dialog, *m_item);
     CMusicInfoTag& tag = *m_item->GetMusicInfoTag();
 
     CMusicDatabase database;
@@ -193,6 +197,36 @@ public:
     // Tell waiting MusicDialog that job is complete
     dialog->FetchComplete();
 
+    return true;
+  }
+
+private:
+  //! The item as its backend has it now, else as listed, and its children
+  static bool LoadBackendItem(CGUIDialogMusicInfo& dialog, CFileItem& item)
+  {
+    if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)})
+    {
+      if (const std::shared_ptr<CFileItem> loaded{
+              CServiceBroker::GetLibraryManager().GetItem(*reference)})
+      {
+        const std::string path{item.GetPath()};
+        item = CFileItem{*loaded, path};
+        item.SetFolder(true);
+      }
+    }
+
+    CFileItemList children;
+    if (const std::string path{LIBRARIES::CLibraryManager::ChildrenPathOf(item)}; !path.empty())
+      CDirectory::GetDirectory(path, children, "", DIR_FLAG_DEFAULTS);
+    dialog.SetBackendItem(children);
+
+    CFileItemList artlist;
+    MUSIC_UTILS::FillArtTypesList(item, artlist);
+    dialog.SetArtTypeList(artlist);
+    if (dialog.IsCancelled())
+      return false;
+
+    dialog.FetchComplete();
     return true;
   }
 };
@@ -429,6 +463,14 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
           CGUIMessage msg(GUI_MSG_ITEM_SELECTED, GetID(), iControl);
           CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
           int iItem = msg.GetParam1();
+          if (iItem >= 0 && iItem < m_albumSongs->Size() &&
+              LIBRARIES::CLibraryManager::IsBackendItem(*m_albumSongs->Get(iItem)))
+          {
+            const CFileItemPtr album{m_albumSongs->Get(iItem)};
+            Close(true);
+            ShowFor(album.get());
+            return true;
+          }
           int id = -1;
           if (iItem >= 0 && iItem < m_albumSongs->Size())
               id = m_albumSongs->Get(iItem)->GetMusicInfoTag()->GetDatabaseId();
@@ -441,6 +483,11 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
       }
       else if (iControl == CONTROL_BTN_PLAY)
       {
+        if (LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
+        {
+          OnPlayItem(std::make_shared<CFileItem>(*m_item));
+          return true;
+        }
         if (m_album.idAlbum >= 0)
         {
           // Play album
@@ -533,6 +580,19 @@ void CGUIDialogMusicInfo::SetArtist(const CArtist& artist,
   m_hasRefreshed = false;
 }
 
+void CGUIDialogMusicInfo::SetBackendItem(const CFileItemList& children)
+{
+  m_album = CAlbum{};
+  m_artist = CArtist{};
+  m_bArtistInfo = m_item->GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ARTIST;
+  m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
+  m_fallbackartpath.clear();
+  m_hasUpdatedUserrating = false;
+  m_hasRefreshed = false;
+  m_albumSongs->Clear();
+  m_albumSongs->Append(children);
+}
+
 void CGUIDialogMusicInfo::SetSongs(const std::vector<CSong>& songs) const
 {
   m_albumSongs->Clear();
@@ -574,7 +634,11 @@ void CGUIDialogMusicInfo::Update()
   }
   else
   {
-    SET_CONTROL_VISIBLE(CONTROL_ARTISTINFO);
+    // A backend's album doesn't carry its artists' references
+    if (m_album.artistCredits.empty())
+      SET_CONTROL_HIDDEN(CONTROL_ARTISTINFO);
+    else
+      SET_CONTROL_VISIBLE(CONTROL_ARTISTINFO);
     SET_CONTROL_VISIBLE(CONTROL_USERRATING);
 
     CGUIMessage message(GUI_MSG_LABEL_BIND, GetID(), CONTROL_LIST, 0, 0, m_albumSongs.get());
@@ -1018,7 +1082,12 @@ void CGUIDialogMusicInfo::ShowFor(CFileItem* pItem)
 
   // We have a folder album/artist info dialog only shown for db items
   // or for music video with artist/album in music library
-  if (MUSIC::IsMusicDb(*pItem))
+  const bool isBackendItem{LIBRARIES::CLibraryManager::IsBackendItem(*pItem)};
+  if (isBackendItem)
+  {
+    // Shown as it is listed
+  }
+  else if (MUSIC::IsMusicDb(*pItem))
   {
     if (!pItem->HasMusicInfoTag() || pItem->GetMusicInfoTag()->GetDatabaseId() < 1)
     {
@@ -1048,14 +1117,16 @@ void CGUIDialogMusicInfo::ShowFor(CFileItem* pItem)
   else
     return; // nothing to do
 
-  CFileItem musicitem(StringUtils::Format("{}{}",
-                                          type == MEDIA::TYPE::ARTIST ? MUSIC::DB_PATH::ARTISTS
-                                                                      : MUSIC::DB_PATH::ALBUMS,
-                                          id),
-                      true);
+  CFileItem musicitem(isBackendItem ? *pItem
+                                    : CFileItem(StringUtils::Format("{}{}",
+                                                                    type == MEDIA::TYPE::ARTIST
+                                                                        ? MUSIC::DB_PATH::ARTISTS
+                                                                        : MUSIC::DB_PATH::ALBUMS,
+                                                                    id),
+                                                true));
   if (MUSIC::IsMusicDb(*pItem))
     musicitem.SetFromMusicInfoTag(*pItem->GetMusicInfoTag());
-  else
+  else if (!isBackendItem)
     musicitem.GetMusicInfoTag()->SetDatabaseId(id, type);
 
   CGUIDialogMusicInfo *pDlgMusicInfo = CServiceBroker::GetGUI()->GetWindowManager().
