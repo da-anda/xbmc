@@ -1,0 +1,181 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#include "FileItem.h"
+#include "interfaces/AnnouncementEvents.h"
+#include "library/LibraryChanges.h"
+#include "library/LibraryManager.h"
+#include "library/test/FakeLibraryBackend.h"
+#include "media/LibraryItemReference.h"
+#include "video/VideoInfoTag.h"
+
+#include <algorithm>
+#include <chrono>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+using namespace KODI;
+using namespace KODI::LIBRARIES;
+using KODI::LIBRARIES::TEST::CFakeLibraryBackend;
+namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;
+
+namespace
+{
+const std::string FAKE{"library.backend.fake/srv1"};
+
+MEDIA::ItemReference Movie(const std::string& id)
+{
+  return {FAKE, MEDIA::TYPE::MOVIE, id};
+}
+
+//! The names of types, sorted
+std::vector<std::string> NamesOf(const std::vector<MEDIA::MediaType>& types)
+{
+  std::vector<std::string> names;
+  for (const auto& type : types)
+    names.push_back(MEDIA::NameOf(type));
+  std::ranges::sort(names);
+  return names;
+}
+
+class TestLibraryChanges : public ::testing::Test
+{
+protected:
+  TestLibraryChanges()
+  {
+    m_manager.Register(m_backend);
+    auto item{std::make_shared<CFileItem>("Movie One")};
+    item->GetVideoInfoTag()->SetPlayCount(1);
+    MEDIA::SetReference(*item, Movie("m1"));
+    m_backend->listed = {item};
+  }
+
+  //! The announcements, as library backend events
+  std::vector<ANNOUNCEMENT::LibraryBackendEvent> Announced() const
+  {
+    std::vector<ANNOUNCEMENT::LibraryBackendEvent> events;
+    for (const auto& announcement : m_announced)
+    {
+      if (const auto* event = std::get_if<ANNOUNCEMENT::LibraryBackendEvent>(&announcement))
+        events.push_back(*event);
+    }
+    return events;
+  }
+
+  CLibraryManager m_manager;
+  std::shared_ptr<CFakeLibraryBackend> m_backend{std::make_shared<CFakeLibraryBackend>(FAKE)};
+  std::vector<ANNOUNCEMENT::Announcement> m_announced;
+  CLibraryChanges m_changes{m_manager, std::chrono::milliseconds{0},
+                            [this](const ANNOUNCEMENT::Announcement& announcement)
+                            { m_announced.push_back(announcement); }};
+};
+} // namespace
+
+TEST_F(TestLibraryChanges, AChangedItemIsListedAgainAndAnnounced)
+{
+  m_changes.ItemsChanged(FAKE, {Movie("m1")});
+  m_changes.ItemsChanged(FAKE, {Movie("m1")});
+  EXPECT_TRUE(Announced().empty()) << "reports are combined until they are handled";
+  m_changes.Flush();
+
+  // One item through a call of its own
+  EXPECT_TRUE(m_backend->requests.empty());
+  ASSERT_EQ(1u, m_backend->itemsAsked.size());
+  EXPECT_EQ(Movie("m1"), m_backend->itemsAsked[0].first);
+  const auto events{Announced()};
+  ASSERT_EQ(1u, events.size());
+  const auto* update{std::get_if<LIBRARY::Update>(&events[0])};
+  ASSERT_NE(nullptr, update);
+  ASSERT_NE(nullptr, update->item);
+  EXPECT_EQ("media://backends/library.backend.fake/srv1/items/movie/m1", update->item->GetPath());
+  EXPECT_EQ(1, update->item->GetVideoInfoTag()->GetPlayCount());
+  EXPECT_EQ((std::vector<std::string>{"movie", "set"}), NamesOf(update->affected));
+  EXPECT_EQ(0, m_backend->learned);
+}
+
+TEST_F(TestLibraryChanges, SeveralChangedItemsAreListedAgainByTheirIds)
+{
+  auto second{std::make_shared<CFileItem>("Movie Two")};
+  MEDIA::SetReference(*second, Movie("m2"));
+  m_backend->listed.push_back(second);
+
+  m_changes.ItemsChanged(FAKE, {Movie("m1"), Movie("m2")});
+  m_changes.Flush();
+
+  EXPECT_TRUE(m_backend->itemsAsked.empty());
+  ASSERT_EQ(1u, m_backend->requests.size());
+  EXPECT_EQ((std::vector<std::string>{"m1", "m2"}), m_backend->requests[0].ids);
+  EXPECT_EQ(2u, Announced().size());
+}
+
+TEST_F(TestLibraryChanges, AChangedItemTheBackendCantListRefreshesWhatItAffects)
+{
+  m_backend->listed.clear();
+  m_changes.ItemsChanged(FAKE, {Movie("m1")});
+  m_changes.Flush();
+
+  const auto events{Announced()};
+  ASSERT_EQ(1u, events.size());
+  const auto* refresh{std::get_if<LIBRARY::Refresh>(&events[0])};
+  ASSERT_NE(nullptr, refresh);
+  EXPECT_EQ(FAKE, refresh->backend);
+  EXPECT_EQ((std::vector<std::string>{"movie", "set"}), NamesOf(refresh->affected));
+}
+
+TEST_F(TestLibraryChanges, AddedAndRemovedItemsMakeOneRefreshAndTheBackendLearnsAgain)
+{
+  const unsigned int changes{m_manager.GetChangeCount()};
+  m_changes.ItemsAdded(FAKE, {Movie("m2"), {FAKE, MEDIA::TYPE::EPISODE, "e1"}});
+  m_changes.ItemsRemoved(FAKE, {Movie("m3")});
+  m_changes.Flush();
+
+  const auto events{Announced()};
+  ASSERT_EQ(1u, events.size()) << "no event per removed item";
+  const auto* refresh{std::get_if<LIBRARY::Refresh>(&events[0])};
+  ASSERT_NE(nullptr, refresh);
+  EXPECT_EQ((std::vector<std::string>{"episode", "movie", "season", "set", "tvshow"}),
+            NamesOf(refresh->affected));
+  EXPECT_EQ(1, m_backend->learned);
+  EXPECT_GT(m_manager.GetChangeCount(), changes);
+}
+
+TEST_F(TestLibraryChanges, AnAddedItemAffectsEveryTypeHoldingIt)
+{
+  m_changes.ItemsAdded(FAKE, {{FAKE, MEDIA::TYPE::SONG, "s1"}});
+  m_changes.Flush();
+
+  const auto events{Announced()};
+  ASSERT_EQ(1u, events.size());
+  const auto* refresh{std::get_if<LIBRARY::Refresh>(&events[0])};
+  ASSERT_NE(nullptr, refresh);
+  EXPECT_EQ((std::vector<std::string>{"album", "artist", "song"}), NamesOf(refresh->affected))
+      << "an artist shows nothing of its songs, but may have gained or lost one";
+}
+
+TEST_F(TestLibraryChanges, AContentTypeOfItsOwnRefreshesTheWholeBackend)
+{
+  m_changes.ContentChanged(FAKE, "movies");
+  m_changes.ContentChanged(FAKE, "x-homevideos");
+  m_changes.Flush();
+
+  const auto events{Announced()};
+  ASSERT_EQ(1u, events.size());
+  const auto* refresh{std::get_if<LIBRARY::Refresh>(&events[0])};
+  ASSERT_NE(nullptr, refresh);
+  EXPECT_TRUE(refresh->affected.empty()) << "everything of the backend";
+}
+
+TEST_F(TestLibraryChanges, ReportsOfABackendThatIsGoneAreDropped)
+{
+  m_changes.ItemsChanged("library.backend.gone/srv1", {Movie("m1")});
+  m_changes.Flush();
+  EXPECT_TRUE(m_announced.empty());
+}

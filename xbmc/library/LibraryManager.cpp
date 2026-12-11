@@ -13,6 +13,7 @@
 #include "library/AddonBackends.h"
 #include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
+#include "library/LibraryChanges.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
@@ -87,7 +88,9 @@ std::optional<MEDIA::CLibraryQuery> QueryWithValue(const ListRequest& request)
 }
 } // namespace
 
-CLibraryManager::CLibraryManager() = default;
+CLibraryManager::CLibraryManager() : m_reports(std::make_unique<CLibraryChanges>(*this))
+{
+}
 
 CLibraryManager::~CLibraryManager() = default;
 
@@ -124,6 +127,7 @@ void CLibraryManager::StartAddonBackends(ADDON::CAddonMgr& addonMgr)
 {
   m_addonBackends = std::make_unique<CAddonBackends>(addonMgr, *this);
   m_addonBackends->Start();
+  m_reports->Start();
 }
 
 void CLibraryManager::StopAddonBackends()
@@ -197,7 +201,7 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
     if (!contentType.empty() && !backend->Serves(contentType))
       continue;
     CFileItemList backendItems;
-    if (!backend->List(each, backendItems))
+    if (!ListFrom(*backend, each, backendItems))
       continue;
     ++answered;
     for (const auto& item : backendItems)
@@ -227,6 +231,13 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
 {
   const std::shared_ptr<ILibraryBackend> backend{GetBackend(reference.backend)};
   return backend ? backend->GetItem(reference, details) : nullptr;
+}
+
+bool CLibraryManager::ListFrom(ILibraryBackend& backend,
+                               const ListRequest& request,
+                               CFileItemList& items) const
+{
+  return backend.List(request, items);
 }
 
 std::string CLibraryManager::ChildrenPathOf(const CFileItem& item)

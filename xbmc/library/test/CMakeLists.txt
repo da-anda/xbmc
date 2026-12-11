@@ -1,5 +1,6 @@
 set(SOURCES TestAddonBackend.cpp
             TestDatabaseBackend.cpp
+            TestLibraryChanges.cpp
             TestLibraryManager.cpp
             TestMediaPath.cpp)
 
