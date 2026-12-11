@@ -22,6 +22,7 @@
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "utils/ArtTypes.h"
+#include "utils/DefaultArt.h"
 #include "utils/ItemProperties.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
@@ -281,6 +282,39 @@ bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
   items.SetContent(ContentOf(request->kind));
   return true;
 }
+/*!
+ * \brief Lists what a backend offers to choose from for an art type of one of its items. Images
+ * keep their paths and show themselves; folders get their art choices path.
+ */
+bool ListArtChoices(const CMediaPath& path, CFileItemList& items)
+{
+  const MEDIA::ItemReference reference{path.GetBackend(), MEDIA::MediaType::Of(path.GetType()),
+                                       path.GetId()};
+  CFileItemList choices;
+  if (!CServiceBroker::GetLibraryManager().GetArtChoices(reference, path.GetArtType(),
+                                                         path.GetArtFolder(), choices))
+    return false;
+
+  for (const auto& choice : choices)
+  {
+    if (choice->GetPath().empty())
+      continue;
+    if (choice->IsFolder())
+    {
+      choice->SetPath(CMediaPath::ArtChoicesPath(reference, path.GetArtType(), choice->GetPath()));
+    }
+    else
+    {
+      if (!choice->HasArt(ART::TYPE::THUMB))
+        choice->SetArt(ART::TYPE::THUMB, choice->GetPath());
+      choice->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
+      if (choice->GetLabel().empty())
+        choice->SetLabel(Localized(13513));
+    }
+    items.Add(choice);
+  }
+  return true;
+}
 } // namespace
 
 std::string CMediaDirectory::LabelOf(std::string_view name)
@@ -400,6 +434,9 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
       ShowItemOf(*path, items);
       return true;
     }
+
+    case CMediaPath::Level::ART_CHOICES:
+      return ListArtChoices(*path, items);
 
     default:
       return false;

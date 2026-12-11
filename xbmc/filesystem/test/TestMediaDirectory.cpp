@@ -416,3 +416,25 @@ TEST_F(TestMediaDirectory, AnUnavailableBackendStaysListedMarkedUnavailable)
   EXPECT_FALSE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", movies));
   EXPECT_TRUE(m_backend->requests.empty()) << "an unavailable backend isn't asked";
 }
+
+TEST_F(TestMediaDirectory, ArtChoicesAreAskedFromTheBackend)
+{
+  m_backend->artChoices = {"http://server/p1.jpg"};
+  m_backend->artFolders = {"tmdb/2"};
+  CFileItemList items;
+  ASSERT_TRUE(
+      List(CMediaPath::ArtChoicesPath({BACKEND, MEDIA::TYPE::MOVIE, "m1"}, "poster"), items));
+  EXPECT_EQ((std::pair<std::string, std::string>{"poster", ""}), m_backend->artChoicesAsked.at(0));
+  ASSERT_EQ(2, items.Size());
+  EXPECT_EQ("http://server/p1.jpg", items[0]->GetPath());
+  EXPECT_EQ("http://server/p1.jpg", items[0]->GetArt("thumb"));
+  EXPECT_TRUE(items[1]->IsFolder());
+  EXPECT_EQ(CMediaPath::ArtChoicesPath({BACKEND, MEDIA::TYPE::MOVIE, "m1"}, "poster", "tmdb/2"),
+            items[1]->GetPath());
+
+  const std::string folder{items[1]->GetPath()};
+  items.Clear();
+  ASSERT_TRUE(List(folder, items));
+  EXPECT_EQ((std::pair<std::string, std::string>{"poster", "tmdb/2"}),
+            m_backend->artChoicesAsked.at(1));
+}

@@ -174,6 +174,29 @@ public:
    */
   bool UpdateItem(const CFileItem& item, const ItemChanges& changes) const;
 
+  /*!
+   * \brief The art types the backend of an item keeps for it, for the user to choose images of.
+   * Waits for the backend.
+   */
+  std::vector<std::string> GetArtTypes(const CFileItem& item) const;
+
+  /*!
+   * \brief What the backend of an item can do with an art type of it besides storing an image it
+   * offers.
+   * \param artType empty before the user chose an art type; only ArtOptions::addArtType applies then
+   */
+  ArtOptions GetArtOptions(const CFileItem& item, const std::string& artType) const;
+
+  /*!
+   * \brief Lists what the backend of an item offers to choose from for an art type of it, as
+   * ILibraryBackend::GetArtChoices() does. Waits for the backend.
+   * \return false if the item has no such backend, or the backend failed
+   */
+  bool GetArtChoices(const MEDIA::ItemReference& reference,
+                     const std::string& artType,
+                     const std::string& folder,
+                     CFileItemList& choices) const;
+
 private:
   mutable CCriticalSection m_lock;
   std::vector<std::shared_ptr<ILibraryBackend>> m_backends;

@@ -51,6 +51,32 @@ public:
     updates.emplace_back(reference, changes);
     return storesChanges;
   }
+  std::vector<std::string> GetArtTypes(const MEDIA::ItemReference& reference) override
+  {
+    return artTypes;
+  }
+  ArtOptions GetArtOptions(const MEDIA::ItemReference& reference,
+                           const std::string& artType) const override
+  {
+    return artOptions;
+  }
+  bool GetArtChoices(const MEDIA::ItemReference& reference,
+                     const std::string& artType,
+                     const std::string& folder,
+                     CFileItemList& choices) override
+  {
+    artChoicesAsked.emplace_back(artType, folder);
+    for (const std::string& image : artChoices)
+      choices.Add(std::make_shared<CFileItem>(image, false));
+    for (const std::string& id : artFolders)
+    {
+      const auto choice{std::make_shared<CFileItem>()};
+      choice->SetPath(id);
+      choice->SetFolder(true);
+      choices.Add(choice);
+    }
+    return true;
+  }
   bool List(const ListRequest& request, CFileItemList& items) override
   {
     requests.push_back(request);
@@ -106,6 +132,13 @@ public:
   bool available{true};
   std::set<MEDIA::Capability> capabilities;
   std::set<MEDIA::Capability> stored;
+  std::vector<std::string> artTypes;
+  ArtOptions artOptions;
+  std::vector<std::string> artChoices;
+  //! The ids of the folders of more choices GetArtChoices() lists after the images
+  std::vector<std::string> artFolders;
+  //! The art type and folder GetArtChoices() was asked for
+  std::vector<std::pair<std::string, std::string>> artChoicesAsked;
   //! What UpdateItem() answers, and what it was asked to store
   bool storesChanges{true};
   std::vector<std::pair<MEDIA::ItemReference, ItemChanges>> updates;
