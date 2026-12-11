@@ -8,8 +8,10 @@
 
 #pragma once
 
+#include "XBDateTime.h"
 #include "library/LibraryNode.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 
 #include <algorithm>
 #include <array>
@@ -38,6 +40,20 @@ enum class Content
   MOVIE_SETS,
   TV_SHOWS,
   MUSIC_VIDEOS,
+};
+
+//! \brief A change to a library item; what is empty stays as it is.
+struct ItemChanges
+{
+  std::optional<int> playCount;
+  std::optional<CDateTime> lastPlayed;
+  struct Resume
+  {
+    //! In seconds; 0 clears the resume point
+    double position{0.0};
+    double total{0.0};
+  };
+  std::optional<Resume> resume;
 };
 
 /*!
@@ -74,6 +90,21 @@ public:
    * \brief Asks itself again what content it has, after items were added or removed.
    */
   virtual void LearnContent() {}
+
+  /*!
+   * \brief Whether it stores what a capability changes. If it doesn't store the play state, its
+   * items have none: Kodi keeps none for them and ignores what it lists.
+   */
+  virtual bool Stores(MEDIA::Capability capability) const { return false; }
+
+  /*!
+   * \brief Stores a change to one of its items.
+   * \return false if it doesn't store such changes, or storing failed
+   */
+  virtual bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes)
+  {
+    return false;
+  }
 
   /*!
    * \brief The content types it can serve: Kodi's are the sections of media:// ("movies",
