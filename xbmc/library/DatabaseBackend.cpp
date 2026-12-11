@@ -17,6 +17,7 @@
 #include "interfaces/AnnouncementManager.h"
 #include "library/LibraryChanges.h"
 #include "library/MediaPath.h"
+#include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryDatabase.h"
@@ -26,11 +27,14 @@
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "utils/StringUtils.h"
+#include "utils/Variant.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoInfoTag.h"
 
 #include <charconv>
+#include <map>
 #include <memory>
+#include <set>
 #include <variant>
 #include <vector>
 
@@ -38,6 +42,36 @@ namespace KODI::LIBRARIES
 {
 namespace
 {
+/*!
+ * What of an item an announced update changed, as far as it says: a play count, or the properties
+ * it names as JSON-RPC does. Empty for anything.
+ */
+std::set<MEDIA::Capability> AspectsOf(const ANNOUNCEMENT::EVENT::LIBRARY::Update& update)
+{
+  using enum MEDIA::Capability;
+  static const std::map<std::string, MEDIA::Capability, std::less<>> NAMES{
+      {"playcount", PLAY_STATE},   {"lastplayed", PLAY_STATE}, {"resume", RESUME},
+      {"userrating", USER_RATING}, {"art", CHOOSE_ART},        {"title", EDIT_DETAILS},
+      {"sorttitle", EDIT_DETAILS},
+  };
+  std::set<MEDIA::Capability> aspects;
+  if (update.playCount)
+    aspects.insert(PLAY_STATE);
+  if (update.properties && update.properties->isObject())
+  {
+    for (auto it = update.properties->begin_map(); it != update.properties->end_map(); ++it)
+    {
+      const auto name{NAMES.find(it->first)};
+      if (name == NAMES.end())
+        return {};
+      aspects.insert(name->second);
+    }
+  }
+  else if (!update.playCount)
+    return {};
+  return aspects;
+}
+
 //! The group a listing of a kind of item is, or NONE for the items themselves
 std::optional<MEDIA::LIBRARY_QUERY::GROUP> GroupOf(const Kind& kind, MEDIA::TYPE of)
 {
@@ -203,7 +237,8 @@ void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
     else if (update->added)
       changes->ItemsAdded(m_id, {{m_id, update->type, std::to_string(update->id)}});
     else
-      changes->ItemsChanged(m_id, {{m_id, update->type, std::to_string(update->id)}});
+      changes->ItemsChanged(m_id, {{m_id, update->type, std::to_string(update->id)}},
+                            AspectsOf(*update));
   }
   else if (const auto* remove = std::get_if<LIBRARY::Remove>(&event))
     changes->ItemsRemoved(m_id, {{m_id, remove->type, std::to_string(remove->id)}});

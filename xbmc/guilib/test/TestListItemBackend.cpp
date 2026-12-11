@@ -17,6 +17,10 @@
 #include "music/tags/MusicInfoTag.h"
 #include "video/VideoInfoTag.h"
 
+#include <chrono>
+#include <string>
+#include <thread>
+
 #include <gtest/gtest.h>
 
 using namespace KODI;
@@ -111,4 +115,33 @@ TEST(TestListItemBackend, TheLibraryPathOfABackendItemIsItsIdentity)
   MEDIA::SetReference(set, {"library.backend.fake/1", MEDIA::TYPE::VIDEO_COLLECTION, "s1"});
   EXPECT_EQ("media://backends/library.backend.fake/1/items/set/s1/",
             Label(set, LISTITEM_LIBRARY_PATH));
+}
+
+TEST(TestListItemBackend, AnItemShowsItIsUpdatingOnlyOnceItTakes)
+{
+  auto& manager{CServiceBroker::GetLibraryManager()};
+  const auto backend{
+      std::make_shared<LIBRARIES::TEST::CFakeLibraryBackend>("library.backend.fake/3")};
+  manager.Register(backend);
+  CFileItem item{"media://backends/library.backend.fake/3/items/movie/m1", false};
+  MEDIA::SetReference(item, {"library.backend.fake/3", MEDIA::TYPE::MOVIE, "m1"});
+  LIBRARIES::ItemChanges changes;
+  changes.userRating = 7;
+  ASSERT_TRUE(manager.UpdateItem(item, changes));
+
+  const auto isUpdating{[&item](const std::string& aspect)
+                        {
+                          bool value{false};
+                          EXPECT_TRUE(CLibraryGUIInfo{}.GetBool(
+                              value, &item, 0, CGUIInfo(LISTITEM_IS_UPDATING, aspect)));
+                          return value;
+                        }};
+  EXPECT_FALSE(isUpdating("userrating")) << "not before a quarter of a second";
+  std::this_thread::sleep_for(std::chrono::milliseconds{300});
+  const bool rating{isUpdating("userrating")};
+  const bool art{isUpdating("chooseart")};
+  manager.Unregister("library.backend.fake/3");
+
+  EXPECT_TRUE(rating);
+  EXPECT_FALSE(art);
 }

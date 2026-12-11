@@ -8208,6 +8208,16 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///     <p><hr>
 ///     @skinning_v23 **[New Infolabel]** \link ListItem_LibraryPath `ListItem.LibraryPath`\endlink
 ///   }
+///   \table_row3{   <b>`ListItem.IsUpdating(aspect)`</b>,
+///                  \anchor ListItem_IsUpdating
+///                  _boolean_,
+///     @return **True** while a change of the selected item's aspect waits for its library backend:
+///     written\, but not reported back yet. Aspects are named as library backend add-ons declare
+///     them: `playstate`\, `userrating`\, `chooseart`\, `editdetails`\, `refresh`\, `delete`. A
+///     change the backend answers within a quarter of a second isn't shown.
+///     <p><hr>
+///     @skinning_v23 **[New Boolean Condition]** \link ListItem_IsUpdating `ListItem.IsUpdating(aspect)`\endlink
+///   }
 ///   \table_row3{   <b>`ListItem.IsDefaultVideoVersionName`</b>,
 ///                  \anchor ListItem_IsDefaultVideoVersionName
 ///                  _boolean_,
@@ -8271,7 +8281,7 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///
 /// -----------------------------------------------------------------------------
 // clang-format off
-constexpr std::array<InfoMap, 250> listitem_labels = {{
+constexpr std::array<InfoMap, 251> listitem_labels = {{
     {"thumb",                         LISTITEM_THUMB},
     {"icon",                          LISTITEM_ICON},
     {"actualicon",                    LISTITEM_ACTUAL_ICON},
@@ -8514,6 +8524,7 @@ constexpr std::array<InfoMap, 250> listitem_labels = {{
     {"backendname",                   LISTITEM_BACKEND_NAME},
     {"backendicon",                   LISTITEM_BACKEND_ICON},
     {"librarypath",                   LISTITEM_LIBRARY_PATH},
+    {"isupdating",                    LISTITEM_IS_UPDATING},
     {"isdefaultvideoversionname",     LISTITEM_ISDEFAULTVIDEOVERSION_NAME},
     {"pvrclientname",                 LISTITEM_PVR_CLIENT_NAME},
     {"pvrinstancename",               LISTITEM_PVR_INSTANCE_NAME},
@@ -12236,7 +12247,8 @@ int CGUIInfoManager::TranslateListItem(const Property& cat,
       data3 = ART::TYPE::FANART;
     }
     else if (prop.Name() == "property" || prop.Name() == "art" || prop.Name() == "rating" ||
-             prop.Name() == "votes" || prop.Name() == "ratingandvotes" || prop.Name() == "uniqueid")
+             prop.Name() == "votes" || prop.Name() == "ratingandvotes" ||
+             prop.Name() == "uniqueid" || prop.Name() == "isupdating")
     {
       data3 = prop.param();
     }
