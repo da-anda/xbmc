@@ -27,6 +27,7 @@
 
 #include <map>
 #include <mutex>
+#include <optional>
 
 using namespace std::chrono_literals;
 
@@ -82,6 +83,40 @@ std::vector<String> NamesOf(const std::set<KODI::LIBRARIES::Detail>& details)
  * \brief Kodi's side of a registered backend: queues Kodi's calls for the thread that serves the
  * backend, and waits for the answer.
  */
+/*!
+ * \brief An update() call Kodi waits for.
+ */
+class UpdateCall : public AddonClass
+{
+public:
+  UpdateCall(const KODI::MEDIA::ItemReference& reference,
+             const KODI::LIBRARIES::ItemChanges& changes)
+    : reference(new Reference(KODI::MEDIA::NameOf(reference.type), reference.id)),
+      changes(new ItemChanges(changes))
+  {
+  }
+
+  void Finish(bool stored)
+  {
+    m_stored = stored;
+    m_finished.Set();
+  }
+  //! Nullopt if the call didn't finish within \p timeout
+  std::optional<bool> Wait(std::chrono::milliseconds timeout)
+  {
+    if (!m_finished.Wait(timeout))
+      return std::nullopt;
+    return m_stored;
+  }
+
+  AddonClass::Ref<Reference> reference;
+  AddonClass::Ref<ItemChanges> changes;
+
+private:
+  CEvent m_finished{true};
+  bool m_stored{false};
+};
+
 class CBackendConnection : public KODI::LIBRARIES::IAddonBackendConnection
 {
 public:
@@ -142,6 +177,30 @@ public:
     return nullptr;
   }
 
+  bool Update(const std::string& backendId,
+              const KODI::MEDIA::ItemReference& reference,
+              const KODI::LIBRARIES::ItemChanges& changes) override
+  {
+    AddonClass::Ref<UpdateCall> call{new UpdateCall(reference, changes)};
+    {
+      std::unique_lock lock(m_lock);
+      if (!m_backend ||
+          !m_backend->Queue(new CallbackFunction<Backend, AddonClass::Ref<UpdateCall>>(
+              m_backend, &Backend::CallUpdate, call)))
+        return false;
+    }
+
+    for (auto waited = 0ms; waited < CALL_TIMEOUT; waited += 100ms)
+    {
+      if (const auto stored{call->Wait(100ms)})
+        return *stored;
+      if (!IsConnected())
+        break;
+    }
+    CLog::Log(LOGWARNING, "Library backend {} didn't store a change in time", backendId);
+    return false;
+  }
+
   void Detach()
   {
     std::unique_lock lock(m_lock);
@@ -170,6 +229,27 @@ Sort::Sort(const String& field, bool descending) : m_field(field), m_descending(
 }
 
 Sort::~Sort() = default;
+
+ItemChanges::ItemChanges(KODI::LIBRARIES::ItemChanges changes) : m_changes(std::move(changes))
+{
+}
+
+ItemChanges::~ItemChanges() = default;
+
+String ItemChanges::getLastPlayed() const
+{
+  return m_changes.lastPlayed ? m_changes.lastPlayed->GetAsW3CDateTime() : String{};
+}
+
+double ItemChanges::getResumePosition() const
+{
+  return m_changes.resume ? m_changes.resume->position : 0.0;
+}
+
+double ItemChanges::getResumeTotal() const
+{
+  return m_changes.resume ? m_changes.resume->total : 0.0;
+}
 
 Item::Item(const String& id, const String& type)
   : m_item(std::make_shared<CFileItem>()),
@@ -367,6 +447,11 @@ void Backend::getItem(ItemRequest* request)
   throw UnimplementedException("Backend", "getItem");
 }
 
+void Backend::update(Reference* reference, ItemChanges* changes)
+{
+  throw UnimplementedException("Backend", "update");
+}
+
 void Backend::serve()
 {
   if (!m_monitor)
@@ -506,6 +591,25 @@ void Backend::CallGetItem(ItemRequest* request)
   {
     CLog::Log(LOGERROR, "Library backend {} failed to give an item", m_addonId);
     request->Finish(false);
+  }
+}
+
+void Backend::CallUpdate(UpdateCall* call)
+{
+  try
+  {
+    update(call->reference, call->changes);
+    call->Finish(true);
+  }
+  catch (const XbmcCommons::Exception& e)
+  {
+    e.LogThrowMessage();
+    call->Finish(false);
+  }
+  catch (...)
+  {
+    CLog::Log(LOGERROR, "Library backend {} failed to store a change", m_addonId);
+    call->Finish(false);
   }
 }
 

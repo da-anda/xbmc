@@ -58,6 +58,8 @@ namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; }
 %nodefaultctor XBMCAddon::kodilibrary::ListRequest;
 %nodefaultctor XBMCAddon::kodilibrary::ItemRequest;
 
+%nodefaultctor XBMCAddon::kodilibrary::ItemChanges;
+
 %include "interfaces/legacy/LibraryBackend.h"
 
 %rename ("register") XBMCAddon::kodilibrary::register_;

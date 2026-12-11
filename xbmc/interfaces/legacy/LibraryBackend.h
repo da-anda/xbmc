@@ -16,6 +16,7 @@
 #include "Monitor.h"
 
 #ifndef SWIG
+#include "library/ILibraryBackend.h"
 #include "library/LibraryNode.h"
 #include "threads/CriticalSection.h"
 #include "threads/Event.h"
@@ -36,6 +37,7 @@ namespace kodilibrary
 {
 #ifndef SWIG
 class CBackendConnection;
+class UpdateCall;
 #endif
 
 /*!
@@ -72,6 +74,35 @@ public:
 private:
   String m_field;
   bool m_descending;
+};
+
+/*!
+ * \brief kodilibrary.ItemChanges: what changed of a library item; Kodi creates it for
+ * Backend.update(). A value that didn't change isn't there (has...() is False).
+ */
+class ItemChanges : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit ItemChanges(KODI::LIBRARIES::ItemChanges changes);
+#endif
+  ~ItemChanges() override;
+
+  bool hasPlayCount() const { return m_changes.playCount.has_value(); }
+  int getPlayCount() const { return m_changes.playCount.value_or(0); }
+  bool hasLastPlayed() const { return m_changes.lastPlayed.has_value(); }
+  //! The date and time last played, W3C format (as InfoTagVideo.getLastPlayedAsW3C())
+  String getLastPlayed() const;
+  bool hasResumePoint() const { return m_changes.resume.has_value(); }
+  //! The resume position in seconds; 0 clears the resume point
+  double getResumePosition() const;
+  //! The total time in seconds
+  double getResumeTotal() const;
+
+#ifndef SWIG
+private:
+  KODI::LIBRARIES::ItemChanges m_changes;
+#endif
 };
 
 /*!
@@ -251,6 +282,13 @@ public:
   void notifyState(bool online);
 
   /*!
+   * Stores what changed of one of its items, for the capabilities the add-on declares it stores
+   * ("playstate": play count, last played, resume point). Raise an exception if it can't be
+   * stored; without an override, nothing is.
+   */
+  virtual void update(Reference* reference, ItemChanges* changes);
+
+  /*!
    * Answers Kodi's calls until Kodi stops the add-on, then disconnects the backend. Calls wait
    * while the add-on doesn't serve.
    */
@@ -265,6 +303,9 @@ public:
   void CallList(ListRequest* request);
   //! \brief Runs getItem() for a call from Kodi; on the thread that serves.
   void CallGetItem(ItemRequest* request);
+
+  //! \brief Runs update() for a call from Kodi; on the thread that serves.
+  void CallUpdate(UpdateCall* call);
 
 private:
   void Disconnect();

@@ -54,6 +54,23 @@ std::vector<std::string> DeclaredContentTypes(const ADDON::IAddon& addon)
     CLog::Log(LOGWARNING, "Library backend {} declares no content type it serves", addon.ID());
   return types;
 }
+
+constexpr char CAPABILITY_ELEMENT[] = "capability";
+constexpr char CAPABILITY_TYPE[] = "capability@type";
+
+//! What an add-on stores itself, as its extension's capability elements declare
+std::set<MEDIA::Capability> DeclaredStored(const ADDON::IAddon& addon)
+{
+  const auto* info{dynamic_cast<const ADDON::CAddon*>(&addon)};
+  const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
+  std::vector<std::string> ignored;
+  std::set<MEDIA::Capability> stored{type ? CAddonBackends::StoredOf(*type, ignored)
+                                          : std::set<MEDIA::Capability>{}};
+  if (!ignored.empty())
+    CLog::Log(LOGDEBUG, "Library backend {} declares capabilities Kodi doesn't ask it for: {}",
+              addon.ID(), StringUtils::Join(ignored, " "));
+  return stored;
+}
 } // namespace
 
 std::vector<std::string> CAddonBackends::ContentTypesOf(std::string_view declared,
@@ -70,6 +87,25 @@ std::vector<std::string> CAddonBackends::ContentTypesOf(std::string_view declare
       unknown.push_back(name);
   }
   return types;
+}
+
+std::set<MEDIA::Capability> CAddonBackends::StoredOf(const ADDON::CAddonExtensions& extension,
+                                                     std::vector<std::string>& ignored)
+{
+  std::set<MEDIA::Capability> stored;
+  for (const auto& [element, values] : extension.GetValues())
+  {
+    if (element != CAPABILITY_ELEMENT)
+      continue;
+    const std::string name{values.GetValue(CAPABILITY_TYPE).asString()};
+    if (name.empty())
+      continue;
+    if (MEDIA::CapabilityFromName(name) == MEDIA::Capability::PLAY_STATE)
+      stored.insert(MEDIA::Capability::PLAY_STATE);
+    else
+      ignored.push_back(name);
+  }
+  return stored;
 }
 
 CAddonBackends::CAddonBackends(ADDON::CAddonMgr& addonMgr, CLibraryManager& manager)
@@ -119,7 +155,8 @@ void CAddonBackends::Add(const std::shared_ptr<ADDON::IAddon>& addon)
   const auto known{declared.find(addon->ID())};
   const std::string instance{known != declared.end() ? known->second : DEFAULT_INSTANCE};
   auto backend{std::make_shared<CAddonBackend>(addon->ID(), instance, addon->Name(), addon->Icon(),
-                                               DeclaredContentTypes(*addon))};
+                                               DeclaredContentTypes(*addon),
+                                               DeclaredStored(*addon))};
   {
     std::unique_lock lock(m_lock);
     if (const auto it{m_backends.find(addon->ID())}; it != m_backends.end())
@@ -166,9 +203,9 @@ bool CAddonBackends::Connect(const std::string& addonId,
     SaveDeclaredIds(ids);
 
     m_manager.Unregister(registered.backend->GetId());
-    registered.backend = std::make_shared<CAddonBackend>(addonId, instanceId, registered.name,
-                                                         registered.backend->GetIcon(),
-                                                         registered.backend->GetContentTypes());
+    registered.backend = std::make_shared<CAddonBackend>(
+        addonId, instanceId, registered.name, registered.backend->GetIcon(),
+        registered.backend->GetContentTypes(), registered.backend->GetStored());
     m_manager.Register(registered.backend);
     CLog::Log(LOGINFO, "Library backend {} declares the instance id {}", addonId, instanceId);
   }

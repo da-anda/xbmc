@@ -8,6 +8,7 @@
 
 #include "AddonBackend.h"
 
+#include "FileItem.h"
 #include "FileItemList.h"
 #include "library/MediaPath.h"
 
@@ -41,12 +42,53 @@ CAddonBackend::CAddonBackend(const std::string& addonId,
                              const std::string& instance,
                              std::string name,
                              std::string icon,
-                             std::vector<std::string> contentTypes)
+                             std::vector<std::string> contentTypes,
+                             std::set<MEDIA::Capability> stored)
   : m_id(addonId + "/" + instance),
     m_name(std::move(name)),
     m_icon(std::move(icon)),
-    m_contentTypes(std::move(contentTypes))
+    m_contentTypes(std::move(contentTypes)),
+    m_stored(std::move(stored))
 {
+}
+
+bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) const
+{
+  if (item.IsDeleted())
+    return false;
+  // A folder is marked through its items
+  switch (capability)
+  {
+    case MEDIA::Capability::PLAY_STATE:
+      return Stores(capability);
+    case MEDIA::Capability::RESUME:
+      return Stores(capability) && !item.IsFolder();
+    default:
+      return false;
+  }
+}
+
+bool CAddonBackend::Stores(MEDIA::Capability capability) const
+{
+  // "playstate" covers the play count, last played date and resume point
+  switch (capability)
+  {
+    case MEDIA::Capability::PLAY_STATE:
+    case MEDIA::Capability::RESUME:
+      return m_stored.contains(MEDIA::Capability::PLAY_STATE);
+    default:
+      return false;
+  }
+}
+
+bool CAddonBackend::UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes)
+{
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  return connection && connection->Update(m_id, reference, changes);
 }
 
 bool CAddonBackend::List(const ListRequest& request, CFileItemList& items)

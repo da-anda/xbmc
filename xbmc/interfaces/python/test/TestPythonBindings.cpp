@@ -512,3 +512,18 @@ TEST(TestLibraryBackendBinding, AnItemRequestTellsTheDetailsWanted)
           "library.backend.test/srv1", {KODI::LIBRARIES::Detail::UNIQUE_IDS}));
   EXPECT_EQ((std::vector<std::string>{"uniqueid"}), item->getDetails());
 }
+
+TEST(TestLibraryBackendBinding, ItemChangesTellWhatChanged)
+{
+  KODI::LIBRARIES::ItemChanges changes;
+  changes.playCount = 2;
+  changes.resume = {{0.0, 0.0}};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ItemChanges> python(
+      new XBMCAddon::kodilibrary::ItemChanges(changes));
+
+  EXPECT_TRUE(python->hasPlayCount());
+  EXPECT_EQ(2, python->getPlayCount());
+  EXPECT_FALSE(python->hasLastPlayed());
+  EXPECT_TRUE(python->hasResumePoint());
+  EXPECT_EQ(0.0, python->getResumePosition());
+}
