@@ -32,6 +32,8 @@ public:
   bool SetItem(CFileItem* item);
   void SetAlbum(const CAlbum& album, const std::string &path);
   void SetArtist(const CArtist& artist, const std::string &path);
+  //! Shows the dialog's item as an item of a library backend, with its children
+  void SetBackendItem(const CFileItemList& children);
   bool HasUpdatedUserrating() const { return m_hasUpdatedUserrating; }
   bool HasRefreshed() const { return m_hasRefreshed; }
 
