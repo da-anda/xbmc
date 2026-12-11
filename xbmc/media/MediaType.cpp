@@ -58,24 +58,27 @@ constexpr std::array<MediaTypeInfo, 19> MEDIA_TYPES{{
     {TYPE::WRITER,           "writer",       CONTENT::WRITERS,       false,     0},
 }};
 
-//! Which item types an item of a type may hold, and what of them it shows as its own, such as
-//! a season how many of its episodes are watched. A type holding others is a collection.
+//! Which item types an item of a type may hold, what of them it shows as its own, such as a
+//! season how many of its episodes are watched, and which of its art types they show when they have
+//! none of their own, space-separated, as the local databases do. A type holding others is a
+//! collection.
 struct Holds
 {
   TYPE holder;
   TYPE held;
   bool showsProgress;
+  std::string_view art;
 };
 
 constexpr std::array<Holds, 8> HOLDS{{
-    {TYPE::TV_SHOW,          TYPE::SEASON,      true},
-    {TYPE::TV_SHOW,          TYPE::EPISODE,     true},
-    {TYPE::SEASON,           TYPE::EPISODE,     true},
-    {TYPE::VIDEO_COLLECTION, TYPE::MOVIE,       true},
-    {TYPE::ALBUM,            TYPE::SONG,        true},
-    {TYPE::ARTIST,           TYPE::ALBUM,       false},
-    {TYPE::ARTIST,           TYPE::SONG,        false},
-    {TYPE::ARTIST,           TYPE::MUSIC_VIDEO, false},
+    {TYPE::TV_SHOW,          TYPE::SEASON,      true,  "fanart"},
+    {TYPE::TV_SHOW,          TYPE::EPISODE,     true,  "fanart"},
+    {TYPE::SEASON,           TYPE::EPISODE,     true,  "fanart"},
+    {TYPE::VIDEO_COLLECTION, TYPE::MOVIE,       true,  ""},
+    {TYPE::ALBUM,            TYPE::SONG,        true,  "thumb"},
+    {TYPE::ARTIST,           TYPE::ALBUM,       false, "fanart"},
+    {TYPE::ARTIST,           TYPE::SONG,        false, "fanart"},
+    {TYPE::ARTIST,           TYPE::MUSIC_VIDEO, false, "fanart"},
 }};
 // clang-format on
 
@@ -137,6 +140,27 @@ bool IsMedia(TYPE type)
 bool IsContainer(TYPE type)
 {
   return std::ranges::any_of(HOLDS, [type](const Holds& holds) { return holds.holder == type; });
+}
+
+bool LendsArt(TYPE holder, TYPE held, std::string_view artType)
+{
+  return std::ranges::any_of(HOLDS,
+                             [holder, held, artType](const Holds& holds)
+                             {
+                               if (holds.holder != holder || holds.held != held)
+                                 return false;
+                               std::string_view art{holds.art};
+                               while (!art.empty())
+                               {
+                                 const size_t end{art.find(' ')};
+                                 if (art.substr(0, end) == artType)
+                                   return true;
+                                 if (end == std::string_view::npos)
+                                   break;
+                                 art.remove_prefix(end + 1);
+                               }
+                               return false;
+                             });
 }
 
 std::vector<TYPE> ParentsOf(TYPE type)

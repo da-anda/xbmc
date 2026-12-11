@@ -74,6 +74,12 @@ bool IsContainer(TYPE type);
 //! \brief The types that may hold an item of this type, as a season and a TV show hold episodes.
 std::vector<TYPE> ParentsOf(TYPE type);
 
+/*!
+ * \brief Whether an item of type \p held without art of a type shows that art of its holder of type
+ * \p holder instead, as a song without a thumb shows its album's.
+ */
+bool LendsArt(TYPE holder, TYPE held, std::string_view artType);
+
 //! \brief The localized name of a media type as a heading, e.g. "Movie". Empty for the others.
 std::string GetCapitalLocalization(TYPE type);
 
