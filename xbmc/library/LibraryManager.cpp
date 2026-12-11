@@ -328,6 +328,21 @@ std::optional<int> CLibraryManager::CountArtistsInRole(const std::string& role) 
 
 namespace
 {
+//! What a change changes, by the capability that changes it
+std::set<MEDIA::Capability> AspectsOf(const ItemChanges& changes)
+{
+  std::set<MEDIA::Capability> aspects;
+  if (changes.HasPlayState())
+    aspects.insert({MEDIA::Capability::PLAY_STATE, MEDIA::Capability::RESUME});
+  if (changes.userRating)
+    aspects.insert(MEDIA::Capability::USER_RATING);
+  if (!changes.art.empty())
+    aspects.insert(MEDIA::Capability::CHOOSE_ART);
+  if (changes.title || changes.sortTitle)
+    aspects.insert(MEDIA::Capability::EDIT_DETAILS);
+  return aspects;
+}
+
 std::shared_ptr<ILibraryBackend> BackendOf(const CLibraryManager& manager,
                                            const std::optional<MEDIA::ItemReference>& reference)
 {
@@ -351,8 +366,11 @@ bool CLibraryManager::UpdateItem(const CFileItem& item, const ItemChanges& chang
   if (!backend)
     return false;
 
+  const std::set<MEDIA::Capability> aspects{AspectsOf(changes)};
+  m_reports->BeginWrite(*reference, aspects);
   if (backend->UpdateItem(*reference, changes))
     return true;
+  m_reports->EndWrite(*reference, aspects);
   CLog::Log(LOGWARNING, "Library backend {} didn't store a change to {} {}", backend->GetId(),
             MEDIA::NameOf(reference->type), reference->id);
   return false;
@@ -387,8 +405,10 @@ bool CLibraryManager::RefreshItem(const CFileItem& item) const
   const auto backend{BackendOf(*this, reference)};
   if (!backend)
     return false;
+  m_reports->BeginWrite(*reference, {MEDIA::Capability::REFRESH});
   if (backend->RefreshItem(*reference))
     return true;
+  m_reports->EndWrite(*reference, {MEDIA::Capability::REFRESH});
   CLog::Log(LOGWARNING, "Library backend {} didn't refresh {} {}", backend->GetId(),
             MEDIA::NameOf(reference->type), reference->id);
   return false;
@@ -400,11 +420,21 @@ bool CLibraryManager::RemoveItem(const CFileItem& item) const
   const auto backend{BackendOf(*this, reference)};
   if (!backend)
     return false;
+  m_reports->BeginWrite(*reference, {MEDIA::Capability::DELETE});
   if (backend->RemoveItem(*reference))
     return true;
+  m_reports->EndWrite(*reference, {MEDIA::Capability::DELETE});
   CLog::Log(LOGWARNING, "Library backend {} didn't remove {} {}", backend->GetId(),
             MEDIA::NameOf(reference->type), reference->id);
   return false;
+}
+
+bool CLibraryManager::IsUpdating(const CFileItem& item,
+                                 MEDIA::Capability aspect,
+                                 std::chrono::milliseconds after) const
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  return reference && !reference->IsLocal() && m_reports->IsWriting(*reference, aspect, after);
 }
 
 } // namespace KODI::LIBRARIES

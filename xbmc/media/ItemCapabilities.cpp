@@ -167,8 +167,10 @@ bool Can(const CFileItem& item, Capability capability, bool userCanWrite)
   const std::optional<ItemReference> reference{ReferenceOf(item)};
   if (!reference || reference->IsLocal())
     return CanLocally(item, capability);
-  const auto backend{CServiceBroker::GetLibraryManager().GetBackend(reference->backend)};
-  return backend && backend->Can(item, capability);
+  const auto& manager{CServiceBroker::GetLibraryManager()};
+  const auto backend{manager.GetBackend(reference->backend)};
+  // Not again while a change of it waits for the backend
+  return backend && backend->Can(item, capability) && !manager.IsUpdating(item, capability);
 }
 
 bool CanLocally(const CFileItem& item, Capability capability)

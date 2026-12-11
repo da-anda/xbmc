@@ -13,6 +13,7 @@
 #include "utils/EventStream.h"
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <set>
@@ -208,6 +209,14 @@ public:
    * \return false if the item has no such backend, or the backend failed
    */
   bool RemoveItem(const CFileItem& item) const;
+
+  /*!
+   * \brief Whether a change of an aspect of an item of a backend, such as its play state, has been
+   * waiting for its backend for at least \p after: written, but not reported changed yet.
+   */
+  bool IsUpdating(const CFileItem& item,
+                  MEDIA::Capability aspect,
+                  std::chrono::milliseconds after = std::chrono::milliseconds{0}) const;
 
 private:
   mutable CCriticalSection m_lock;

@@ -448,3 +448,25 @@ TEST(TestLibraryManager, TheBackendRefreshesAndRemovesItsItems)
   backend->storesChanges = false;
   EXPECT_FALSE(manager.RemoveItem(*movie));
 }
+
+TEST(TestLibraryManager, AnItemIsUpdatingWhileItsChangeWaitsForTheBackend)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  manager.Register(backend);
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  ItemChanges changes;
+  changes.userRating = 4;
+
+  EXPECT_TRUE(manager.UpdateItem(*movie, changes));
+  EXPECT_TRUE(manager.IsUpdating(*movie, MEDIA::Capability::USER_RATING));
+  EXPECT_FALSE(manager.IsUpdating(*movie, MEDIA::Capability::EDIT_DETAILS));
+
+  backend->storesChanges = false;
+  EXPECT_FALSE(manager.RefreshItem(*movie));
+  EXPECT_FALSE(manager.IsUpdating(*movie, MEDIA::Capability::REFRESH));
+  EXPECT_TRUE(manager.IsUpdating(*movie, MEDIA::Capability::USER_RATING));
+  EXPECT_FALSE(manager.UpdateItem(*movie, changes));
+  EXPECT_FALSE(manager.IsUpdating(*movie, MEDIA::Capability::USER_RATING))
+      << "a failed write ends the item's busy state";
+}

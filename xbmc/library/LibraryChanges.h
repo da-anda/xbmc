@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "threads/CriticalSection.h"
 #include "threads/Event.h"
@@ -18,6 +19,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class CFileItemList;
@@ -39,6 +41,10 @@ class ILibraryBackend;
  *
  * Reports are combined for a while, so a burst of them (a server's scan) is handled once. They are
  * handled on a thread of its own, never on the reporting thread.
+ *
+ * It also knows which items are being written: from the write until the backend reports the item
+ * changed, the item is busy with what the write changes. An item the backend doesn't report within
+ * a few seconds is listed again.
  */
 class CLibraryChanges : private CThread
 {
@@ -48,17 +54,25 @@ public:
   /*!
    * \param delay how long reports are combined at most; they're handled as soon as they pause
    * \param announce announces the library events; null for the announcement manager
+   * \param writeTimeout how long a written item waits for its backend's report
    */
   CLibraryChanges(CLibraryManager& manager,
                   std::chrono::milliseconds delay = std::chrono::seconds{1},
-                  Announce announce = {});
+                  Announce announce = {},
+                  std::chrono::milliseconds writeTimeout = std::chrono::seconds{5});
   ~CLibraryChanges() override;
 
   //! \brief Handles reports on a thread of its own from now on; without, only Flush() does.
   void Start();
 
-  //! \brief Items of a backend changed: their play state, details or art.
-  void ItemsChanged(const std::string& backend, const std::vector<MEDIA::ItemReference>& items);
+  /*!
+   * \brief Items of a backend changed: their play state, details or art.
+   * \param aspects what changed of them, if the backend tells; empty for anything. Writes of other
+   * aspects keep the items busy.
+   */
+  void ItemsChanged(const std::string& backend,
+                    const std::vector<MEDIA::ItemReference>& items,
+                    const std::set<MEDIA::Capability>& aspects = {});
   //! \brief A backend has new items.
   void ItemsAdded(const std::string& backend, const std::vector<MEDIA::ItemReference>& items);
   //! \brief Items of a backend are gone.
@@ -66,16 +80,34 @@ public:
   //! \brief Much of a content type of a backend changed, such as after a scan on its server.
   void ContentChanged(const std::string& backend, const std::string& contentType);
 
-  //! \brief Handles what was reported so far, now.
+  //! \brief Handles what was reported so far, and lists written items that timed out again, now.
   void Flush();
+
+  //! \brief A write of what \p aspects change of an item begins.
+  void BeginWrite(const MEDIA::ItemReference& item, const std::set<MEDIA::Capability>& aspects);
+  //! \brief A write of an item failed, so it is no longer busy with what it changes.
+  void EndWrite(const MEDIA::ItemReference& item, const std::set<MEDIA::Capability>& aspects);
+  //! \brief Whether an item has been busy with an aspect for at least \p after.
+  bool IsWriting(const MEDIA::ItemReference& item,
+                 MEDIA::Capability aspect,
+                 std::chrono::milliseconds after = std::chrono::milliseconds{0}) const;
 
 private:
   struct Pending
   {
     std::vector<MEDIA::ItemReference> changed;
+    //! What changed of the changed items, as reported; empty aspects for anything
+    std::vector<std::pair<MEDIA::ItemReference, std::set<MEDIA::Capability>>> changedAspects;
     std::vector<MEDIA::ItemReference> added;
     std::vector<MEDIA::ItemReference> removed;
     std::set<std::string> contentTypes;
+  };
+
+  struct Write
+  {
+    MEDIA::ItemReference item;
+    std::set<MEDIA::Capability> aspects;
+    std::chrono::steady_clock::time_point since;
   };
 
   void Process() override;
@@ -89,12 +121,17 @@ private:
                  const MEDIA::MediaType& type,
                  const std::vector<MEDIA::ItemReference>& references,
                  CFileItemList& items) const;
+  void EndWrites(const std::vector<MEDIA::ItemReference>& items);
+  //! Reports the items whose writes timed out as changed, so they are listed again
+  void ReloadTimedOutWrites();
 
   CLibraryManager& m_manager;
   const std::chrono::milliseconds m_delay;
   Announce m_announce;
-  CCriticalSection m_lock;
+  const std::chrono::milliseconds m_writeTimeout;
+  mutable CCriticalSection m_lock;
   std::map<std::string, Pending> m_pending;
+  std::vector<Write> m_writes;
   CEvent m_reported;
 };
 
