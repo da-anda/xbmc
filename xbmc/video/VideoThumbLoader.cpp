@@ -21,6 +21,9 @@
 #include "guilib/GUIComponent.h"
 #include "guilib/StereoscopicsManager.h"
 #include "imagefiles/ImageFileURL.h"
+#include "library/ILibraryBackend.h"
+#include "library/LibraryManager.h"
+#include "media/LibraryItemReference.h"
 #include "music/MusicDatabase.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/NetworkFileItemClassify.h"
@@ -127,12 +130,55 @@ void CVideoThumbLoader::PrefetchFrom(const CFileItem& item)
   Prefetch(batch);
 }
 
+namespace
+{
+//! Items of one backend and type, by id, and the tags their details are loaded into
+using BackendTags = std::map<std::pair<std::string, std::string>,
+                             std::vector<std::pair<std::string, CVideoInfoTag*>>>;
+
+//! Lists the items of each backend once more by id with the details list views show
+void PrefetchFromBackends(const BackendTags& wanted)
+{
+  using enum LIBRARIES::Detail;
+  LIBRARIES::CLibraryManager& manager{CServiceBroker::GetLibraryManager()};
+  for (const auto& [key, tags] : wanted)
+  {
+    const auto& [backendId, typeName] = key;
+    const std::shared_ptr<LIBRARIES::ILibraryBackend> backend{manager.GetBackend(backendId)};
+    if (!backend)
+      continue;
+    const MEDIA::MediaType type{MEDIA::MediaType::Of(typeName)};
+    LIBRARIES::ListRequest request;
+    request.kind = LIBRARIES::Kind{type};
+    request.of = type;
+    request.details = {STREAM_DETAILS, RATINGS, TAGS, UNIQUE_IDS};
+    for (const auto& [id, tag] : tags)
+      request.ids.push_back(id);
+    CFileItemList items;
+    if (!manager.ListFrom(*backend, request, items))
+      continue;
+    for (const auto& item : items)
+    {
+      const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+      if (!reference || !item->HasVideoInfoTag())
+        continue;
+      for (const auto& [id, tag] : tags)
+      {
+        if (id == reference->id)
+          *tag = *item->GetVideoInfoTag();
+      }
+    }
+  }
+}
+} // namespace
+
 void CVideoThumbLoader::Prefetch(const std::vector<CFileItem*>& items)
 {
   constexpr int listDetails{VideoDbDetailsRating | VideoDbDetailsTag | VideoDbDetailsUniqueID};
   std::map<std::string, std::vector<int>> artIds;
   std::vector<CVideoInfoTag*> streamTags;
   std::map<MEDIA::TYPE, std::vector<CVideoInfoTag*>> listTags;
+  BackendTags backendTags;
   // held items are another thread's; no queries under the lock, a new hold waits on it
   std::unique_lock lock(m_itemLock);
   for (CFileItem* item : items)
@@ -141,8 +187,22 @@ void CVideoThumbLoader::Prefetch(const std::vector<CFileItem*>& items)
         item->IsShareOrDrive() || item->IsParentFolder())
       continue;
 
-    AddArtIds(*item, artIds);
     const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+    if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+        reference && !reference->IsLocal())
+    {
+      // Only what is played has streams
+      if (!item->IsFolder() && !tag.HasStreamDetails() && !m_prefetched.contains(item))
+      {
+        auto& loaded{m_prefetched[item]};
+        loaded = std::make_unique<CVideoInfoTag>();
+        backendTags[{reference->backend, reference->type.Name()}].emplace_back(reference->id,
+                                                                               loaded.get());
+      }
+      continue;
+    }
+
+    AddArtIds(*item, artIds);
     if (!tag.HasStreamDetails() && tag.m_iFileId >= 0 && !m_prefetched.contains(item))
     {
       // loaded aside for LoadItemCached(), as another thread may hold the item until then
@@ -166,6 +226,7 @@ void CVideoThumbLoader::Prefetch(const std::vector<CFileItem*>& items)
   }
   lock.unlock();
 
+  PrefetchFromBackends(backendTags);
   PrefetchArt(std::move(artIds));
   // after a failed query each item loads its own, as without a prefetch
   if (!m_videoDatabase->AddStreamDetailsForList(streamTags))
@@ -364,6 +425,15 @@ bool CVideoThumbLoader::LoadItemCached(CFileItem* pItem)
     return false;
 
   m_videoDatabase->Open();
+
+  if (loaded && LIBRARIES::CLibraryManager::IsBackendItem(*pItem))
+  {
+    CVideoInfoTag& tag{*pItem->GetVideoInfoTag()};
+    if (loaded->HasStreamDetails())
+      tag.m_streamDetails = loaded->m_streamDetails;
+    MergeListDetails(tag, *loaded);
+    pItem->SetInvalid();
+  }
 
   if (!pItem->HasVideoInfoTag() || !pItem->GetVideoInfoTag()->HasStreamDetails()) // no stream details
   {
