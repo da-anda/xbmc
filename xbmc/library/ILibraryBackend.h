@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -56,8 +57,28 @@ struct ItemChanges
   std::optional<Resume> resume;
   //! 0 for none, else 1 to 10
   std::optional<int> userRating;
+  struct Art
+  {
+    //! One of the images the backend offers, or an image file the user chose; empty for none
+    std::string image;
+    //! Whether the image is a file the backend reads itself to store it, such as by uploading it
+    bool isFile{false};
+  };
+  //! The chosen image of each art type that changed
+  std::map<std::string, Art, std::less<>> art;
 
   bool HasPlayState() const { return playCount || lastPlayed || resume; }
+};
+
+//! \brief What a backend can do with the art of its items besides storing an image it offers.
+struct ArtOptions
+{
+  //! Store an image file the user chose (ItemChanges::Art::isFile)
+  bool upload{false};
+  //! Store art of a type the user names, besides the art types it offers
+  bool addArtType{false};
+  //! Store a chosen image mirrored, as Kodi's image URL of it that shows it mirrored
+  bool mirror{false};
 };
 
 /*!
@@ -106,6 +127,33 @@ public:
    * \return false if it doesn't store such changes, or storing failed
    */
   virtual bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes)
+  {
+    return false;
+  }
+
+  //! \brief The art types it keeps for one of its items, for the user to choose images of.
+  virtual std::vector<std::string> GetArtTypes(const MEDIA::ItemReference& reference) { return {}; }
+
+  /*!
+   * \brief What it can do with an art type of one of its items besides storing an image it offers.
+   * \param artType empty before the user chose an art type; only addArtType applies then
+   */
+  virtual ArtOptions GetArtOptions(const MEDIA::ItemReference& reference,
+                                   const std::string& artType) const
+  {
+    return {};
+  }
+
+  /*!
+   * \brief Lists what it offers to choose from for an art type of one of its items: images, with
+   * the image as their path, and folders with more of them, with an id of its own as their path.
+   * \param folder the id of one of the folders it listed; empty for the art type's choices
+   * \return false if it failed
+   */
+  virtual bool GetArtChoices(const MEDIA::ItemReference& reference,
+                             const std::string& artType,
+                             const std::string& folder,
+                             CFileItemList& choices)
   {
     return false;
   }
