@@ -8,8 +8,16 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "addons/Repository.h"
+#include "addons/addoninfo/AddonInfo.h"
+#include "addons/addoninfo/AddonInfoBuilder.h"
+#include "addons/addoninfo/AddonType.h"
 #include "library/AddonBackend.h"
 #include "library/AddonBackends.h"
+#include "utils/XBMCTinyXML2.h"
+
+#include <memory>
+#include <set>
 
 #include <gtest/gtest.h>
 
@@ -18,6 +26,22 @@ using namespace KODI::LIBRARIES;
 
 namespace
 {
+//! What the library backend extension of an add-on declares, with \p declarations inside it
+std::set<MEDIA::Capability> StoredOf(const std::string& declarations,
+                                     std::vector<std::string>& ignored)
+{
+  CXBMCTinyXML2 doc;
+  EXPECT_TRUE(doc.Parse(R"(<addon id="library.backend.test" name="Test" version="1.0.0">)"
+                        R"(<extension point="kodi.library.backend" content="movies">)" +
+                        declarations + "</extension></addon>"));
+  const ADDON::AddonInfoPtr info{
+      ADDON::CAddonInfoBuilder::Generate(doc.RootElement(), ADDON::RepositoryDirInfo{})};
+  EXPECT_NE(nullptr, info);
+  const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
+  EXPECT_NE(nullptr, type);
+  return type ? CAddonBackends::StoredOf(*type, ignored) : std::set<MEDIA::Capability>{};
+}
+
 class CFakeConnection : public IAddonBackendConnection
 {
 public:
@@ -34,8 +58,16 @@ public:
     asked.push_back(backendId);
     return std::make_shared<CFileItem>(reference.id);
   }
+  bool Update(const std::string& backendId,
+              const MEDIA::ItemReference& reference,
+              const ItemChanges& changes) override
+  {
+    updated.push_back(reference.id);
+    return true;
+  }
 
   std::vector<std::string> asked;
+  std::vector<std::string> updated;
 };
 
 //! Has movies only
@@ -120,6 +152,39 @@ TEST(TestAddonBackend, LearnsWhatItHasWhileConnected)
 
   backend.Connect(nullptr);
   EXPECT_EQ(std::nullopt, backend.HasContent(Content::MOVIES));
+}
+
+TEST(TestAddonBackend, ItsItemsHaveNoPlayStateUnlessItStoresIt)
+{
+  const CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  const CFileItem movie{"media://backends/library.backend.test/srv1/items/movie/m1/", false};
+
+  EXPECT_FALSE(backend.Can(movie, MEDIA::Capability::PLAY_STATE));
+  EXPECT_FALSE(backend.Can(movie, MEDIA::Capability::RESUME));
+}
+
+TEST(TestAddonBackend, StoresWhatItDeclares)
+{
+  std::vector<std::string> ignored;
+  EXPECT_EQ((std::set{MEDIA::Capability::PLAY_STATE}),
+            StoredOf(R"(<capability type="playstate"/><capability type="resume"/>)"
+                     R"(<capability type="userrating"/>)",
+                     ignored));
+  EXPECT_EQ((std::vector<std::string>{"resume", "userrating"}), ignored);
+
+  CAddonBackend backend{"library.backend.test",         "srv1", "Test", "", {"tvshows"},
+                        {MEDIA::Capability::PLAY_STATE}};
+  const CFileItem show{"media://backends/library.backend.test/srv1/items/tvshow/s1/", true};
+  EXPECT_TRUE(backend.Stores(MEDIA::Capability::RESUME));
+  EXPECT_TRUE(backend.Can(show, MEDIA::Capability::PLAY_STATE));
+  EXPECT_FALSE(backend.Can(show, MEDIA::Capability::RESUME));
+
+  const MEDIA::ItemReference episode{"library.backend.test/srv1", MEDIA::TYPE::EPISODE, "e1"};
+  EXPECT_FALSE(backend.UpdateItem(episode, {}));
+  const auto connection{std::make_shared<CFakeConnection>()};
+  backend.Connect(connection);
+  EXPECT_TRUE(backend.UpdateItem(episode, {}));
+  EXPECT_EQ((std::vector<std::string>{"e1"}), connection->updated);
 }
 
 TEST(TestAddonBackend, ValidInstanceIds)

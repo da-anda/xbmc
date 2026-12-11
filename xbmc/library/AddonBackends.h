@@ -8,16 +8,19 @@
 
 #pragma once
 
+#include "media/ItemCapabilities.h"
 #include "threads/CriticalSection.h"
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ADDON
 {
+class CAddonExtensions;
 class CAddonMgr;
 class IAddon;
 struct AddonEvent;
@@ -53,6 +56,13 @@ public:
    */
   static std::vector<std::string> ContentTypesOf(std::string_view declared,
                                                  std::vector<std::string>& unknown);
+
+  /*!
+   * \brief What an extension's capability elements (<capability type="playstate"/>) declare the
+   * add-on stores itself, of what Kodi can ask add-ons to store. Other types go to \p ignored.
+   */
+  static std::set<MEDIA::Capability> StoredOf(const ADDON::CAddonExtensions& extension,
+                                              std::vector<std::string>& ignored);
 
   /*!
    * \brief An add-on serves its backend from now on, as the instance it declares.
