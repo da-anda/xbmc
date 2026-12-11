@@ -72,6 +72,7 @@ public:
     }
     return nullptr;
   }
+  void LearnContent() override { ++learned; }
   std::optional<bool> HasContent(Content content) override
   {
     const auto it{hasContentOf.find(content)};
@@ -89,6 +90,8 @@ public:
   //! The items GetItem() was asked for, and the details
   std::vector<std::pair<MEDIA::ItemReference, std::set<Detail>>> itemsAsked;
   std::vector<std::optional<MEDIA::CLibraryQuery>> queries;
+  //! How often LearnContent() was called
+  int learned{0};
   std::optional<bool> hasContent;
   //! What HasContent() answers for a kind instead of hasContent
   std::map<Content, bool> hasContentOf;
