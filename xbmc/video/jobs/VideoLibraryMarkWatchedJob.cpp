@@ -13,6 +13,7 @@
 #include "ServiceBroker.h"
 #include "Util.h"
 #include "filesystem/Directory.h"
+#include "library/LibraryManager.h"
 #include "messaging/ApplicationMessenger.h"
 #ifdef HAS_UPNP
 #include "network/upnp/UPnP.h"
@@ -22,6 +23,7 @@
 #include "pvr/recordings/PVRRecordings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/ItemProperties.h"
+#include "utils/SaveFileStateJob.h"
 #include "utils/URIUtils.h"
 #include "video/VideoDatabase.h"
 
@@ -60,12 +62,32 @@ bool CVideoLibraryMarkWatchedJob::Work(CVideoDatabase &db)
   if (m_item->IsFolder())
     CUtil::GetRecursiveListing(m_item->GetPath(), items, "", XFILE::DIR_FLAG_NO_FILE_INFO);
 
+  const auto& libraries{CServiceBroker::GetLibraryManager()};
+  bool notStored{false};
   std::vector<CFileItemPtr> markItems;
   for (int i = 0; i < items.Size(); i++)
   {
     CFileItemPtr item = items.Get(i);
     if (item->HasVideoInfoTag() && m_mark == (item->GetVideoInfoTag()->GetPlayCount() > 0))
       continue;
+
+    // The backend marks the items of a folder, with their resume points reset
+    if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*item))
+    {
+      if (item->IsFolder() || notStored)
+        continue;
+      KODI::LIBRARIES::ItemChanges changes;
+      changes.playCount = m_mark ? item->GetVideoInfoTag()->GetPlayCount() + 1 : 0;
+      if (m_mark)
+        changes.lastPlayed = CDateTime::GetCurrentDateTime();
+      changes.resume.emplace();
+      if (!libraries.UpdateItem(*item, changes))
+      {
+        notStored = true;
+        CSaveFileState::ReportNotStored(*item);
+      }
+      continue;
+    }
 
 #ifdef HAS_UPNP
     if (URIUtils::IsUPnP(item->GetPath()) && UPNP::CUPnP::MarkWatched(*item, m_mark))

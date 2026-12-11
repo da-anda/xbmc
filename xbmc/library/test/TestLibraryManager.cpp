@@ -6,9 +6,13 @@
  *  See LICENSES/README.md for more information.
  */
 
+#include "FileItem.h"
+#include "FileItemList.h"
 #include "library/LibraryManager.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
+#include "music/tags/MusicInfoTag.h"
+#include "video/VideoInfoTag.h"
 
 #include <gtest/gtest.h>
 
@@ -263,4 +267,117 @@ TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToList)
   EXPECT_TRUE(backend->requests.empty());
   EXPECT_FALSE(manager.GetItem({"library.backend.fake/srv1", MEDIA::TYPE::MOVIE, "m1"}));
   EXPECT_TRUE(backend->itemsAsked.empty());
+}
+
+TEST(TestLibraryManager, AChangeIsStoredByTheItemsBackend)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>("library.backend.fake/srv1")};
+  backend->stored = {MEDIA::Capability::PLAY_STATE};
+  manager.Register(backend);
+  CFileItem item{"media://backends/library.backend.fake/srv1/items/movie/m1", false};
+  MEDIA::SetReference(item, {"library.backend.fake/srv1", MEDIA::TYPE::MOVIE, "m1"});
+  ItemChanges changes;
+  changes.playCount = 1;
+
+  EXPECT_TRUE(CLibraryManager::IsBackendItem(item));
+  EXPECT_TRUE(manager.UpdateItem(item, changes));
+  ASSERT_EQ(1u, backend->updates.size());
+  EXPECT_EQ("m1", backend->updates[0].first.id);
+  EXPECT_EQ(1, backend->updates[0].second.playCount);
+
+  backend->storesChanges = false;
+  EXPECT_FALSE(manager.UpdateItem(item, changes));
+}
+
+TEST(TestLibraryManager, LocalItemsAndFilesArentBackendItems)
+{
+  CLibraryManager manager;
+  CFileItem local{"videodb://movies/titles/1", false};
+  MEDIA::SetReference(local, {std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MEDIA::TYPE::MOVIE, "1"});
+  const CFileItem file{"/movies/a.mkv", false};
+
+  EXPECT_FALSE(CLibraryManager::IsBackendItem(local));
+  EXPECT_FALSE(CLibraryManager::IsBackendItem(file));
+  EXPECT_FALSE(manager.UpdateItem(file, {}));
+}
+
+namespace
+{
+constexpr std::string_view FAKE{"library.backend.fake/srv1"};
+
+std::shared_ptr<CFileItem> Listed(MEDIA::TYPE type, const std::string& id, int playCount = 0)
+{
+  auto item{std::make_shared<CFileItem>(id)};
+  if (type == MEDIA::TYPE::SONG)
+    item->GetMusicInfoTag()->SetPlayCount(playCount);
+  else
+    item->GetVideoInfoTag()->SetPlayCount(playCount);
+  MEDIA::SetReference(*item, {std::string{FAKE}, type, id});
+  return item;
+}
+
+std::shared_ptr<CFileItem> ListedFrom(const CLibraryManager& manager,
+                                      ILibraryBackend& backend,
+                                      const std::string& id)
+{
+  CFileItemList items;
+  EXPECT_TRUE(manager.ListFrom(backend, ListRequest{}, items));
+  for (const auto& item : items)
+  {
+    if (item->GetLabel() == id)
+      return item;
+  }
+  return {};
+}
+} // namespace
+
+TEST(TestLibraryManager, ABackendThatDoesntStoreThePlayStateListsNone)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  manager.Register(backend);
+  backend->listed = {Listed(MEDIA::TYPE::MOVIE, "m1", 5), Listed(MEDIA::TYPE::SONG, "t1", 2)};
+  backend->listed[0]->GetVideoInfoTag()->SetResumePoint(60.0, 120.0, "");
+
+  const auto m1{ListedFrom(manager, *backend, "m1")};
+  ASSERT_TRUE(m1);
+  EXPECT_FALSE(m1->GetVideoInfoTag()->IsPlayCountSet());
+  EXPECT_FALSE(m1->GetVideoInfoTag()->GetResumePoint().IsSet());
+  const auto t1{ListedFrom(manager, *backend, "t1")};
+  ASSERT_TRUE(t1);
+  EXPECT_EQ(0, t1->GetMusicInfoTag()->GetPlayCount());
+  const auto one{manager.GetItem({std::string{FAKE}, MEDIA::TYPE::MOVIE, "m1"})};
+  ASSERT_TRUE(one);
+  EXPECT_FALSE(one->GetVideoInfoTag()->IsPlayCountSet());
+}
+
+TEST(TestLibraryManager, ABackendThatStoresThePlayStateListsItsOwn)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->stored = {MEDIA::Capability::PLAY_STATE};
+  manager.Register(backend);
+  backend->listed = {Listed(MEDIA::TYPE::MOVIE, "m1", 4)};
+
+  const auto m1{ListedFrom(manager, *backend, "m1")};
+  ASSERT_TRUE(m1);
+  EXPECT_EQ(4, m1->GetVideoInfoTag()->GetPlayCount());
+  const auto one{manager.GetItem({std::string{FAKE}, MEDIA::TYPE::MOVIE, "m1"})};
+  ASSERT_TRUE(one);
+  EXPECT_EQ(4, one->GetVideoInfoTag()->GetPlayCount());
+}
+
+TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToStoreAChange)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->stored = {MEDIA::Capability::PLAY_STATE};
+  backend->available = false;
+  manager.Register(backend);
+  ItemChanges changes;
+  changes.playCount = 1;
+
+  EXPECT_FALSE(manager.UpdateItem(*Listed(MEDIA::TYPE::MOVIE, "m1"), changes));
+  EXPECT_TRUE(backend->updates.empty());
 }

@@ -45,6 +45,12 @@ public:
   {
     return capabilities.contains(capability);
   }
+  bool Stores(MEDIA::Capability capability) const override { return stored.contains(capability); }
+  bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override
+  {
+    updates.emplace_back(reference, changes);
+    return storesChanges;
+  }
   bool List(const ListRequest& request, CFileItemList& items) override
   {
     requests.push_back(request);
@@ -99,6 +105,10 @@ public:
   int learned{0};
   bool available{true};
   std::set<MEDIA::Capability> capabilities;
+  std::set<MEDIA::Capability> stored;
+  //! What UpdateItem() answers, and what it was asked to store
+  bool storesChanges{true};
+  std::vector<std::pair<MEDIA::ItemReference, ItemChanges>> updates;
   std::optional<bool> hasContent;
   //! What HasContent() answers for a kind instead of hasContent
   std::map<Content, bool> hasContentOf;

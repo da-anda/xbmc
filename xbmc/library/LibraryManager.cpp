@@ -18,9 +18,11 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryType.h"
+#include "music/tags/MusicInfoTag.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
+#include "video/VideoInfoTag.h"
 
 #include <algorithm>
 #include <mutex>
@@ -234,18 +236,58 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
   return answered > 0;
 }
 
+namespace
+{
+//! Kodi keeps no play state of its own for a backend that doesn't store it, and shows none
+void ClearPlayState(CFileItem& item)
+{
+  if (item.HasVideoInfoTag())
+  {
+    CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+    tag.ResetPlayCount();
+    tag.m_lastPlayed.Reset();
+    tag.SetResumePoint(CBookmark{});
+    item.SetOverlayImage(CGUIListItem::ICON_OVERLAY_NONE);
+  }
+  else if (item.HasMusicInfoTag())
+  {
+    MUSIC_INFO::CMusicInfoTag& tag{*item.GetMusicInfoTag()};
+    tag.SetPlayCount(0);
+    tag.SetLastPlayed(CDateTime{});
+  }
+}
+
+//! Whether Kodi clears the play state of a backend's items
+bool ShowsNoPlayState(const ILibraryBackend& backend)
+{
+  return !MEDIA::IsLocalLibrary(backend.GetId()) && !backend.Stores(MEDIA::Capability::PLAY_STATE);
+}
+} // namespace
+
 std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& reference,
                                                     const std::set<Detail>& details) const
 {
   const std::shared_ptr<ILibraryBackend> backend{GetBackend(reference.backend)};
-  return backend && backend->IsAvailable() ? backend->GetItem(reference, details) : nullptr;
+  if (!backend || !backend->IsAvailable())
+    return nullptr;
+  std::shared_ptr<CFileItem> item{backend->GetItem(reference, details)};
+  if (item && ShowsNoPlayState(*backend))
+    ClearPlayState(*item);
+  return item;
 }
 
 bool CLibraryManager::ListFrom(ILibraryBackend& backend,
                                const ListRequest& request,
                                CFileItemList& items) const
 {
-  return backend.IsAvailable() && backend.List(request, items);
+  if (!backend.IsAvailable() || !backend.List(request, items))
+    return false;
+  if (ShowsNoPlayState(backend))
+  {
+    for (const auto& item : items)
+      ClearPlayState(*item);
+  }
+  return true;
 }
 
 std::string CLibraryManager::ChildrenPathOf(const CFileItem& item)
@@ -282,6 +324,38 @@ std::optional<int> CLibraryManager::CountArtistsInRole(const std::string& role) 
       result = result.value_or(0) + *count;
   }
   return result;
+}
+
+namespace
+{
+std::shared_ptr<ILibraryBackend> BackendOf(const CLibraryManager& manager,
+                                           const std::optional<MEDIA::ItemReference>& reference)
+{
+  if (!reference || reference->IsLocal())
+    return {};
+  auto backend{manager.GetBackend(reference->backend)};
+  return backend && backend->IsAvailable() ? backend : nullptr;
+}
+} // namespace
+
+bool CLibraryManager::IsBackendItem(const CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  return reference && !reference->IsLocal();
+}
+
+bool CLibraryManager::UpdateItem(const CFileItem& item, const ItemChanges& changes) const
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const auto backend{BackendOf(*this, reference)};
+  if (!backend)
+    return false;
+
+  if (backend->UpdateItem(*reference, changes))
+    return true;
+  CLog::Log(LOGWARNING, "Library backend {} didn't store a change to {} {}", backend->GetId(),
+            MEDIA::NameOf(reference->type), reference->id);
+  return false;
 }
 
 } // namespace KODI::LIBRARIES

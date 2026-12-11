@@ -13,6 +13,7 @@
 #include "ServiceBroker.h"
 #include "Util.h"
 #include "filesystem/IDirectory.h"
+#include "library/LibraryManager.h"
 
 #include <vector>
 #ifdef HAS_UPNP
@@ -22,6 +23,7 @@
 #include "pvr/PVRManager.h"
 #include "pvr/recordings/PVRRecordings.h"
 #include "settings/SettingsComponent.h"
+#include "utils/SaveFileStateJob.h"
 #include "utils/URIUtils.h"
 #include "video/VideoDatabase.h"
 
@@ -56,9 +58,25 @@ bool CVideoLibraryResetResumePointJob::Work(CVideoDatabase &db)
   if (m_item->IsFolder())
     CUtil::GetRecursiveListing(m_item->GetPath(), items, "", XFILE::DIR_FLAG_NO_FILE_INFO);
 
+  const auto& libraries{CServiceBroker::GetLibraryManager()};
+  bool notStored{false};
   std::vector<CFileItemPtr> resetItems;
   for (const auto& item : items)
   {
+    if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*item))
+    {
+      if (item->IsFolder() || notStored)
+        continue;
+      KODI::LIBRARIES::ItemChanges changes;
+      changes.resume.emplace();
+      if (!libraries.UpdateItem(*item, changes))
+      {
+        notStored = true;
+        CSaveFileState::ReportNotStored(*item);
+      }
+      continue;
+    }
+
 #ifdef HAS_UPNP
     if (URIUtils::IsUPnP(item->GetPath()) && UPNP::CUPnP::SaveFileState(*item, CBookmark(), false /* updatePlayCount */))
       continue;

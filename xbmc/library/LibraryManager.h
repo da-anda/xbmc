@@ -118,13 +118,15 @@ public:
 
   /*!
    * \brief One item of a backend, with the details asked for. Waits for the backend.
+   * It has no play state if the backend doesn't store it.
    * \return null if there is no such backend, or it doesn't have the item
    */
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details = {}) const;
 
   /*!
-   * \brief Lists what a request asks for from one backend.
+   * \brief Lists what a request asks for from one backend. Its items have no play state if the
+   * backend doesn't store it.
    * \return false if the backend didn't answer
    */
   bool ListFrom(ILibraryBackend& backend, const ListRequest& request, CFileItemList& items) const;
@@ -159,6 +161,18 @@ public:
   CLibraryChanges& Changes() { return *m_reports; }
   //! \brief Changes(), for a reporter that may outlive the manager.
   std::weak_ptr<CLibraryChanges> ChangesWhileAlive() const { return m_reports; }
+
+  /*!
+   * \brief Whether an item is one of a backend other than the local library. Changes to it go
+   * through UpdateItem().
+   */
+  static bool IsBackendItem(const CFileItem& item);
+
+  /*!
+   * \brief Stores a change to an item of a backend with the backend.
+   * \return false if the item has no such backend, or storing failed
+   */
+  bool UpdateItem(const CFileItem& item, const ItemChanges& changes) const;
 
 private:
   mutable CCriticalSection m_lock;
