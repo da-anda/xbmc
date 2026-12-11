@@ -30,6 +30,7 @@ class CAddonMgr;
 namespace KODI::LIBRARIES
 {
 class CAddonBackends;
+class CLibraryChanges;
 class IAddonBackendConnection;
 
 /*!
@@ -115,6 +116,12 @@ public:
                                      const std::set<Detail>& details = {}) const;
 
   /*!
+   * \brief Lists what a request asks for from one backend.
+   * \return false if the backend didn't answer
+   */
+  bool ListFrom(ILibraryBackend& backend, const ListRequest& request, CFileItemList& items) const;
+
+  /*!
    * \brief Whether nodes of a kind are merged by name across backends: values such as genres or
    * years are; nodes with an identity and people aren't.
    */
@@ -137,13 +144,21 @@ public:
   //! \brief How many music artists every backend has with a role. Nullopt if none could tell.
   std::optional<int> CountArtistsInRole(const std::string& role) const;
 
+  /*!
+   * \brief Where backends report changes of their content: changed, added and removed items, a
+   * changed content type. The rest of Kodi learns of them from library announcements.
+   */
+  CLibraryChanges& Changes() { return *m_reports; }
+
 private:
   mutable CCriticalSection m_lock;
   std::vector<std::shared_ptr<ILibraryBackend>> m_backends;
   std::atomic<unsigned int> m_changes{0};
   CBlockingEventSource<BackendsChanged> m_events;
-  //! Last, as it unregisters its backends when it goes
+  //! Late, as it unregisters its backends when it goes
   std::unique_ptr<CAddonBackends> m_addonBackends;
+  //! Last, as it stops handling reports, which use the rest, when it goes
+  std::unique_ptr<CLibraryChanges> m_reports;
 };
 
 } // namespace KODI::LIBRARIES

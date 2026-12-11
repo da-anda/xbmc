@@ -76,7 +76,7 @@ public:
    * \brief Asks the connected add-on whether it has each kind of content of the content types it
    * serves, and keeps the answers while it stays connected. Waits for the add-on's answers.
    */
-  void LearnContent();
+  void LearnContent() override;
 
 private:
   std::string m_id;
