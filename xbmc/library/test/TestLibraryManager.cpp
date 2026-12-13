@@ -65,7 +65,7 @@ TEST(TestLibraryManager, ListsFromEveryBackendThatAnswers)
   manager.Register(database);
   manager.Register(silent);
 
-  const ListRequest request{.type = MEDIA::TYPE::MOVIE,
+  const ListRequest request{.kind = MEDIA::TYPE::MOVIE,
                             .sorting = {.sortBy = SortBy::DATE_ADDED,
                                         .sortOrder = SortOrder::DESCENDING,
                                         .limitEnd = 10}};
@@ -74,7 +74,7 @@ TEST(TestLibraryManager, ListsFromEveryBackendThatAnswers)
   ASSERT_EQ(1, items.Size());
   EXPECT_EQ("Local", items[0]->GetLabel());
   ASSERT_EQ(1u, silent->requests.size());
-  EXPECT_EQ(MEDIA::TYPE::MOVIE, silent->requests[0].type);
+  EXPECT_EQ(MEDIA::TYPE::MOVIE, silent->requests[0].kind.type);
 }
 
 TEST(TestLibraryManager, MergesTheAnswersOfSeveralBackendsIntoOnePage)
@@ -88,7 +88,7 @@ TEST(TestLibraryManager, MergesTheAnswersOfSeveralBackendsIntoOnePage)
   manager.Register(second);
 
   const ListRequest request{
-      .type = MEDIA::TYPE::MOVIE,
+      .kind = MEDIA::TYPE::MOVIE,
       .sorting = {.sortBy = SortBy::LABEL, .sortOrder = SortOrder::ASCENDING, .limitEnd = 3}};
   CFileItemList items;
   ASSERT_TRUE(manager.List(request, items));
@@ -104,7 +104,7 @@ TEST(TestLibraryManager, ListsNothingIfNoBackendAnswers)
   manager.Register(std::make_shared<CFakeLibraryBackend>("database/video"));
 
   CFileItemList items;
-  EXPECT_FALSE(manager.List({.type = MEDIA::TYPE::MOVIE, .sorting = {}}, items));
+  EXPECT_FALSE(manager.List({.kind = MEDIA::TYPE::MOVIE, .sorting = {}}, items));
   EXPECT_EQ(0, items.Size());
 }
 
@@ -118,7 +118,7 @@ TEST(TestLibraryManager, PagesTheMergedListing)
   manager.Register(first);
   manager.Register(second);
 
-  const ListRequest request{.type = MEDIA::TYPE::MOVIE,
+  const ListRequest request{.kind = MEDIA::TYPE::MOVIE,
                             .sorting = {.sortBy = SortBy::LABEL,
                                         .sortOrder = SortOrder::ASCENDING,
                                         .limitStart = 1,
@@ -131,4 +131,23 @@ TEST(TestLibraryManager, PagesTheMergedListing)
   // Each backend lists from the start, as the page is cut from the merge
   EXPECT_EQ(0, first->requests[0].sorting.limitStart);
   EXPECT_EQ(3, first->requests[0].sorting.limitEnd);
+}
+
+TEST(TestLibraryManager, GivesOneItemOfItsBackend)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>("provider/1")};
+  const auto movie{std::make_shared<CFileItem>("Movie")};
+  MEDIA::SetReference(*movie, {"provider/1", MEDIA::TYPE::MOVIE, "m1"});
+  backend->listed.push_back(movie);
+  manager.Register(backend);
+
+  const auto item{manager.GetItem({"provider/1", MEDIA::TYPE::MOVIE, "m1"}, {Detail::CAST})};
+  ASSERT_TRUE(item);
+  EXPECT_EQ("Movie", item->GetLabel());
+  ASSERT_EQ(1u, backend->itemsAsked.size());
+  EXPECT_EQ(std::set<Detail>{Detail::CAST}, backend->itemsAsked[0].second);
+
+  EXPECT_FALSE(manager.GetItem({"provider/1", MEDIA::TYPE::MOVIE, "m2"}));
+  EXPECT_FALSE(manager.GetItem({"provider/2", MEDIA::TYPE::MOVIE, "m1"}));
 }

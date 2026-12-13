@@ -37,6 +37,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 using namespace KODI;
 using namespace XFILE;
@@ -273,6 +274,23 @@ void CGUIViewStateMusicSmartPlaylist::SaveViewState()
   // of the artists node it would also change the view and the sort order of Library > Artists.
   SaveViewToDb(m_items.GetPath(), WINDOW_MUSIC_NAV,
                GlobalViewStateOf(ContentListing(m_items.GetContent())));
+}
+
+CGUIViewStateMusicLibrary::CGUIViewStateMusicLibrary(const CFileItemList& items,
+                                                     LibraryListing listing)
+  : CGUIViewStateWindowMusic(items),
+    m_listing(std::move(listing))
+{
+  AddSortMethods(m_listing);
+  SetLibrarySortMethod(m_listing);
+  SetLibraryViewMode(m_listing);
+
+  LoadViewState(items.GetPath(), WINDOW_MUSIC_NAV);
+}
+
+void CGUIViewStateMusicLibrary::SaveViewState()
+{
+  SaveViewToDb(m_items.GetPath(), WINDOW_MUSIC_NAV, GlobalViewStateOf(m_listing));
 }
 
 CGUIViewStateMusicPlaylist::CGUIViewStateMusicPlaylist(const CFileItemList& items) : CGUIViewStateWindowMusic(items)

@@ -444,8 +444,9 @@ bool CDVDFileInfo::CanExtract(const CFileItem& fileItem)
        !PVR::UTILS::ProvidesStreamForMetaDataExtraction(fileItem)) ||
       // plugin path not fully resolved
       URIUtils::IsPlugin(fileItem.GetDynPath()) || URIUtils::IsUPnP(fileItem.GetPath()) ||
-      NETWORK::IsInternetStream(fileItem) || VIDEO::IsDiscStub(fileItem) ||
-      PLAYLIST::IsPlayList(fileItem))
+      // library backend item, whose source its backend resolves at play time
+      URIUtils::IsProtocol(fileItem.GetDynPath(), "media") || NETWORK::IsInternetStream(fileItem) ||
+      VIDEO::IsDiscStub(fileItem) || PLAYLIST::IsPlayList(fileItem))
     return false;
 
   // mostly can't extract from discs and files from discs.

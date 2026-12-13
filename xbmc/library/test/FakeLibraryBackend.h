@@ -11,9 +11,16 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "library/ILibraryBackend.h"
+#include "media/LibraryItemReference.h"
+#include "media/LibraryQuery.h"
 
+#include <algorithm>
+#include <map>
+#include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace KODI::LIBRARIES::TEST
@@ -23,27 +30,72 @@ namespace KODI::LIBRARIES::TEST
 class CFakeLibraryBackend : public ILibraryBackend
 {
 public:
-  explicit CFakeLibraryBackend(std::string id) : m_id(std::move(id)) {}
+  explicit CFakeLibraryBackend(std::string id,
+                               std::vector<std::string> contentTypes = {"movies", "tvshows",
+                                                                        "musicvideos"})
+    : m_id(std::move(id)),
+      m_contentTypes(std::move(contentTypes))
+  {
+  }
 
   const std::string& GetId() const override { return m_id; }
   std::string GetName() const override { return "Fake " + m_id; }
+  std::vector<std::string> GetContentTypes() const override { return m_contentTypes; }
   bool List(const ListRequest& request, CFileItemList& items) override
   {
     requests.push_back(request);
-    for (const auto& label : labels)
-      items.Add(std::make_shared<CFileItem>(label));
-    return !labels.empty();
+    queries.push_back(request.query ? std::optional{*request.query} : std::nullopt);
+    // Asked by id, only items of the type with one of the ids
+    if (request.ids.empty())
+    {
+      for (const auto& label : labels)
+        items.Add(std::make_shared<CFileItem>(label));
+    }
+    for (const auto& item : listed)
+    {
+      const auto reference{MEDIA::ReferenceOf(*item)};
+      if (request.ids.empty() ||
+          (reference && reference->type == request.of &&
+           std::ranges::find(request.ids, reference->id) != request.ids.end()))
+        items.Add(std::make_shared<CFileItem>(*item));
+    }
+    return !labels.empty() || !listed.empty();
   }
-  std::optional<bool> HasContent(Content content) override { return hasContent; }
+  std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
+                                     const std::set<Detail>& details) override
+  {
+    itemsAsked.emplace_back(reference, details);
+    for (const auto& item : listed)
+    {
+      if (MEDIA::ReferenceOf(*item) == reference)
+        return std::make_shared<CFileItem>(*item);
+    }
+    return nullptr;
+  }
+  std::optional<bool> HasContent(Content content) override
+  {
+    const auto it{hasContentOf.find(content)};
+    return it != hasContentOf.end() ? std::optional{it->second} : hasContent;
+  }
   std::optional<int> CountArtistsInRole(const std::string& role) override { return artists; }
 
+  //! Items List() lists by their label only
   std::vector<std::string> labels;
+  //! Items List() lists as they are
+  std::vector<std::shared_ptr<CFileItem>> listed;
+  //! Requests and their queries, which the requests only point to
   std::vector<ListRequest> requests;
+  //! The items GetItem() was asked for, and the details
+  std::vector<std::pair<MEDIA::ItemReference, std::set<Detail>>> itemsAsked;
+  std::vector<std::optional<MEDIA::CLibraryQuery>> queries;
   std::optional<bool> hasContent;
+  //! What HasContent() answers for a kind instead of hasContent
+  std::map<Content, bool> hasContentOf;
   std::optional<int> artists;
 
 private:
   std::string m_id;
+  std::vector<std::string> m_contentTypes;
 };
 
 } // namespace KODI::LIBRARIES::TEST

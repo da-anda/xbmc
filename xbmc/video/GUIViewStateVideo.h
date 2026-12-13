@@ -88,3 +88,15 @@ protected:
   void SaveViewState() override;
 };
 
+//! \brief A library listing of a library backend, sorted and labelled by what it lists
+class CGUIViewStateVideoLibrary : public CGUIViewStateWindowVideo
+{
+public:
+  CGUIViewStateVideoLibrary(const CFileItemList& items, KODI::LIBRARIES::LibraryListing listing);
+
+protected:
+  void SaveViewState() override;
+
+private:
+  KODI::LIBRARIES::LibraryListing m_listing;
+};

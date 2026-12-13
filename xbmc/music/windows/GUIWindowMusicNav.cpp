@@ -506,8 +506,10 @@ bool CGUIWindowMusicNav::GetDirectory(const std::string &strDirectory, CFileItem
     items.SetContent(MEDIA::CONTENT::PLUGINS);
   else if (items.IsAddonsPath())
     items.SetContent(MEDIA::CONTENT::ADDONS);
+  // Library content, such as the listings of library backends, names its own content
   else if (!items.IsSourcesPath() && !items.IsVirtualDirectoryRoot() && !items.IsLibraryFolder() &&
-           !items.IsPlugin() && !PLAYLIST::IsSmartPlayList(items))
+           !items.IsPlugin() && !PLAYLIST::IsSmartPlayList(items) &&
+           !URIUtils::IsLibraryContent(items.GetPath()))
     items.SetContent(MEDIA::CONTENT::FILES);
 
   return bResult;
@@ -681,9 +683,10 @@ void CGUIWindowMusicNav::GetContextButtons(int itemNumber, CContextButtons &butt
               buttons.Add(CONTEXT_BUTTON_CLEAR_DEFAULT, 13403); // clear default
           }
 
-          //Change information provider
-          if (StringUtils::EqualsNoCase(m_vecItems->GetContent(), MEDIA::CONTENT::ALBUMS) ||
-              StringUtils::EqualsNoCase(m_vecItems->GetContent(), MEDIA::CONTENT::ARTISTS))
+          // Change information provider, of the music library's albums and artists
+          if (MUSIC::IsMusicDb(*item) &&
+              (StringUtils::EqualsNoCase(m_vecItems->GetContent(), MEDIA::CONTENT::ALBUMS) ||
+               StringUtils::EqualsNoCase(m_vecItems->GetContent(), MEDIA::CONTENT::ARTISTS)))
           {
             // we allow the user to set information provider for albums and artists
             buttons.Add(CONTEXT_BUTTON_SET_CONTENT, 20195);

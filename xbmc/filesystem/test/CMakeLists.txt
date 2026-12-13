@@ -12,6 +12,7 @@ set(SOURCES TestAddonsPaths.cpp
             TestFileFactory.cpp
             TestFTPParse.cpp
             TestLibraryPaths.cpp
+            TestMediaDirectory.cpp
             TestSmartPlaylistDirectory.cpp
             TestSourcesDirectory.cpp
             TestVideoDatabaseFile.cpp

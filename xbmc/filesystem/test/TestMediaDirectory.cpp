@@ -1,0 +1,267 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#include "FileItem.h"
+#include "FileItemList.h"
+#include "ServiceBroker.h"
+#include "URL.h"
+#include "filesystem/MediaDirectory.h"
+#include "library/LibraryManager.h"
+#include "library/test/FakeLibraryBackend.h"
+#include "media/LibraryItemReference.h"
+#include "media/LibraryQuery.h"
+#include "utils/ItemProperties.h"
+#include "video/VideoDatabase.h"
+
+#include <gtest/gtest.h>
+
+using namespace KODI;
+using KODI::LIBRARIES::TEST::CFakeLibraryBackend;
+
+namespace
+{
+constexpr auto BACKEND = "library.backend.fake/srv1";
+
+class TestMediaDirectory : public ::testing::Test
+{
+protected:
+  void SetUp() override { CServiceBroker::GetLibraryManager().Register(m_backend); }
+  void TearDown() override { CServiceBroker::GetLibraryManager().Unregister(BACKEND); }
+
+  static std::vector<std::string> Paths(const CFileItemList& items)
+  {
+    std::vector<std::string> paths;
+    for (const auto& item : items)
+      paths.push_back(item->GetPath());
+    return paths;
+  }
+
+  std::shared_ptr<CFileItem> Listed(MEDIA::TYPE type, const std::string& id, std::string path = {})
+  {
+    auto item{std::make_shared<CFileItem>(path, false)};
+    item->SetLabel(id);
+    MEDIA::SetReference(*item, {BACKEND, type, id});
+    m_backend->listed.push_back(item);
+    return item;
+  }
+
+  bool List(const std::string& path, CFileItemList& items)
+  {
+    XFILE::CMediaDirectory directory;
+    return directory.GetDirectory(CURL{path}, items);
+  }
+
+  std::shared_ptr<CFakeLibraryBackend> m_backend{std::make_shared<CFakeLibraryBackend>(BACKEND)};
+};
+} // namespace
+
+TEST_F(TestMediaDirectory, ListsTheBackendsButTheDatabase)
+{
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/", items));
+  EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/srv1/"}),
+            Paths(items));
+}
+
+TEST_F(TestMediaDirectory, ListsTheSectionsABackendServes)
+{
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/", items));
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://backends/library.backend.fake/srv1/content/movies/",
+                                "media://backends/library.backend.fake/srv1/content/tvshows/",
+                                "media://backends/library.backend.fake/srv1/content/musicvideos/"}),
+      Paths(items));
+}
+
+TEST_F(TestMediaDirectory, ABackendListsOnlyTheContentTypesItServes)
+{
+  const auto movies{std::make_shared<CFakeLibraryBackend>("library.backend.fake/movies",
+                                                          std::vector<std::string>{"movies"})};
+  CServiceBroker::GetLibraryManager().Register(movies);
+  CFileItemList items;
+  const bool listed{List("media://backends/library.backend.fake/movies/content/", items)};
+  CServiceBroker::GetLibraryManager().Unregister("library.backend.fake/movies");
+
+  ASSERT_TRUE(listed);
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://backends/library.backend.fake/movies/content/movies/"}),
+      Paths(items));
+}
+
+TEST_F(TestMediaDirectory, ABackendLeavesOutTheContentTypesItHasNothingOf)
+{
+  const auto backend{std::make_shared<CFakeLibraryBackend>("library.backend.fake/some")};
+  backend->hasContentOf[LIBRARIES::Content::MUSIC_VIDEOS] = false;
+  backend->hasContentOf[LIBRARIES::Content::MOVIES] = true;
+  CServiceBroker::GetLibraryManager().Register(backend);
+  CFileItemList items;
+  const bool listed{List("media://backends/library.backend.fake/some/content/", items)};
+  CServiceBroker::GetLibraryManager().Unregister("library.backend.fake/some");
+
+  ASSERT_TRUE(listed);
+  // TV shows it can't tell about stay
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://backends/library.backend.fake/some/content/movies/",
+                                "media://backends/library.backend.fake/some/content/tvshows/"}),
+      Paths(items));
+}
+
+TEST_F(TestMediaDirectory, NodesWithAnIdentityGetTheirIdentityPath)
+{
+  // A path a backend sets is replaced
+  Listed(MEDIA::TYPE::TV_SHOW, "s1", "http://server/shows/s1?token=secret");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/tvshows/titles/", items));
+
+  ASSERT_EQ(1u, m_backend->requests.size());
+  EXPECT_EQ(MEDIA::TYPE::TV_SHOW, m_backend->requests[0].kind.type);
+  EXPECT_FALSE(m_backend->requests[0].parent);
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/tvshow/s1/"}),
+      Paths(items));
+  EXPECT_TRUE(items[0]->IsFolder());
+  EXPECT_EQ(items[0]->GetPath(), items[0]->GetDynPath());
+  EXPECT_EQ("tvshows", items.GetContent());
+}
+
+TEST_F(TestMediaDirectory, DrillingIntoAnItemListsItsChildren)
+{
+  Listed(MEDIA::TYPE::SEASON, "se1");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/tvshow/s1/", items));
+  ASSERT_EQ(1u, m_backend->requests.size());
+  EXPECT_EQ(MEDIA::TYPE::SEASON, m_backend->requests[0].kind.type);
+  EXPECT_EQ((MEDIA::ItemReference{BACKEND, MEDIA::TYPE::TV_SHOW, "s1"}),
+            m_backend->requests[0].parent->reference);
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/season/se1/"}),
+      Paths(items));
+}
+
+TEST_F(TestMediaDirectory, AnItemsChildrenAreNamedAfterTheItem)
+{
+  Listed(MEDIA::TYPE::SEASON, "se1");
+  Listed(MEDIA::TYPE::TV_SHOW, "s1")->SetLabel("Backend Show");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/tvshow/s1/", items));
+  EXPECT_EQ("Backend Show", items.GetLabel());
+  // The item alone, with nothing but what every listing gives
+  ASSERT_EQ(1u, m_backend->itemsAsked.size());
+  EXPECT_EQ((MEDIA::ItemReference{BACKEND, MEDIA::TYPE::TV_SHOW, "s1"}),
+            m_backend->itemsAsked[0].first);
+  EXPECT_TRUE(m_backend->itemsAsked[0].second.empty());
+}
+
+TEST_F(TestMediaDirectory, AnItemsChildrenHaveTheItemsArt)
+{
+  Listed(MEDIA::TYPE::SEASON, "se1");
+  Listed(MEDIA::TYPE::TV_SHOW, "s1")->SetArt({{"poster", "show.jpg"}, {"fanart", "fan.jpg"}});
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/tvshow/s1/", items));
+  EXPECT_EQ("show.jpg", items.GetArt("poster"));
+  EXPECT_EQ("fan.jpg", items.GetArt("fanart"));
+  EXPECT_EQ("show.jpg", items.GetArt("tvshow.poster"));
+  EXPECT_EQ("fan.jpg", items.GetArt("tvshow.fanart"));
+  EXPECT_EQ("show.jpg", items.GetArt("thumb"));
+}
+
+TEST_F(TestMediaDirectory, ATVShowsChildrenHaveTheShowsTitleAndPlot)
+{
+  Listed(MEDIA::TYPE::SEASON, "se1");
+  const auto show{Listed(MEDIA::TYPE::TV_SHOW, "s1")};
+  show->GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::TV_SHOW);
+  show->GetVideoInfoTag()->SetTitle("Backend Show");
+  show->GetVideoInfoTag()->SetPlot("What happens");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/tvshow/s1/", items));
+  EXPECT_EQ("Backend Show", items.GetProperty("showtitle").asString());
+  EXPECT_EQ("What happens", items.GetProperty("showplot").asString());
+}
+
+TEST_F(TestMediaDirectory, AnItemTheBackendCantFindLeavesTheBackendsName)
+{
+  Listed(MEDIA::TYPE::SEASON, "se1");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/tvshow/s1/", items));
+  EXPECT_EQ(std::string{"Fake "} + BACKEND, items.GetLabel());
+}
+
+TEST_F(TestMediaDirectory, PlayableItemsAreFiles)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/movie/m1"}),
+            Paths(items));
+  EXPECT_FALSE(items[0]->IsFolder());
+}
+
+TEST_F(TestMediaDirectory, ValuesGetThePathBelowTheirNode)
+{
+  Listed(MEDIA::TYPE::GENRE, "g1");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/genres/", items));
+  EXPECT_EQ((std::vector<std::string>{
+                "media://backends/library.backend.fake/srv1/content/movies/genres/g1/"}),
+            Paths(items));
+  EXPECT_TRUE(items[0]->IsFolder());
+}
+
+TEST_F(TestMediaDirectory, ItemsWithoutAReferenceAreLeftOut)
+{
+  m_backend->labels = {"No reference"};
+  auto foreign{std::make_shared<CFileItem>("", false)};
+  MEDIA::SetReference(*foreign, {"other/1", MEDIA::TYPE::MOVIE, "m1"});
+  m_backend->listed.push_back(foreign);
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  EXPECT_EQ(0, items.Size());
+}
+
+TEST_F(TestMediaDirectory, PassesTheQuery)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+
+  CFileItemList items;
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/movies/titles/"
+           "?filter=%7B%22type%22%3A%22movies%22%2C%22rules%22%3A%7B%22and%22%3A%5B%7B%22field%22%"
+           "3A%22title%22%2C%22operator%22%3A%22is%22%2C%22value%22%3A%22A%22%7D%5D%7D%7D",
+           items));
+  ASSERT_EQ(1u, m_backend->requests.size());
+  ASSERT_TRUE(m_backend->queries[0]);
+  EXPECT_EQ(1u, m_backend->queries[0]->GetRules().size());
+}
+
+TEST_F(TestMediaDirectory, PassesTheDetailsTheCallerWants)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+
+  CFileItemList items;
+  items.SetProperty(ITEM::PROPERTY::SET_VIDEODB_DETAILS, VideoDbDetailsCast | VideoDbDetailsStream);
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  ASSERT_EQ(1u, m_backend->requests.size());
+  EXPECT_EQ((std::set{LIBRARIES::Detail::CAST, LIBRARIES::Detail::STREAM_DETAILS}),
+            m_backend->requests[0].details);
+}
+
+TEST_F(TestMediaDirectory, UnknownBackend)
+{
+  CFileItemList items;
+  EXPECT_FALSE(List("media://backends/other/1/content/", items));
+}

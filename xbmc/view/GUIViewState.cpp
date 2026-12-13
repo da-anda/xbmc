@@ -27,6 +27,7 @@
 #include "games/windows/GUIViewStateWindowGames.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "library/MediaPath.h"
 #include "music/GUIViewStateMusic.h"
 #include "pictures/GUIViewStatePictures.h"
 #include "playlists/PlayListFileItemClassify.h"
@@ -46,6 +47,9 @@
 #include "video/VideoUtils.h"
 #include "view/ViewState.h"
 #include "view/ViewStateSettings.h"
+
+#include <optional>
+#include <utility>
 
 using namespace KODI;
 using namespace ADDON;
@@ -76,6 +80,20 @@ CGUIViewState* CGUIViewState::GetViewState(int windowId, const CFileItemList& it
 
   if (url.IsProtocol("musicsearch"))
     return new CGUIViewStateMusicSearch(items);
+
+  if (url.IsProtocol("media"))
+  {
+    const std::optional<LIBRARIES::CMediaPath> path{LIBRARIES::CMediaPath::Parse(items.GetPath())};
+    const std::optional<LIBRARIES::ListingContext> context{path ? path->ToListingContext()
+                                                                : std::nullopt};
+    if (std::optional<LIBRARIES::LibraryListing> listing{
+            context ? LIBRARIES::CLibrarySortOptions::Get(*context) : std::nullopt})
+    {
+      if (context->section == MediaSection::MUSIC)
+        return new CGUIViewStateMusicLibrary(items, std::move(*listing));
+      return new CGUIViewStateVideoLibrary(items, std::move(*listing));
+    }
+  }
 
   if (PLAYLIST::IsSmartPlayList(items) || url.IsProtocol("upnp") || items.IsLibraryFolder())
   {

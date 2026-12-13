@@ -36,3 +36,11 @@ TEST(TestVideoThumbLoader, EmbeddedThumbIsNotExtractedFromAStackOfDiscPlaylists)
   EXPECT_TRUE(CDVDFileInfo::CanExtract(playlists));
   EXPECT_FALSE(CVideoThumbLoader::CanExtractEmbeddedThumb(playlists));
 }
+
+TEST(TestVideoThumbLoader, ABackendItemHasNoFileToReadArtOrDetailsFrom)
+{
+  const CFileItem item{"media://backends/provider/1/items/movie/m1", false};
+  EXPECT_TRUE(item.SkipLocalArt());
+  EXPECT_FALSE(CDVDFileInfo::CanExtract(item));
+  EXPECT_FALSE(CVideoThumbLoader::CanExtractEmbeddedThumb(item));
+}

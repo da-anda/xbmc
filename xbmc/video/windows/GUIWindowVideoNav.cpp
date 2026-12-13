@@ -874,8 +874,9 @@ void CGUIWindowVideoNav::GetContextButtons(int itemNumber, CContextButtons &butt
           buttons.Add(CONTEXT_BUTTON_DELETE, 117);
           buttons.Add(CONTEXT_BUTTON_RENAME, 118);
         }
-        // add "Set/Change content" to folders
-        if (item->IsFolder() && !VIDEO::IsVideoDb(*item) && !PLAYLIST::IsPlayList(*item) &&
+        // add "Set/Change content" to folders of sources, not to library content
+        if (item->IsFolder() && !VIDEO::IsVideoDb(*item) &&
+            !URIUtils::IsLibraryContent(item->GetPath()) && !PLAYLIST::IsPlayList(*item) &&
             !PLAYLIST::IsSmartPlayList(*item) && !item->IsLibraryFolder() && !item->IsLiveTV() &&
             !item->IsPlugin() && !item->IsAddonsPath() && !URIUtils::IsUPnP(item->GetPath()))
         {

@@ -10,6 +10,7 @@
 
 #include "FileItem.h"
 #include "music/tags/MusicInfoTag.h"
+#include "utils/Variant.h"
 #include "video/VideoInfoTag.h"
 
 #include <charconv>
@@ -18,6 +19,10 @@ namespace KODI::MEDIA
 {
 namespace
 {
+constexpr char PROPERTY_BACKEND[] = "library.backend";
+constexpr char PROPERTY_TYPE[] = "library.type";
+constexpr char PROPERTY_ID[] = "library.id";
+
 std::optional<ItemReference> LocalReference(TYPE type, int id)
 {
   if (id <= 0)
@@ -44,6 +49,15 @@ std::optional<int> ItemReference::LocalId() const
 
 std::optional<ItemReference> ReferenceOf(const CFileItem& item)
 {
+  if (item.HasProperty(PROPERTY_BACKEND))
+  {
+    ItemReference reference{item.GetProperty(PROPERTY_BACKEND).asString(),
+                            MediaType::Of(item.GetProperty(PROPERTY_TYPE).asString()),
+                            item.GetProperty(PROPERTY_ID).asString()};
+    if (!reference.backend.empty() && !reference.id.empty())
+      return reference;
+  }
+
   if (item.HasVideoInfoTag())
   {
     const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
@@ -60,6 +74,13 @@ std::optional<ItemReference> ReferenceOf(const CFileItem& item)
     return LocalReference(tag.GetMediaType(), tag.GetDatabaseId());
   }
   return std::nullopt;
+}
+
+void SetReference(CFileItem& item, const ItemReference& reference)
+{
+  item.SetProperty(PROPERTY_BACKEND, reference.backend);
+  item.SetProperty(PROPERTY_TYPE, NameOf(reference.type));
+  item.SetProperty(PROPERTY_ID, reference.id);
 }
 
 } // namespace KODI::MEDIA
