@@ -15,6 +15,7 @@
 #include "filesystem/CurlFile.h"
 #include "filesystem/Directory.h"
 #include "filesystem/File.h"
+#include "filesystem/MediaDirectory.h"
 #include "filesystem/MultiPathDirectory.h"
 #include "filesystem/MusicDatabaseDirectory/DirectoryNode.h"
 #include "filesystem/MusicDatabaseDirectory/QueryParams.h"
@@ -2302,6 +2303,21 @@ bool CFileItem::LoadDetails()
       return true;
     }
     CLog::LogF(LOGERROR, "Error filling PVR item details (path={})", GetPath());
+    return false;
+  }
+
+  if (URIUtils::IsProtocol(GetPath(), "media"))
+  {
+    if (HasVideoInfoTag() || HasMusicInfoTag())
+      return true;
+
+    if (const std::shared_ptr<CFileItem> loadedItem{XFILE::CMediaDirectory::ItemOf(GetPath())})
+    {
+      UpdateInfo(*loadedItem);
+      AppendProperties(*loadedItem);
+      return true;
+    }
+    CLog::LogF(LOGERROR, "Error filling library item details (path={})", GetPath());
     return false;
   }
 

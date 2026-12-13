@@ -10,6 +10,7 @@
 
 #include "XBDateTime.h"
 #include "library/LibraryNode.h"
+#include "library/PlaybackOption.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 
@@ -215,6 +216,19 @@ public:
    */
   virtual std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                              const std::set<Detail>& details) = 0;
+
+  /*!
+   * \brief The ways a source of one of its items can be played, asked when playback starts. A URL
+   * may hold what is valid only for a while, such as a session or a token.
+   * \param sourceId the id of the source the item was listed with
+   * \return the options in the order the backend prefers them; none if it can't be played, or
+   * resolving failed
+   */
+  virtual std::vector<PlaybackOption> ResolveSource(const MEDIA::ItemReference& reference,
+                                                    const std::string& sourceId)
+  {
+    return {};
+  }
 
   //! \brief Whether the backend has any content of a kind. Nullopt if it can't be told.
   virtual std::optional<bool> HasContent(Content content) { return std::nullopt; }
