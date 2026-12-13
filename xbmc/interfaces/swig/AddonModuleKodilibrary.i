@@ -64,6 +64,7 @@ namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; }
 %nodefaultctor XBMCAddon::kodilibrary::ListRequest;
 %nodefaultctor XBMCAddon::kodilibrary::ItemRequest;
 %nodefaultctor XBMCAddon::kodilibrary::SourceRequest;
+%nodefaultctor XBMCAddon::kodilibrary::AccessRequest;
 
 %nodefaultctor XBMCAddon::kodilibrary::ItemChanges;
 %nodefaultctor XBMCAddon::kodilibrary::ArtTypesRequest;

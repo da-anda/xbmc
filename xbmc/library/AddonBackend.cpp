@@ -196,6 +196,16 @@ std::vector<PlaybackOption> CAddonBackend::ResolveSource(const MEDIA::ItemRefere
   return connection->ResolveSource(m_id, reference, sourceId);
 }
 
+std::optional<Access> CAddonBackend::GetAccess()
+{
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  return connection ? connection->DescribeAccess(m_id) : std::nullopt;
+}
+
 bool CAddonBackend::RefreshItem(const MEDIA::ItemReference& reference)
 {
   if (!Stores(MEDIA::Capability::REFRESH))

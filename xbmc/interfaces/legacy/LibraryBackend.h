@@ -367,6 +367,40 @@ private:
 };
 
 /*!
+ * \brief What Kodi asks a backend about how its server is reached, for the images it gives
+ * relative to the server (a path without a protocol, such as "Items/4711/Images/Primary"). The
+ * backend answers with setBaseUrl() and returns. Kodi keeps the answer in memory only.
+ */
+class AccessRequest : public AddonClass
+{
+public:
+#ifndef SWIG
+  AccessRequest();
+#endif
+  ~AccessRequest() override;
+
+  //! The URL the relative paths are added to, such as "https://server:8096/"
+  void setBaseUrl(const String& url);
+  //! Query parameters every request needs, such as {"api_key": ...}
+  void setQuery(const Properties& query);
+  //! HTTP headers every request needs, such as {"Authorization": ...}
+  void setHeaders(const Properties& headers);
+
+#ifndef SWIG
+  void Finish(bool answered);
+  //! Nullopt if there is no answer by \p timeout
+  std::optional<bool> Wait(std::chrono::milliseconds timeout);
+  //! Nullopt if the backend gave no base URL
+  std::optional<KODI::LIBRARIES::Access> GetAccess() const;
+
+private:
+  KODI::LIBRARIES::Access m_access;
+  CEvent m_finished{true};
+  bool m_answered{false};
+#endif
+};
+
+/*!
  * \brief What Kodi asks a backend for the art types it keeps for one of its items, for the user to
  * choose images of. The backend answers with addArtType() and returns.
  */
@@ -474,6 +508,19 @@ public:
   virtual void resolveSource(SourceRequest* request);
 
   /*!
+   * Tells how its server is reached, for the images it gives relative to the server; asked once a
+   * session and again when the server refuses Kodi. Without an override, such images can't be
+   * shown.
+   */
+  virtual void describeAccess(AccessRequest* request);
+
+  /*!
+   * Tells Kodi that how its server is reached changed, such as after a new token; Kodi asks
+   * describeAccess() again when it needs it. Returns at once and can be called on any thread.
+   */
+  void notifyAccessChanged();
+
+  /*!
    * Tells Kodi its items changed: play state, details or art, also after it stored a change
    * Kodi asked for. Kodi lists them again. Call it once per change; it returns at once and can be
    * called on any thread. \p aspects names what changed, if the add-on knows, as capabilities are
@@ -545,6 +592,8 @@ public:
   //! \brief Runs getItem() for a call from Kodi; on the thread that serves.
   void CallGetItem(ItemRequest* request);
 
+  //! \brief Runs describeAccess() for a call from Kodi; on the thread that serves.
+  void CallDescribeAccess(AccessRequest* request);
   //! \brief Runs resolveSource() for a call from Kodi; on the thread that serves.
   void CallResolveSource(SourceRequest* request);
 
