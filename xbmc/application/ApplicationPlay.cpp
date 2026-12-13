@@ -375,13 +375,17 @@ CApplicationPlay::GatherPlaybackDetailsResult CApplicationPlay::GatherPlaybackDe
   m_item = item;
   m_player = std::move(player);
 
+  // What a library backend's item plays is known only once resolved: a file, a stack, a disc
+  if (URIUtils::IsProtocol(item.GetDynPath(), "media") && !ResolvePath())
+    return GatherPlaybackDetailsResult::RESULT_ERROR;
+
   // Deal with stacks
   // This retrieves the individual stack part FileItem from the stack
   //  and also generates the PlayerOptions for the stack part.
-  bool isStack{item.IsStack()};
+  bool isStack{m_item.IsStack()};
   if (isStack)
   {
-    if (!m_stackHelper.InitializeStack(item))
+    if (!m_stackHelper.InitializeStack(m_item))
     {
       CLog::LogF(LOGERROR, "Failed to initialise stack for {}. Aborting playback.",
                  item.GetDynPath());

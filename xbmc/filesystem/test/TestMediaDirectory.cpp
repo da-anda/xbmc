@@ -10,14 +10,21 @@
 #include "FileItemList.h"
 #include "ServiceBroker.h"
 #include "URL.h"
+#include "filesystem/File.h"
 #include "filesystem/MediaDirectory.h"
 #include "library/LibraryManager.h"
 #include "library/MediaPath.h"
+#include "library/PlaybackOption.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
+#include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
+#include "settings/AdvancedSettings.h"
+#include "settings/SettingsComponent.h"
 #include "test/TestLibrary.h"
+#include "test/TestUtils.h"
 #include "utils/ItemProperties.h"
+#include "utils/URIUtils.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoInfoTag.h"
 
@@ -437,4 +444,135 @@ TEST_F(TestMediaDirectory, ArtChoicesAreAskedFromTheBackend)
   ASSERT_TRUE(List(folder, items));
   EXPECT_EQ((std::pair<std::string, std::string>{"poster", "tmdb/2"}),
             m_backend->artChoicesAsked.at(1));
+}
+
+TEST_F(TestMediaDirectory, AnItemPlaysFromTheSourceItsBackendResolves)
+{
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  MEDIA::SetSource(*movie, {"src-m1", MEDIA::SourceKind::FILE, "video/x-matroska"});
+  m_backend->resolved = {{"http://server/m1.mkv", {{"X-Token", "abc"}}}};
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  ASSERT_EQ(1, items.Size());
+  CFileItem item{*items[0]};
+  EXPECT_EQ("video/x-matroska", item.GetMimeType()) << "known before it is resolved";
+
+  XFILE::CMediaDirectory directory;
+  ASSERT_TRUE(directory.Resolve(item));
+  EXPECT_EQ(
+      (std::pair<MEDIA::ItemReference, std::string>{{BACKEND, MEDIA::TYPE::MOVIE, "m1"}, "src-m1"}),
+      m_backend->sourcesResolved.at(0));
+  EXPECT_EQ("http://server/m1.mkv|X-Token=abc", item.GetDynPath());
+  EXPECT_EQ("media://backends/library.backend.fake/srv1/items/movie/m1", item.GetPath());
+  EXPECT_EQ("directplay", item.GetProperty(LIBRARIES::PLAY_METHOD_PROPERTY).asString());
+}
+
+TEST_F(TestMediaDirectory, AnItemPlaysFromTheFirstOptionItsBackendGives)
+{
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  MEDIA::SetSource(*movie, {"src-m1", MEDIA::SourceKind::FILE, ""});
+  m_backend->resolved = {{"http://server/m1/master.m3u8", {}, LIBRARIES::PlayMethod::TRANSCODE},
+                         {"http://server/m1.mkv", {}, LIBRARIES::PlayMethod::DIRECT_PLAY}};
+
+  CFileItem item{"media://backends/library.backend.fake/srv1/items/movie/m1", false};
+  XFILE::CMediaDirectory directory;
+  ASSERT_TRUE(directory.Resolve(item));
+  EXPECT_EQ("http://server/m1/master.m3u8", item.GetDynPath());
+  EXPECT_EQ("transcode", item.GetProperty(LIBRARIES::PLAY_METHOD_PROPERTY).asString());
+}
+
+namespace
+{
+//! Maps a path as a server sees it to a folder of Kodi's, while it lives
+class CScopedPathSubstitution
+{
+public:
+  CScopedPathSubstitution(const std::string& from, const std::string& to)
+    : m_substitutions(
+          CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_pathSubstitutions)
+  {
+    m_substitutions.emplace_back(from, to);
+  }
+  ~CScopedPathSubstitution() { m_substitutions.pop_back(); }
+
+  CScopedPathSubstitution(const CScopedPathSubstitution&) = delete;
+  CScopedPathSubstitution& operator=(const CScopedPathSubstitution&) = delete;
+
+private:
+  std::vector<std::pair<std::string, std::string>>& m_substitutions;
+};
+} // namespace
+
+TEST_F(TestMediaDirectory, ADirectPathPlaysTheFileKodiReachesByPathSubstitution)
+{
+  XFILE::CFile* file{XBMC_CREATETEMPFILE(".mkv")};
+  ASSERT_NE(nullptr, file);
+  const std::string local{XBMC_TEMPFILEPATH(file)};
+  const CScopedPathSubstitution substitution{"/srv/media/", URIUtils::GetDirectory(local)};
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  MEDIA::SetSource(*movie, {"src-m1", MEDIA::SourceKind::FILE, ""});
+  m_backend->resolved = {
+      {"/srv/media/" + URIUtils::GetFileName(local), {}, LIBRARIES::PlayMethod::DIRECT_PATH},
+      {"http://server/m1.mkv", {}, LIBRARIES::PlayMethod::DIRECT_PLAY}};
+
+  CFileItem item{"media://backends/library.backend.fake/srv1/items/movie/m1", false};
+  XFILE::CMediaDirectory directory;
+  const bool resolved{directory.Resolve(item)};
+  XBMC_DELETETEMPFILE(file);
+  ASSERT_TRUE(resolved);
+  EXPECT_EQ(local, item.GetDynPath());
+  EXPECT_EQ("directpath", item.GetProperty(LIBRARIES::PLAY_METHOD_PROPERTY).asString());
+}
+
+TEST_F(TestMediaDirectory, ADirectPathKodiDoesntReachGivesWayToTheNextOption)
+{
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  MEDIA::SetSource(*movie, {"src-m1", MEDIA::SourceKind::FILE, ""});
+  m_backend->resolved = {
+      {"/srv/media/not-mounted/m1.mkv", {}, LIBRARIES::PlayMethod::DIRECT_PATH},
+      {"http://server/m1.mkv", {{"X-Token", "abc"}}, LIBRARIES::PlayMethod::DIRECT_PLAY}};
+
+  CFileItem item{"media://backends/library.backend.fake/srv1/items/movie/m1", false};
+  XFILE::CMediaDirectory directory;
+  ASSERT_TRUE(directory.Resolve(item));
+  EXPECT_EQ("http://server/m1.mkv|X-Token=abc", item.GetDynPath());
+  EXPECT_EQ("directplay", item.GetProperty(LIBRARIES::PLAY_METHOD_PROPERTY).asString());
+
+  m_backend->resolved.pop_back();
+  CFileItem only{"media://backends/library.backend.fake/srv1/items/movie/m1", false};
+  EXPECT_FALSE(directory.Resolve(only)) << "no option left";
+}
+
+TEST_F(TestMediaDirectory, AnItemKnownOnlyByItsPathIsAskedForItsSource)
+{
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  movie->GetVideoInfoTag()->SetTitle("Movie 1");
+  MEDIA::SetSource(*movie, {"src-m1", MEDIA::SourceKind::FILE, ""});
+  m_backend->resolved = {{"stack://http://server/m1-1.mkv , http://server/m1-2.mkv", {}}};
+
+  CFileItem favourite{"media://backends/library.backend.fake/srv1/items/movie/m1", false};
+  XFILE::CMediaDirectory directory;
+  ASSERT_TRUE(directory.Resolve(favourite));
+  EXPECT_EQ("src-m1", m_backend->sourcesResolved.at(0).second);
+  EXPECT_EQ("stack://http://server/m1-1.mkv , http://server/m1-2.mkv", favourite.GetDynPath())
+      << "as given, without headers";
+  EXPECT_EQ("Movie 1", favourite.GetVideoInfoTag()->GetTitle());
+  EXPECT_EQ((MEDIA::ItemReference{BACKEND, MEDIA::TYPE::MOVIE, "m1"}),
+            MEDIA::ReferenceOf(favourite));
+}
+
+TEST_F(TestMediaDirectory, AnItemWithoutASourceIsNotPlayable)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+  m_backend->resolved = {{"http://server/m1.mkv", {}}};
+
+  CFileItem item{"media://backends/library.backend.fake/srv1/items/movie/m1", false};
+  XFILE::CMediaDirectory directory;
+  EXPECT_FALSE(directory.Resolve(item));
+  EXPECT_TRUE(m_backend->sourcesResolved.empty());
+
+  MEDIA::SetSource(item, {"src-m1", MEDIA::SourceKind::FILE, ""});
+  m_backend->resolved.clear();
+  EXPECT_FALSE(directory.Resolve(item)) << "the backend can't resolve it";
 }

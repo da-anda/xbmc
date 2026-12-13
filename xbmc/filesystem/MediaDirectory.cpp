@@ -13,17 +13,21 @@
 #include "ServiceBroker.h"
 #include "URL.h"
 #include "filesystem/Directory.h"
+#include "filesystem/File.h"
 #include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "library/MediaPath.h"
+#include "library/PlaybackOption.h"
 #include "media/LibraryItemReference.h"
+#include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "utils/ArtTypes.h"
 #include "utils/DefaultArt.h"
 #include "utils/ItemProperties.h"
+#include "utils/URIUtils.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
 #include "video/VideoDatabase.h"
@@ -315,6 +319,28 @@ bool ListArtChoices(const CMediaPath& path, CFileItemList& items)
   }
   return true;
 }
+//! The URL Kodi plays an option from; for a direct path the file as Kodi reaches it, by path
+//! substitution, or nullopt if it isn't there.
+std::optional<std::string> PlayUrlOf(const LIBRARIES::PlaybackOption& option)
+{
+  if (option.method == LIBRARIES::PlayMethod::DIRECT_PATH)
+  {
+    std::string path{URIUtils::SubstitutePath(option.url)};
+    if (!CFile::Exists(path))
+    {
+      CLog::Log(LOGINFO, "Library backend file {} isn't reachable as {}", option.url, path);
+      return std::nullopt;
+    }
+    return path;
+  }
+  if (option.headers.empty())
+    return option.url;
+  CURL url{option.url};
+  for (const auto& [name, value] : option.headers)
+    url.SetProtocolOption(name, value);
+  return url.Get();
+}
+
 } // namespace
 
 std::string CMediaDirectory::LabelOf(std::string_view name)
@@ -441,4 +467,46 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
     default:
       return false;
   }
+}
+
+bool CMediaDirectory::Resolve(CFileItem& item) const
+{
+  const std::optional<CMediaPath> path{CMediaPath::Parse(item.GetDynPath())};
+  if (!path || path->GetLevel() != CMediaPath::Level::ITEM)
+    return true;
+
+  const MEDIA::ItemReference reference{path->GetBackend(), MEDIA::MediaType::Of(path->GetType()),
+                                       path->GetId()};
+  const LIBRARIES::CLibraryManager& manager{CServiceBroker::GetLibraryManager()};
+  std::optional<MEDIA::ItemSource> source{MEDIA::SourceOf(item)};
+  if (!source)
+  {
+    // An item known only by its path, such as a favourite
+    if (const std::shared_ptr<CFileItem> listed{manager.GetItem(reference)})
+    {
+      item.UpdateInfo(*listed);
+      item.AppendProperties(*listed);
+      source = MEDIA::SourceOf(*listed);
+    }
+  }
+  if (!source)
+  {
+    CLog::LogF(LOGERROR, "Library backend {} has no source of {} {}", reference.backend,
+               path->GetType(), reference.id);
+    return false;
+  }
+
+  for (const LIBRARIES::PlaybackOption& option : manager.ResolveSource(reference, source->id))
+  {
+    const std::optional<std::string> url{PlayUrlOf(option)};
+    if (!url)
+      continue;
+    item.SetDynPath(*url);
+    item.SetProperty(LIBRARIES::PLAY_METHOD_PROPERTY,
+                     std::string{LIBRARIES::NameOf(option.method)});
+    if (!source->mimeType.empty())
+      item.SetMimeType(source->mimeType);
+    return true;
+  }
+  return false;
 }

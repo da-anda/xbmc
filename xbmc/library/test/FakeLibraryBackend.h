@@ -118,6 +118,12 @@ public:
     }
     return nullptr;
   }
+  std::vector<PlaybackOption> ResolveSource(const MEDIA::ItemReference& reference,
+                                            const std::string& sourceId) override
+  {
+    sourcesResolved.emplace_back(reference, sourceId);
+    return resolved;
+  }
   void LearnContent() override { ++learned; }
   bool IsAvailable() const override { return available; }
   std::optional<bool> HasContent(Content content) override
@@ -152,6 +158,9 @@ public:
   //! The items RefreshItem() and RemoveItem() were asked for
   std::vector<std::string> refreshed;
   std::vector<std::string> removed;
+  //! What ResolveSource() answers, and the items and sources it was asked for
+  std::vector<PlaybackOption> resolved;
+  std::vector<std::pair<MEDIA::ItemReference, std::string>> sourcesResolved;
   //! What UpdateItem() answers, and what it was asked to store
   bool storesChanges{true};
   std::vector<std::pair<MEDIA::ItemReference, ItemChanges>> updates;
