@@ -97,7 +97,9 @@ bool ShouldCheckForChanges(const std::string& specialType, const std::string& ur
 
   const bool isHTTP =
       StringUtils::StartsWith(url, "http://") || StringUtils::StartsWith(url, "https://");
-  return !isHTTP;
+  // A library backend's image relative to its server, read through its access description
+  const bool isBackendArt{StringUtils::StartsWith(url, "media://")};
+  return !isHTTP && !isBackendArt;
 }
 } // namespace
 

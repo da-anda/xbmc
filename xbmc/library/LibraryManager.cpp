@@ -10,6 +10,7 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "URL.h"
 #include "library/AddonBackends.h"
 #include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
@@ -22,6 +23,7 @@
 #include "media/LibraryQueryType.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
+#include "utils/ArtTypes.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
@@ -125,6 +127,7 @@ void CLibraryManager::Unregister(std::string_view id)
     backend = *it;
     m_backends.erase(it);
   }
+  ForgetAccess(id);
   CLog::Log(LOGINFO, "Library backend {} unregistered", id);
   LISTING_CACHE::Clear(LISTING_CACHE::GroupsOf(backend->GetContentTypes()));
   NotifyBackendChanged();
@@ -152,12 +155,14 @@ bool CLibraryManager::ConnectAddonBackend(const std::string& addonId,
                                           const std::string& instanceId,
                                           std::shared_ptr<IAddonBackendConnection> connection)
 {
+  ForgetAccess(addonId + "/" + instanceId);
   return m_addonBackends && m_addonBackends->Connect(addonId, instanceId, std::move(connection));
 }
 
 void CLibraryManager::DisconnectAddonBackend(const std::string& addonId,
                                              const IAddonBackendConnection& connection)
 {
+  ForgetAccessOfAddon(addonId);
   if (m_addonBackends)
     m_addonBackends->Disconnect(addonId, connection);
 }
@@ -166,6 +171,7 @@ void CLibraryManager::SetAddonBackendOnline(const std::string& addonId,
                                             const IAddonBackendConnection& connection,
                                             bool online)
 {
+  ForgetAccessOfAddon(addonId);
   if (m_addonBackends)
     m_addonBackends->SetOnline(addonId, connection, online);
 }
@@ -323,6 +329,40 @@ void ShowMimeTypeOfSource(CFileItem& item)
     item.SetMimeType(source->mimeType);
 }
 
+//! Whether an image is given relative to its backend's server: a path without a protocol
+bool IsRelativeToServer(std::string_view url)
+{
+  return !url.empty() && url.find("://") == std::string_view::npos && url.front() != '/' &&
+         url.front() != '\\' && !(url.size() > 1 && url[1] == ':');
+}
+
+//! The path Kodi keeps of an image of a backend, which is relative to its server if it has no protocol
+std::string ArtPathOf(std::string_view backend, const std::string& url)
+{
+  return IsRelativeToServer(url) ? CMediaPath::ArtPath(backend, url) : url;
+}
+
+//! Gives the images of an item and its cast that are relative to its backend's server their art paths
+void ShowArtOfServer(CFileItem& item, std::string_view backend)
+{
+  const KODI::ART::Artwork art{item.GetArt()};
+  for (const auto& [type, url] : art)
+  {
+    if (IsRelativeToServer(url))
+      item.SetArt(type, CMediaPath::ArtPath(backend, url));
+  }
+  if (!item.HasVideoInfoTag())
+    return;
+  for (SActorInfo& actor : item.GetVideoInfoTag()->m_cast)
+  {
+    if (IsRelativeToServer(actor.thumb))
+    {
+      actor.thumb = CMediaPath::ArtPath(backend, actor.thumb);
+      actor.thumbUrl = CScraperUrl(actor.thumb);
+    }
+  }
+}
+
 //! Whether Kodi clears the play state of a backend's items
 bool ShowsNoPlayState(const ILibraryBackend& backend)
 {
@@ -343,6 +383,7 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
     ClearPlayState(*item);
   if (!MEDIA::IsLocalLibrary(backend->GetId()))
   {
+    ShowArtOfServer(*item, backend->GetId());
     ShowHoldersArt(*item);
     ShowMimeTypeOfSource(*item);
   }
@@ -364,6 +405,7 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
   {
     for (const auto& item : items)
     {
+      ShowArtOfServer(*item, backend.GetId());
       ShowHoldersArt(*item);
       ShowMimeTypeOfSource(*item);
     }
@@ -447,9 +489,18 @@ bool CLibraryManager::UpdateItem(const CFileItem& item, const ItemChanges& chang
   if (!backend)
     return false;
 
+  // The backend knows its images by the path it gave
+  ItemChanges stored{changes};
+  for (auto& [type, art] : stored.art)
+  {
+    if (const auto server{CMediaPath::SplitArtPath(art.image)};
+        server && server->first == reference->backend)
+      art.image = server->second;
+  }
+
   const std::set<MEDIA::Capability> aspects{AspectsOf(changes)};
   m_reports->BeginWrite(*reference, aspects);
-  if (backend->UpdateItem(*reference, changes))
+  if (backend->UpdateItem(*reference, stored))
     return true;
   m_reports->EndWrite(*reference, aspects);
   CLog::Log(LOGWARNING, "Library backend {} didn't store a change to {} {}", backend->GetId(),
@@ -477,7 +528,17 @@ bool CLibraryManager::GetArtChoices(const MEDIA::ItemReference& reference,
                                     CFileItemList& choices) const
 {
   const auto backend{BackendOf(*this, reference)};
-  return backend && backend->GetArtChoices(reference, artType, folder, choices);
+  if (!backend || !backend->GetArtChoices(reference, artType, folder, choices))
+    return false;
+  for (const auto& choice : choices)
+  {
+    if (!choice->IsFolder())
+      choice->SetPath(ArtPathOf(backend->GetId(), choice->GetPath()));
+    if (choice->HasArt(KODI::ART::TYPE::THUMB))
+      choice->SetArt(KODI::ART::TYPE::THUMB,
+                     ArtPathOf(backend->GetId(), choice->GetArt(KODI::ART::TYPE::THUMB)));
+  }
+  return true;
 }
 
 std::vector<PlaybackOption> CLibraryManager::ResolveSource(const MEDIA::ItemReference& reference,
@@ -522,6 +583,76 @@ bool CLibraryManager::RemoveItem(const CFileItem& item) const
   CLog::Log(LOGWARNING, "Library backend {} didn't remove {} {}", backend->GetId(),
             MEDIA::NameOf(reference->type), reference->id);
   return false;
+}
+
+std::optional<Access> CLibraryManager::GetAccess(std::string_view backend) const
+{
+  std::unique_lock lock(m_accessLock);
+  if (const auto it{m_access.find(backend)}; it != m_access.end())
+    return it->second;
+  return AskAccess(backend);
+}
+
+std::optional<Access> CLibraryManager::RenewAccess(std::string_view backend,
+                                                   const Access& refused) const
+{
+  std::unique_lock lock(m_accessLock);
+  if (const auto it{m_access.find(backend)}; it != m_access.end() && it->second != refused)
+    return it->second;
+  return AskAccess(backend);
+}
+
+std::optional<Access> CLibraryManager::AskAccess(std::string_view backend) const
+{
+  m_access.erase(std::string{backend});
+  const auto known{BackendOf(*this, MEDIA::ItemReference{std::string{backend}, {}, {}})};
+  if (!known)
+    return std::nullopt;
+  std::optional<Access> access{known->GetAccess()};
+  if (!access || access->baseUrl.empty())
+  {
+    CLog::Log(LOGWARNING, "Library backend {} didn't tell how its server is reached", backend);
+    return std::nullopt;
+  }
+  m_access.emplace(backend, *access);
+  return access;
+}
+
+void CLibraryManager::ForgetAccess(std::string_view backend)
+{
+  std::unique_lock lock(m_accessLock);
+  m_access.erase(std::string{backend});
+}
+
+void CLibraryManager::ForgetAccessOfAddon(std::string_view addonId)
+{
+  const std::string prefix{std::string{addonId} + "/"};
+  std::unique_lock lock(m_accessLock);
+  std::erase_if(m_access,
+                [&prefix](const auto& access) { return access.first.starts_with(prefix); });
+}
+
+std::string CLibraryManager::ArtUrlOf(const Access& access, std::string_view relativePath)
+{
+  std::string url{access.baseUrl};
+  if (url.ends_with('/') && relativePath.starts_with('/'))
+    relativePath.remove_prefix(1);
+  else if (!url.ends_with('/') && !relativePath.starts_with('/'))
+    url += '/';
+  url += relativePath;
+
+  char separator{url.find('?') == std::string::npos ? '?' : '&'};
+  for (const auto& [name, value] : access.query)
+  {
+    url += separator + CURL::Encode(name) + "=" + CURL::Encode(value);
+    separator = '&';
+  }
+  if (access.headers.empty())
+    return url;
+  CURL withHeaders{url};
+  for (const auto& [name, value] : access.headers)
+    withHeaders.SetProtocolOption(name, value);
+  return withHeaders.Get();
 }
 
 bool CLibraryManager::IsUpdating(const CFileItem& item,

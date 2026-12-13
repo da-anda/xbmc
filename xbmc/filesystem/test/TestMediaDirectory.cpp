@@ -198,15 +198,16 @@ TEST_F(TestMediaDirectory, AnItemsChildrenAreNamedAfterTheItem)
 TEST_F(TestMediaDirectory, AnItemsChildrenHaveTheItemsArt)
 {
   Listed(MEDIA::TYPE::SEASON, "se1");
-  Listed(MEDIA::TYPE::TV_SHOW, "s1")->SetArt({{"poster", "show.jpg"}, {"fanart", "fan.jpg"}});
+  Listed(MEDIA::TYPE::TV_SHOW, "s1")
+      ->SetArt({{"poster", "http://server/show.jpg"}, {"fanart", "http://server/fan.jpg"}});
 
   CFileItemList items;
   ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/tvshow/s1/", items));
-  EXPECT_EQ("show.jpg", items.GetArt("poster"));
-  EXPECT_EQ("fan.jpg", items.GetArt("fanart"));
-  EXPECT_EQ("show.jpg", items.GetArt("tvshow.poster"));
-  EXPECT_EQ("fan.jpg", items.GetArt("tvshow.fanart"));
-  EXPECT_EQ("show.jpg", items.GetArt("thumb"));
+  EXPECT_EQ("http://server/show.jpg", items.GetArt("poster"));
+  EXPECT_EQ("http://server/fan.jpg", items.GetArt("fanart"));
+  EXPECT_EQ("http://server/show.jpg", items.GetArt("tvshow.poster"));
+  EXPECT_EQ("http://server/fan.jpg", items.GetArt("tvshow.fanart"));
+  EXPECT_EQ("http://server/show.jpg", items.GetArt("thumb"));
 }
 
 TEST_F(TestMediaDirectory, ATVShowsChildrenHaveTheShowsTitleAndPlot)

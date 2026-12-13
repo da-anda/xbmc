@@ -124,6 +124,11 @@ public:
     sourcesResolved.emplace_back(reference, sourceId);
     return resolved;
   }
+  std::optional<Access> GetAccess() override
+  {
+    ++accessAsked;
+    return access;
+  }
   void LearnContent() override { ++learned; }
   bool IsAvailable() const override { return available; }
   std::optional<bool> HasContent(Content content) override
@@ -161,6 +166,9 @@ public:
   //! What ResolveSource() answers, and the items and sources it was asked for
   std::vector<PlaybackOption> resolved;
   std::vector<std::pair<MEDIA::ItemReference, std::string>> sourcesResolved;
+  //! What GetAccess() answers, and how often it was asked
+  std::optional<Access> access;
+  int accessAsked{0};
   //! What UpdateItem() answers, and what it was asked to store
   bool storesChanges{true};
   std::vector<std::pair<MEDIA::ItemReference, ItemChanges>> updates;

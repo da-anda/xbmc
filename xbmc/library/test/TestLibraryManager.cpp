@@ -9,6 +9,7 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "library/LibraryManager.h"
+#include "library/MediaPath.h"
 #include "library/test/CachedListings.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
@@ -391,26 +392,26 @@ TEST(TestLibraryManager, AnItemWithoutArtShowsItsNearestHoldersArt)
   const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
   manager.Register(backend);
   const auto episode{Listed(MEDIA::TYPE::EPISODE, "e1")};
-  episode->SetArt({{"tvshow.fanart", "show-fanart.jpg"},
-                   {"season.fanart", "season-fanart.jpg"},
-                   {"tvshow.poster", "show-poster.jpg"}});
+  episode->SetArt({{"tvshow.fanart", "http://server/show-fanart.jpg"},
+                   {"season.fanart", "http://server/season-fanart.jpg"},
+                   {"tvshow.poster", "http://server/show-poster.jpg"}});
   const auto song{Listed(MEDIA::TYPE::SONG, "t1")};
-  song->SetArt({{"thumb", "song.jpg"},
-                {"album.thumb", "album.jpg"},
-                {"artist.fanart", "artist-fanart.jpg"}});
+  song->SetArt({{"thumb", "http://server/song.jpg"},
+                {"album.thumb", "http://server/album.jpg"},
+                {"artist.fanart", "http://server/artist-fanart.jpg"}});
   backend->listed = {episode, song};
 
   const auto e1{ListedFrom(manager, *backend, "e1")};
   ASSERT_TRUE(e1);
-  EXPECT_EQ("season-fanart.jpg", e1->GetArt("fanart"));
-  EXPECT_EQ("show-poster.jpg", e1->GetArt("poster"));
+  EXPECT_EQ("http://server/season-fanart.jpg", e1->GetArt("fanart"));
+  EXPECT_EQ("http://server/show-poster.jpg", e1->GetArt("poster"));
   const auto t1{ListedFrom(manager, *backend, "t1")};
   ASSERT_TRUE(t1);
-  EXPECT_EQ("song.jpg", t1->GetArt("thumb"));
-  EXPECT_EQ("artist-fanart.jpg", t1->GetArt("fanart"));
+  EXPECT_EQ("http://server/song.jpg", t1->GetArt("thumb"));
+  EXPECT_EQ("http://server/artist-fanart.jpg", t1->GetArt("fanart"));
   const auto one{manager.GetItem({std::string{FAKE}, MEDIA::TYPE::EPISODE, "e1"})};
   ASSERT_TRUE(one);
-  EXPECT_EQ("season-fanart.jpg", one->GetArt("fanart"));
+  EXPECT_EQ("http://server/season-fanart.jpg", one->GetArt("fanart"));
 }
 
 TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToStoreAChange)
@@ -514,4 +515,81 @@ TEST(TestLibraryManager, AnItemIsUpdatingWhileItsChangeWaitsForTheBackend)
   EXPECT_FALSE(manager.UpdateItem(*movie, changes));
   EXPECT_FALSE(manager.IsUpdating(*movie, MEDIA::Capability::USER_RATING))
       << "a failed write ends the item's busy state";
+}
+
+TEST(TestLibraryManager, ArtRelativeToTheServerGetsAPathWithoutItsAccess)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  movie->SetArt({{"poster", "Items/m1/Images/Primary?tag=ab"},
+                 {"fanart", "http://other/fanart.jpg"},
+                 {"set.poster", "Items/c1/Images/Primary"}});
+  SActorInfo actor;
+  actor.strName = "Anna";
+  actor.thumb = "People/a1/Images/Primary";
+  movie->GetVideoInfoTag()->m_cast.push_back(actor);
+  backend->listed = {movie};
+  backend->artChoices = {"Items/m1/Images/Primary/1", "http://other/poster.jpg"};
+  manager.Register(backend);
+
+  const std::shared_ptr<CFileItem> listed{ListedFrom(manager, *backend, "m1")};
+  ASSERT_TRUE(listed);
+  EXPECT_EQ(CMediaPath::ArtPath(FAKE, "Items/m1/Images/Primary?tag=ab"), listed->GetArt("poster"));
+  EXPECT_EQ("http://other/fanart.jpg", listed->GetArt("fanart"));
+  EXPECT_EQ(CMediaPath::ArtPath(FAKE, "Items/c1/Images/Primary"), listed->GetArt("set.poster"));
+  EXPECT_EQ(listed->GetArt("poster"),
+            manager.GetItem(*MEDIA::ReferenceOf(*movie))->GetArt("poster"));
+  EXPECT_EQ(CMediaPath::ArtPath(FAKE, "People/a1/Images/Primary"),
+            listed->GetVideoInfoTag()->m_cast.at(0).thumb);
+
+  CFileItemList choices;
+  ASSERT_TRUE(manager.GetArtChoices(*MEDIA::ReferenceOf(*movie), "poster", "", choices));
+  EXPECT_EQ(CMediaPath::ArtPath(FAKE, "Items/m1/Images/Primary/1"), choices[0]->GetPath());
+  EXPECT_EQ("http://other/poster.jpg", choices[1]->GetPath());
+
+  // The backend is told the image it gave
+  ItemChanges changes;
+  changes.art.emplace("poster", ItemChanges::Art{choices[0]->GetPath()});
+  EXPECT_TRUE(manager.UpdateItem(*movie, changes));
+  EXPECT_EQ("Items/m1/Images/Primary/1", backend->updates.at(0).second.art.at("poster").image);
+}
+
+TEST(TestLibraryManager, TheAccessToAServerIsAskedOnceAndRenewedWhenRefused)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->access = Access{"https://server/", {{"api_key", "k1"}}, {}};
+  manager.Register(backend);
+
+  EXPECT_EQ(backend->access, manager.GetAccess(FAKE));
+  EXPECT_EQ(backend->access, manager.GetAccess(FAKE));
+  EXPECT_EQ(1, backend->accessAsked);
+
+  const Access refused{*backend->access};
+  backend->access->query["api_key"] = "k2";
+  EXPECT_EQ(backend->access, manager.RenewAccess(FAKE, refused));
+  EXPECT_EQ(2, backend->accessAsked);
+  // Refused again with what was renewed since: the renewed access is the answer
+  EXPECT_EQ(backend->access, manager.RenewAccess(FAKE, refused));
+  EXPECT_EQ(2, backend->accessAsked);
+
+  manager.ForgetAccess(FAKE);
+  manager.GetAccess(FAKE);
+  EXPECT_EQ(3, backend->accessAsked);
+
+  backend->available = false;
+  manager.ForgetAccess(FAKE);
+  EXPECT_FALSE(manager.GetAccess(FAKE));
+  EXPECT_FALSE(manager.GetAccess("library.backend.fake/unknown"));
+}
+
+TEST(TestLibraryManager, TheURLOfArtOnTheServerHasTheQueryAndTheHeaders)
+{
+  EXPECT_EQ("https://server/Items/1/Images/Primary?tag=ab&api_key=k%201",
+            CLibraryManager::ArtUrlOf(Access{"https://server", {{"api_key", "k 1"}}, {}},
+                                      "Items/1/Images/Primary?tag=ab"));
+  EXPECT_EQ("https://server/emby/Items/1|Authorization=Token%20abc",
+            CLibraryManager::ArtUrlOf(
+                Access{"https://server/emby/", {}, {{"Authorization", "Token abc"}}}, "/Items/1"));
 }

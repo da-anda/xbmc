@@ -37,6 +37,7 @@
 #include "PluginFile.h"
 #include "SpecialProtocolFile.h"
 #include "MultiPathFile.h"
+#include "MediaFile.h"
 #if defined(HAS_UDFREAD)
 #include "UDFFile.h"
 #endif
@@ -112,6 +113,8 @@ IFile* CFileFactory::CreateLoader(const CURL& url)
 #endif
   else if (url.IsProtocol("resource"))
     return new CResourceFile();
+  else if (url.IsProtocol("media"))
+    return new CMediaFile();
 
   if (url.IsProtocol("ftp")
   ||  url.IsProtocol("ftps")
