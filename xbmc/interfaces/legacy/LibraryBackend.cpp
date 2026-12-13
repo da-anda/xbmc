@@ -246,6 +246,28 @@ public:
     return {};
   }
 
+  std::optional<KODI::LIBRARIES::Access> DescribeAccess(const std::string& backendId) override
+  {
+    AddonClass::Ref<AccessRequest> call{new AccessRequest()};
+    {
+      std::unique_lock lock(m_lock);
+      if (!m_backend ||
+          !m_backend->Queue(new CallbackFunction<Backend, AddonClass::Ref<AccessRequest>>(
+              m_backend, &Backend::CallDescribeAccess, call)))
+        return std::nullopt;
+    }
+
+    for (auto waited = 0ms; waited < CALL_TIMEOUT; waited += 100ms)
+    {
+      if (const auto answered{call->Wait(100ms)})
+        return *answered ? call->GetAccess() : std::nullopt;
+      if (!IsConnected())
+        break;
+    }
+    CLog::Log(LOGWARNING, "Library backend {} didn't describe its access in time", backendId);
+    return std::nullopt;
+  }
+
   bool Update(const std::string& backendId,
               const KODI::MEDIA::ItemReference& reference,
               const KODI::LIBRARIES::ItemChanges& changes) override
@@ -776,6 +798,49 @@ std::optional<bool> SourceRequest::Wait(std::chrono::milliseconds timeout)
   return m_answered;
 }
 
+AccessRequest::AccessRequest() = default;
+
+AccessRequest::~AccessRequest() = default;
+
+void AccessRequest::setBaseUrl(const String& url)
+{
+  m_access.baseUrl = url;
+}
+
+void AccessRequest::setQuery(const Properties& query)
+{
+  m_access.query.clear();
+  for (const auto& [name, value] : query)
+    m_access.query.emplace(name, value);
+}
+
+void AccessRequest::setHeaders(const Properties& headers)
+{
+  m_access.headers.clear();
+  for (const auto& [name, value] : headers)
+    m_access.headers.emplace(name, value);
+}
+
+void AccessRequest::Finish(bool answered)
+{
+  m_answered = answered;
+  m_finished.Set();
+}
+
+std::optional<bool> AccessRequest::Wait(std::chrono::milliseconds timeout)
+{
+  if (!m_finished.Wait(timeout))
+    return std::nullopt;
+  return m_answered;
+}
+
+std::optional<KODI::LIBRARIES::Access> AccessRequest::GetAccess() const
+{
+  if (m_access.baseUrl.empty())
+    return std::nullopt;
+  return m_access;
+}
+
 Backend::Backend() = default;
 
 Backend::~Backend()
@@ -795,6 +860,10 @@ void Backend::getItem(ItemRequest* request)
 }
 
 void Backend::resolveSource(SourceRequest* request)
+{
+}
+
+void Backend::describeAccess(AccessRequest* request)
 {
 }
 
@@ -919,6 +988,12 @@ void Backend::notifyContentChanged(const String& contentType)
     CServiceBroker::GetLibraryManager().Changes().ContentChanged(m_backendId, contentType);
 }
 
+void Backend::notifyAccessChanged()
+{
+  if (!m_backendId.empty())
+    CServiceBroker::GetLibraryManager().ForgetAccess(m_backendId);
+}
+
 void Backend::notifyState(bool online)
 {
   if (m_connection)
@@ -977,6 +1052,25 @@ void Backend::CallGetItem(ItemRequest* request)
   catch (...)
   {
     CLog::Log(LOGERROR, "Library backend {} failed to give an item", m_addonId);
+    request->Finish(false);
+  }
+}
+
+void Backend::CallDescribeAccess(AccessRequest* request)
+{
+  try
+  {
+    describeAccess(request);
+    request->Finish(true);
+  }
+  catch (const XbmcCommons::Exception& e)
+  {
+    e.LogThrowMessage();
+    request->Finish(false);
+  }
+  catch (...)
+  {
+    CLog::Log(LOGERROR, "Library backend {} failed to describe its access", m_addonId);
     request->Finish(false);
   }
 }

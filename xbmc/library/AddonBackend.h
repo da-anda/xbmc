@@ -57,6 +57,15 @@ public:
   }
 
   /*!
+   * \brief Asks the add-on how its server is reached, for the images it gives relative to it.
+   * \return nullopt if it gave no base URL, failed, or can't be reached
+   */
+  virtual std::optional<Access> DescribeAccess(const std::string& backendId)
+  {
+    return std::nullopt;
+  }
+
+  /*!
    * \brief Asks the add-on to store a change to one of its items.
    * \return false if it failed or can't be reached
    */
@@ -138,6 +147,7 @@ public:
   std::optional<bool> HasContent(Content content) override;
   std::vector<PlaybackOption> ResolveSource(const MEDIA::ItemReference& reference,
                                             const std::string& sourceId) override;
+  std::optional<Access> GetAccess() override;
   bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
   bool RefreshItem(const MEDIA::ItemReference& reference) override;
   bool RemoveItem(const MEDIA::ItemReference& reference) override;

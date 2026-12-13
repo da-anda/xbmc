@@ -96,6 +96,10 @@ public:
   {
     return {{"http://server/" + reference.id + "/" + sourceId, {}}};
   }
+  std::optional<Access> DescribeAccess(const std::string& backendId) override
+  {
+    return Access{"https://server/", {{"api_key", "k1"}}, {}};
+  }
   std::vector<std::string> ListArtTypes(const std::string& backendId,
                                         const MEDIA::ItemReference& reference) override
   {
@@ -430,4 +434,13 @@ TEST(TestAddonBackend, ResolvesTheSourcesOfItsItemsWhileConnected)
   const std::vector<PlaybackOption> options{backend.ResolveSource(reference, "s1")};
   ASSERT_EQ(1u, options.size());
   EXPECT_EQ("http://server/m1/s1", options[0].url);
+}
+
+TEST(TestAddonBackend, TellsHowItsServerIsReachedWhileConnected)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  EXPECT_FALSE(backend.GetAccess());
+
+  backend.Connect(std::make_shared<CFakeConnection>());
+  EXPECT_EQ((Access{"https://server/", {{"api_key", "k1"}}, {}}), backend.GetAccess());
 }
