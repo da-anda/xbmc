@@ -10,6 +10,8 @@
 
 #include "media/MediaType.h"
 
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -69,5 +71,20 @@ std::optional<ItemReference> ReferenceOf(const CFileItem& item);
  * stays with copies of the item.
  */
 void SetReference(CFileItem& item, const ItemReference& reference);
+
+/*!
+ * \brief The ids an item has in external databases, by the database's name: "imdb", "tmdb",
+ * "tvdb", "musicbrainz", ... Whoever has the same id has the same item, across backends.
+ */
+using ExternalIds = std::map<std::string, std::string, std::less<>>;
+
+//! \brief The external ids its backend gave \p item; empty if none.
+ExternalIds ExternalIdsOf(const CFileItem& item);
+
+/*!
+ * \brief Sets the external ids of \p item. Kept in a list item property, so they stay with copies
+ * of the item.
+ */
+void SetExternalIds(CFileItem& item, const ExternalIds& ids);
 
 } // namespace KODI::MEDIA
