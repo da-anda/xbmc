@@ -37,6 +37,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 using namespace KODI;
 using namespace XFILE;
@@ -426,6 +427,23 @@ void CGUIViewStateVideoEpisodes::SaveViewState()
 {
   SaveViewToDb(m_items.GetPath(), WINDOW_VIDEO_NAV,
                GlobalViewStateOf(VideoListing(TYPE::EPISODE, ListingOrigin::CONTENT)));
+}
+
+CGUIViewStateVideoLibrary::CGUIViewStateVideoLibrary(const CFileItemList& items,
+                                                     LibraryListing listing)
+  : CGUIViewStateWindowVideo(items),
+    m_listing(std::move(listing))
+{
+  AddSortMethods(m_listing);
+  SetLibrarySortMethod(m_listing);
+  SetLibraryViewMode(m_listing);
+
+  LoadViewState(items.GetPath(), WINDOW_VIDEO_NAV);
+}
+
+void CGUIViewStateVideoLibrary::SaveViewState()
+{
+  SaveViewToDb(m_items.GetPath(), WINDOW_VIDEO_NAV, GlobalViewStateOf(m_listing));
 }
 
 CGUIViewStateVideoPlaylist::CGUIViewStateVideoPlaylist(const CFileItemList& items)

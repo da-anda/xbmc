@@ -56,6 +56,23 @@ TEST(TestLibraryItemReference, PluginListingClaimingDatabaseId)
   EXPECT_FALSE(ReferenceOf(song));
 }
 
+TEST(TestLibraryItemReference, BackendItem)
+{
+  CFileItem item{"plugin://library.backend.test/movie/x1", false};
+  item.GetVideoInfoTag()->SetMediaType(TYPE::MOVIE);
+  const ItemReference set{"library.backend.test/abc", TYPE::MOVIE, "x1"};
+  SetReference(item, set);
+
+  const std::optional<ItemReference> reference{ReferenceOf(item)};
+  EXPECT_EQ(set, reference);
+  EXPECT_FALSE(reference->IsLocal());
+  EXPECT_FALSE(reference->LocalId());
+
+  // Stays with copies, as the item is passed on to players and dialogs
+  const CFileItem copy{item};
+  EXPECT_EQ(set, ReferenceOf(copy));
+}
+
 TEST(TestLibraryItemReference, LibraryItemWithPluginFile)
 {
   CFileItem item{"plugin://plugin.video.test/movie/1", false};
@@ -71,4 +88,8 @@ TEST(TestLibraryItemReference, ABackendsOwnTypeIsPartOfTheReference)
   const ItemReference photo{"library.backend.test/srv1", MediaType::Of("x-photo"), "1"};
   EXPECT_NE(video, photo);
   EXPECT_EQ("x-homevideo", NameOf(video.type));
+
+  CFileItem item{"", false};
+  SetReference(item, video);
+  EXPECT_EQ(video, ReferenceOf(item));
 }

@@ -31,6 +31,21 @@ void CLibraryManager::Register(const std::shared_ptr<ILibraryBackend>& backend)
   CLog::Log(LOGINFO, "Library backend {} ({}) registered", backend->GetId(), backend->GetName());
 }
 
+void CLibraryManager::Unregister(std::string_view id)
+{
+  std::unique_lock lock(m_lock);
+  if (std::erase_if(m_backends, [id](const auto& known) { return known->GetId() == id; }) > 0)
+    CLog::Log(LOGINFO, "Library backend {} unregistered", id);
+}
+
+std::shared_ptr<ILibraryBackend> CLibraryManager::GetBackend(std::string_view id) const
+{
+  std::unique_lock lock(m_lock);
+  const auto it{
+      std::ranges::find_if(m_backends, [id](const auto& known) { return known->GetId() == id; })};
+  return it != m_backends.end() ? *it : nullptr;
+}
+
 std::vector<std::shared_ptr<ILibraryBackend>> CLibraryManager::GetBackends() const
 {
   std::unique_lock lock(m_lock);
@@ -68,6 +83,13 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
   for (int i = start; i < end; ++i)
     items.Add(merged[i]);
   return answered > 0;
+}
+
+std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& reference,
+                                                    const std::set<Detail>& details) const
+{
+  const std::shared_ptr<ILibraryBackend> backend{GetBackend(reference.backend)};
+  return backend ? backend->GetItem(reference, details) : nullptr;
 }
 
 std::optional<bool> CLibraryManager::HasContent(Content content) const
