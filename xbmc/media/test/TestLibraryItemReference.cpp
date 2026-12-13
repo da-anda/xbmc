@@ -93,3 +93,17 @@ TEST(TestLibraryItemReference, ABackendsOwnTypeIsPartOfTheReference)
   SetReference(item, video);
   EXPECT_EQ(video, ReferenceOf(item));
 }
+
+TEST(TestLibraryItemReference, ExternalIdsStayWithCopies)
+{
+  CFileItem item{"media://backends/library.backend.test/srv1/items/movie/m1", false};
+  EXPECT_TRUE(ExternalIdsOf(item).empty());
+
+  const ExternalIds ids{{"imdb", "tt0117731"}, {"tmdb", "199"}};
+  SetExternalIds(item, ids);
+  EXPECT_EQ(ids, ExternalIdsOf(item));
+  EXPECT_EQ(ids, ExternalIdsOf(CFileItem{item}));
+
+  SetExternalIds(item, {});
+  EXPECT_TRUE(ExternalIdsOf(item).empty());
+}

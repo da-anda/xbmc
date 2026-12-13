@@ -21,6 +21,7 @@ namespace
 {
 constexpr char PROPERTY_TYPE[] = "library.type";
 constexpr char PROPERTY_ID[] = "library.id";
+constexpr char PROPERTY_EXTERNAL_IDS[] = "library.externalids";
 
 std::optional<ItemReference> LocalReference(TYPE type, int id)
 {
@@ -80,6 +81,28 @@ void SetReference(CFileItem& item, const ItemReference& reference)
   item.SetProperty(PROPERTY_BACKEND, reference.backend);
   item.SetProperty(PROPERTY_TYPE, NameOf(reference.type));
   item.SetProperty(PROPERTY_ID, reference.id);
+}
+
+ExternalIds ExternalIdsOf(const CFileItem& item)
+{
+  ExternalIds ids;
+  const CVariant& property{item.GetProperty(PROPERTY_EXTERNAL_IDS)};
+  for (auto it = property.begin_map(); it != property.end_map(); ++it)
+    ids.emplace(it->first, it->second.asString());
+  return ids;
+}
+
+void SetExternalIds(CFileItem& item, const ExternalIds& ids)
+{
+  if (ids.empty())
+  {
+    item.ClearProperty(PROPERTY_EXTERNAL_IDS);
+    return;
+  }
+  CVariant property{CVariant::VariantTypeObject};
+  for (const auto& [name, id] : ids)
+    property[name] = id;
+  item.SetProperty(PROPERTY_EXTERNAL_IDS, property);
 }
 
 } // namespace KODI::MEDIA
