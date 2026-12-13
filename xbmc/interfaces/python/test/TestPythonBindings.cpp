@@ -360,6 +360,7 @@ assert item.getVideoInfoTag().getTitle() == 'A movie'
 assert item.getVideoInfoTag().getMediaType() == 'movie'
 item.setCapabilities(['playstate'])
 item.setSource(kodilibrary.Source('s1', 'file', 'video/mp4'))
+item.setExternalIds({'imdb': 'tt0117731', 'tmdb': '199'})
 assert kodilibrary.Source('s2').getKind() == 'file'
 assert kodilibrary.Source('s3', 'discimage').getKind() == 'discimage'
 
@@ -671,4 +672,16 @@ TEST(TestLibraryBackendBinding, AnItemIsPlayedFromTheSourceItWasGiven)
   EXPECT_EQ((KODI::MEDIA::ItemSource{"s2", KODI::MEDIA::SourceKind::FILE, ""}),
             KODI::MEDIA::SourceOf(*item->ToFileItem("library.backend.test/srv1")))
       << "a later source replaces it";
+}
+
+TEST(TestLibraryBackendBinding, AnItemKeepsItsExternalIds)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> item(
+      new XBMCAddon::kodilibrary::Item("p1", "x-photo"));
+  XBMCAddon::Properties ids;
+  ids.emplace("tmdb", "199");
+  ids.emplace("imdb", "");
+  item->setExternalIds(ids);
+  EXPECT_EQ((KODI::MEDIA::ExternalIds{{"tmdb", "199"}}),
+            KODI::MEDIA::ExternalIdsOf(*item->ToFileItem("library.backend.test/srv1")));
 }

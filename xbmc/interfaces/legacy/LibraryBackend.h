@@ -201,6 +201,12 @@ public:
    */
   void setCapabilities(const std::vector<String>& capabilities);
   /*!
+   * The ids the item has in external databases, such as {"imdb": "tt0117731", "tmdb": "199"}, for
+   * every type, people included: "imdb", "tmdb", "tvdb", "musicbrainz", ... Items of several
+   * backends with the same id are the same item.
+   */
+  void setExternalIds(const Properties& ids);
+  /*!
    * The one copy the backend plays the item from; an item without a source can't be played.
    * Copies a user tells apart are variants of the item, ways to deliver one copy are playback
    * options (SourceRequest.addPlaybackOption()).

@@ -578,6 +578,17 @@ void Item::setCapabilities(const std::vector<String>& capabilities)
   KODI::LIBRARIES::CAddonBackend::SetCapabilities(*m_item, capabilities);
 }
 
+void Item::setExternalIds(const Properties& ids)
+{
+  KODI::MEDIA::ExternalIds externalIds;
+  for (const auto& [name, id] : ids)
+  {
+    if (!name.empty() && !id.empty())
+      externalIds.emplace(name, id);
+  }
+  KODI::MEDIA::SetExternalIds(*m_item, externalIds);
+}
+
 void Item::setSource(const Source* source)
 {
   if (source && !source->Get().id.empty())
