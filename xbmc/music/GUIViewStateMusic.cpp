@@ -19,9 +19,10 @@
 #include "filesystem/VideoDatabaseDirectory.h"
 #include "filesystem/VideoDatabaseDirectory/QueryParams.h"
 #include "guilib/WindowIDs.h"
+#include "library/LibrarySortOptions.h"
+#include "media/MediaType.h"
 #include "playlists/PlayListFileItemClassify.h"
 #include "playlists/PlayListTypes.h"
-#include "settings/AdvancedSettings.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/ArtTypes.h"
@@ -33,10 +34,18 @@
 #include "view/ViewStateNames.h"
 #include "view/ViewStateSettings.h"
 
+#include <optional>
+#include <string>
+#include <string_view>
+
 using namespace KODI;
 using namespace XFILE;
 using namespace MUSICDATABASEDIRECTORY;
+using KODI::LIBRARIES::CLibrarySortOptions;
+using KODI::LIBRARIES::LibraryListing;
+using KODI::LIBRARIES::ListingOrigin;
 using KODI::MEDIA::MediaSection;
+using KODI::MEDIA::TYPE;
 
 namespace
 {
@@ -60,14 +69,69 @@ std::string LibraryTrackFormat(const CSettings& settings)
   return format;
 }
 
-//! The label format of an album, the album name unless advanced settings set one
-std::string AlbumFormat()
+std::optional<LibraryListing> MusicListing(std::string_view kind,
+                                           ListingOrigin origin = ListingOrigin::NODE,
+                                           TYPE parent = TYPE::NONE)
 {
-  std::string format{
-      CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_strMusicLibraryAlbumFormat};
-  if (format.empty())
-    format = "%B";
-  return format;
+  return CLibrarySortOptions::Get(
+      {MediaSection::MUSIC, std::string{kind}, KODI::MEDIA::NameOf(parent), origin});
+}
+
+std::optional<LibraryListing> MusicListing(TYPE kind,
+                                           ListingOrigin origin = ListingOrigin::NODE,
+                                           TYPE parent = TYPE::NONE)
+{
+  return MusicListing(KODI::MEDIA::NameOf(kind), origin, parent);
+}
+
+//! The library listing of a music database node; nullopt for the overviews and discs
+std::optional<LibraryListing> ListingOf(NodeType nodeType)
+{
+  switch (nodeType)
+  {
+    case NodeType::GENRE:
+      return MusicListing(TYPE::GENRE);
+    case NodeType::ROLE:
+      return MusicListing(KODI::LIBRARIES::LISTING_KIND::ROLE);
+    case NodeType::YEAR:
+      return MusicListing(KODI::LIBRARIES::LISTING_KIND::YEAR);
+    case NodeType::ARTIST:
+      return MusicListing(TYPE::ARTIST);
+    case NodeType::ALBUM:
+      return MusicListing(TYPE::ALBUM);
+    case NodeType::ALBUM_RECENTLY_ADDED:
+      return MusicListing(TYPE::ALBUM, ListingOrigin::ADDED_LAST);
+    case NodeType::ALBUM_RECENTLY_ADDED_SONGS:
+      return MusicListing(TYPE::SONG, ListingOrigin::ADDED_LAST, TYPE::ALBUM);
+    case NodeType::ALBUM_RECENTLY_PLAYED:
+      return MusicListing(TYPE::ALBUM, ListingOrigin::PLAYED_LAST);
+    case NodeType::ALBUM_RECENTLY_PLAYED_SONGS:
+      return MusicListing(TYPE::SONG, ListingOrigin::PLAYED_LAST, TYPE::ALBUM);
+    case NodeType::ALBUM_TOP100:
+      return MusicListing(TYPE::ALBUM, ListingOrigin::PLAYED_MOST);
+    case NodeType::ALBUM_TOP100_SONGS:
+      return MusicListing(TYPE::SONG, ListingOrigin::PLAYED_MOST, TYPE::ALBUM);
+    case NodeType::SONG:
+      return MusicListing(TYPE::SONG);
+    case NodeType::SINGLES:
+      return MusicListing(TYPE::SONG, ListingOrigin::SINGLES);
+    case NodeType::SONG_TOP100:
+      return MusicListing(TYPE::SONG, ListingOrigin::PLAYED_MOST);
+    default:
+      return std::nullopt;
+  }
+}
+
+//! The library listing of a smart playlist or other listing known by its content
+std::optional<LibraryListing> ContentListing(const std::string& content)
+{
+  if (content == MEDIA::CONTENT::SONGS || content == MEDIA::CONTENT::MIXED)
+    return MusicListing(TYPE::SONG, ListingOrigin::CONTENT);
+  if (content == MEDIA::CONTENT::ALBUMS)
+    return MusicListing(TYPE::ALBUM, ListingOrigin::CONTENT);
+  if (content == MEDIA::CONTENT::ARTISTS)
+    return MusicListing(TYPE::ARTIST, ListingOrigin::CONTENT);
+  return std::nullopt;
 }
 } // namespace
 
@@ -96,54 +160,6 @@ std::string CGUIViewStateWindowMusic::GetExtensions()
 std::vector<CMediaSource>& CGUIViewStateWindowMusic::GetSources()
 {
   return CGUIViewState::GetSources();
-}
-
-void CGUIViewStateWindowMusic::AddAlbumSortMethods(const std::string& albumFormat,
-                                                   SortAttribute sortAttribute,
-                                                   const CSettings& settings)
-{
-  // album
-  AddSortMethod(SortBy::ALBUM, sortAttribute, 558,
-                LABEL_MASKS("%F", "", albumFormat,
-                            "%A")); // Filename, empty | Userdefined (default=%B), Artist
-  // artist
-  AddSortMethod(SortBy::ARTIST, sortAttribute, 557,
-                LABEL_MASKS("%F", "", albumFormat, "%A")); // Filename, empty | Userdefined, Artist
-  // artist / year
-  AddSortMethod(SortBy::ARTIST_THEN_YEAR, sortAttribute, 578,
-                LABEL_MASKS("%F", "", albumFormat,
-                            "%A / %Y")); // Filename, empty | Userdefined, Artist / Year
-  // discs
-  AddSortMethod(
-      SortBy::TOTAL_DISCS, sortAttribute, 38077,
-      LABEL_MASKS("%F", "", albumFormat, "%b")); // Filename, empty | Userdefined, Total discs
-  // year
-  AddSortMethod(SortBy::YEAR, 562,
-                LABEL_MASKS("%F", "", albumFormat, "%Y")); // Filename, empty | Userdefined, Year
-  // original release year
-  if (!settings.GetBool(CSettings::SETTING_MUSICLIBRARY_USEORIGINALDATE))
-    AddSortMethod(
-        SortBy::ORIG_DATE, sortAttribute, 38079,
-        LABEL_MASKS("%F", "", albumFormat, "%e")); // Filename, empty | Userdefined, Original date
-  // album date added
-  AddSortMethod(
-      SortBy::DATE_ADDED, sortAttribute, 570,
-      LABEL_MASKS("%F", "", albumFormat, "%a")); // Filename, empty | Userdefined, dateAdded
-  // play count
-  AddSortMethod(
-      SortBy::PLAYCOUNT, 567,
-      LABEL_MASKS("%F", "", albumFormat, "%V")); // Filename, empty | Userdefined, Play count
-  // last played
-  AddSortMethod(
-      SortBy::LAST_PLAYED, 568,
-      LABEL_MASKS("%F", "", albumFormat, "%p")); // Filename, empty | Userdefined, last played
-  // rating
-  AddSortMethod(SortBy::RATING, 563,
-                LABEL_MASKS("%F", "", albumFormat, "%R")); // Filename, empty | Userdefined, Rating
-  // userrating
-  AddSortMethod(
-      SortBy::USER_RATING, 38018,
-      LABEL_MASKS("%F", "", albumFormat, "%r")); // Filename, empty | Userdefined, UserRating
 }
 
 CGUIViewStateMusicSearch::CGUIViewStateMusicSearch(const CFileItemList& items) : CGUIViewStateWindowMusic(items)
@@ -175,11 +191,15 @@ CGUIViewStateMusicDatabase::CGUIViewStateMusicDatabase(const CFileItemList& item
   CMusicDatabaseDirectory dir;
   NodeType nodeType = dir.GetDirectoryChildType(items.GetPath());
 
-  const std::shared_ptr<CSettings> settings = CServiceBroker::GetSettingsComponent()->GetSettings();
-  const std::string strTrack{LibraryTrackFormat(*settings)};
-  const std::string strAlbum{AlbumFormat()};
-  CLog::Log(LOGDEBUG, "Custom album format = [{}]", strAlbum);
-  const SortAttribute sortAttribute{MusicSortAttributes(*settings)};
+  // The songs of "All albums" are those of an artist's albums
+  if (const auto listing{nodeType == NodeType::SONG && dir.IsAllItem(items.GetPath())
+                             ? MusicListing(TYPE::SONG, ListingOrigin::NODE, TYPE::ARTIST)
+                             : ListingOf(nodeType)})
+  {
+    AddSortMethods(*listing);
+    SetLibrarySortMethod(*listing);
+    SetLibraryViewMode(*listing);
+  }
 
   switch (nodeType)
   {
@@ -191,210 +211,6 @@ CGUIViewStateMusicDatabase::CGUIViewStateMusicDatabase(const CFileItemList& item
       SetSortMethod(SortBy::NONE);
 
       SetViewAsControl(DEFAULT_VIEW_LIST);
-
-      SetSortOrder(SortOrder::NONE);
-    }
-    break;
-    case NodeType::GENRE:
-    {
-      AddSortMethod(SortBy::GENRE, 515,
-                    LABEL_MASKS("%F", "", "%G", "")); // Filename, empty | Genre, empty
-      SetSortMethod(SortBy::GENRE);
-
-      SetViewAsControl(DEFAULT_VIEW_LIST);
-
-      SetSortOrder(SortOrder::ASCENDING);
-    }
-    break;
-    case NodeType::ROLE:
-    {
-      AddSortMethod(SortBy::NONE, 576,
-                    LABEL_MASKS("%F", "", "%G", "")); // Filename, empty | Genre, empty
-      SetSortMethod(SortBy::PLAYCOUNT);
-
-      SetViewAsControl(DEFAULT_VIEW_LIST);
-
-      SetSortOrder(SortOrder::NONE);
-    }
-    break;
-    case NodeType::YEAR:
-    {
-      AddSortMethod(SortBy::LABEL, 562,
-                    LABEL_MASKS("%F", "", "%Y", "")); // Filename, empty | Year, empty
-      SetSortMethod(SortBy::LABEL);
-
-      SetViewAsControl(DEFAULT_VIEW_LIST);
-
-      SetSortOrder(SortOrder::ASCENDING);
-    }
-    break;
-    case NodeType::ARTIST:
-    {
-      AddSortMethod(SortBy::ARTIST, sortAttribute, 557,
-                    LABEL_MASKS("%F", "", "%A", "")); // Filename, empty | Artist, empty
-      AddSortMethod(SortBy::DATE_ADDED, sortAttribute, 570,
-                    LABEL_MASKS("%F", "", "%A", "%a")); // Filename, empty | Artist, dateAdded
-      SetSortMethod(SortBy::ARTIST);
-
-      const CViewState* viewState =
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ARTISTS);
-      SetViewAsControl(viewState->m_viewMode);
-      SetSortOrder(viewState->m_sortDescription.sortOrder);
-    }
-    break;
-    case NodeType::ALBUM:
-    {
-      AddAlbumSortMethods(strAlbum, sortAttribute, *settings);
-
-      const CViewState* viewState =
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ALBUMS);
-      SetSortMethod(viewState->m_sortDescription);
-      SetViewAsControl(viewState->m_viewMode);
-      SetSortOrder(viewState->m_sortDescription.sortOrder);
-    }
-    break;
-    case NodeType::ALBUM_RECENTLY_ADDED:
-    {
-      AddSortMethod(
-          SortBy::NONE, 552,
-          LABEL_MASKS("%F", "", strAlbum, "%a")); // Filename, empty | Userdefined, dateAdded
-      SetSortMethod(SortBy::NONE);
-
-      SetViewAsControl(
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ALBUMS)->m_viewMode);
-
-      SetSortOrder(SortOrder::NONE);
-    }
-    break;
-    case NodeType::ALBUM_RECENTLY_ADDED_SONGS:
-    {
-      AddSortMethod(SortBy::NONE, 552,
-                    LABEL_MASKS(strTrack, "%a")); // Userdefined, dateAdded | empty, empty
-      SetSortMethod(SortBy::NONE);
-
-      SetViewAsControl(
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_SONGS)->m_viewMode);
-
-      SetSortOrder(SortOrder::NONE);
-    }
-    break;
-    case NodeType::ALBUM_RECENTLY_PLAYED:
-    {
-      AddSortMethod(
-          SortBy::LAST_PLAYED, 568,
-          LABEL_MASKS("%F", "", strAlbum, "%p")); // Filename, empty | Userdefined, last played
-
-      SetViewAsControl(
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ALBUMS)->m_viewMode);
-    }
-    break;
-    case NodeType::ALBUM_RECENTLY_PLAYED_SONGS:
-    {
-      AddSortMethod(SortBy::LAST_PLAYED, 568,
-                    LABEL_MASKS(strTrack, "%p")); // Userdefined, last played | empty, empty
-
-      SetViewAsControl(
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ALBUMS)->m_viewMode);
-    }
-    break;
-    case NodeType::ALBUM_TOP100:
-    {
-      AddSortMethod(
-          SortBy::NONE, 551,
-          LABEL_MASKS("%F", "", strAlbum, "%V")); // Filename, empty | Userdefined, Play count
-      SetSortMethod(SortBy::NONE);
-
-      SetViewAsControl(DEFAULT_VIEW_LIST);
-      SetSortOrder(SortOrder::NONE);
-    }
-    break;
-    case NodeType::SINGLES:
-    {
-      AddSortMethod(SortBy::ARTIST, sortAttribute, 557,
-                    LABEL_MASKS("%A - %T", "%D")); // Artist, Title, Duration| empty, empty
-      AddSortMethod(SortBy::ARTIST_THEN_YEAR, sortAttribute, 578,
-                    LABEL_MASKS("%A - %T", "%Y")); // Artist, Title, Year| empty, empty
-      AddSortMethod(SortBy::TITLE, sortAttribute, 556,
-                    LABEL_MASKS("%T - %A", "%D")); // Title, Artist, Duration| empty, empty
-      AddSortMethod(SortBy::LABEL, sortAttribute, 551, LABEL_MASKS(strTrack, "%D"));
-      AddSortMethod(SortBy::TIME, 180,
-                    LABEL_MASKS("%T - %A", "%D")); // Title, Artist, Duration| empty, empty
-      AddSortMethod(SortBy::RATING, 563, LABEL_MASKS("%T - %A", "%R")); // Title - Artist, Rating
-      AddSortMethod(SortBy::USER_RATING, 38018,
-                    LABEL_MASKS("%T - %A", "%r")); // Title - Artist, UserRating
-      AddSortMethod(SortBy::YEAR, 562, LABEL_MASKS("%T - %A", "%Y")); // Title, Artist, Year
-      // original release date  (singles can be re-released)
-      if (!settings->GetBool(CSettings::SETTING_MUSICLIBRARY_USEORIGINALDATE))
-        AddSortMethod(SortBy::ORIG_DATE, 38079,
-                      LABEL_MASKS("%T - %A", "%e")); // Title, Artist, Original Date
-      AddSortMethod(SortBy::DATE_ADDED, 570,
-                    LABEL_MASKS("%T - %A", "%a")); // Title - Artist, DateAdded | empty, empty
-      AddSortMethod(SortBy::PLAYCOUNT, 567,
-                    LABEL_MASKS("%T - %A", "%V")); // Title - Artist, PlayCount
-      AddSortMethod(SortBy::LAST_PLAYED, 568,
-                    LABEL_MASKS(strTrack, "%p")); // Userdefined, last played | empty, empty
-
-      const CViewState* viewState =
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_SONGS);
-      SetSortMethod(viewState->m_sortDescription);
-      SetViewAsControl(viewState->m_viewMode);
-      SetSortOrder(viewState->m_sortDescription.sortOrder);
-    }
-    break;
-    case NodeType::ALBUM_TOP100_SONGS:
-    case NodeType::SONG:
-    {
-      AddSortMethod(SortBy::TRACK_NUMBER, 554,
-                    LABEL_MASKS(strTrack, "%D")); // Userdefined, Duration| empty, empty
-      AddSortMethod(SortBy::TITLE, sortAttribute, 556,
-                    LABEL_MASKS("%T - %A", "%D")); // Title, Artist, Duration| empty, empty
-      AddSortMethod(
-          SortBy::ALBUM, sortAttribute, 558,
-          LABEL_MASKS("%B - %T - %A", "%D")); // Album, Title, Artist, Duration| empty, empty
-      AddSortMethod(SortBy::ARTIST, sortAttribute, 557,
-                    LABEL_MASKS("%A - %T", "%D")); // Artist, Title, Duration| empty, empty
-      AddSortMethod(SortBy::ARTIST_THEN_YEAR, sortAttribute, 578,
-                    LABEL_MASKS("%A - %T", "%Y")); // Artist, Title, Year| empty, empty
-      AddSortMethod(SortBy::LABEL, sortAttribute, 551, LABEL_MASKS(strTrack, "%D"));
-      AddSortMethod(SortBy::TIME, 180,
-                    LABEL_MASKS("%T - %A", "%D")); // Title, Artist, Duration| empty, empty
-      AddSortMethod(SortBy::RATING, 563, LABEL_MASKS("%T - %A", "%R")); // Title - Artist, Rating
-      AddSortMethod(SortBy::USER_RATING, 38018,
-                    LABEL_MASKS("%T - %A", "%r")); // Title - Artist, UserRating
-      AddSortMethod(SortBy::YEAR, 562, LABEL_MASKS("%T - %A", "%Y")); // Title, Artist, Year
-      // original release date
-      if (!settings->GetBool(CSettings::SETTING_MUSICLIBRARY_USEORIGINALDATE))
-        AddSortMethod(SortBy::ORIG_DATE, 38079,
-                      LABEL_MASKS("%T - %A", "%e")); // Title, Artist, Original Date
-      AddSortMethod(SortBy::DATE_ADDED, 570,
-                    LABEL_MASKS("%T - %A", "%a")); // Title - Artist, DateAdded | empty, empty
-      AddSortMethod(SortBy::PLAYCOUNT, 567,
-                    LABEL_MASKS("%T - %A", "%V")); // Title - Artist, PlayCount
-      AddSortMethod(SortBy::LAST_PLAYED, 568,
-                    LABEL_MASKS(strTrack, "%p")); // Userdefined, last played | empty, empty
-      AddSortMethod(SortBy::BPM, 38080,
-                    LABEL_MASKS(strTrack, "%f")); // Userdefined, bpm, empty,empty
-
-      const CViewState* viewState =
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_SONGS);
-      // the "All Albums" entries always default to SortBy::ALBUM as this is most logical - user can always
-      // change it and the change will be saved for this particular path
-      if (dir.IsAllItem(items.GetPath()))
-        SetSortMethod(SortBy::ALBUM);
-      else
-        SetSortMethod(viewState->m_sortDescription);
-
-      SetViewAsControl(viewState->m_viewMode);
-      SetSortOrder(viewState->m_sortDescription.sortOrder);
-    }
-    break;
-    case NodeType::SONG_TOP100:
-    {
-      AddSortMethod(SortBy::NONE, 576, LABEL_MASKS("%T - %A", "%V"));
-      SetSortMethod(SortBy::PLAYCOUNT);
-
-      SetViewAsControl(
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_SONGS)->m_viewMode);
 
       SetSortOrder(SortOrder::NONE);
     }
@@ -417,97 +233,19 @@ void CGUIViewStateMusicDatabase::SaveViewState()
   CMusicDatabaseDirectory dir;
   NodeType nodeType = dir.GetDirectoryChildType(m_items.GetPath());
 
-  switch (nodeType)
-  {
-    case NodeType::ARTIST:
-      SaveViewToDb(m_items.GetPath(), WINDOW_MUSIC_NAV,
-                   CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ARTISTS));
-      break;
-    case NodeType::ALBUM:
-      SaveViewToDb(m_items.GetPath(), WINDOW_MUSIC_NAV,
-                   CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ALBUMS));
-      break;
-    case NodeType::SINGLES:
-    case NodeType::SONG:
-      SaveViewToDb(m_items.GetPath(), WINDOW_MUSIC_NAV,
-                   CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_SONGS));
-      break;
-    default:
-      SaveViewToDb(m_items.GetPath(), WINDOW_MUSIC_NAV);
-      break;
-  }
+  SaveViewToDb(m_items.GetPath(), WINDOW_MUSIC_NAV, GlobalViewStateOf(ListingOf(nodeType)));
 }
 
 CGUIViewStateMusicSmartPlaylist::CGUIViewStateMusicSmartPlaylist(const CFileItemList& items) : CGUIViewStateWindowMusic(items)
 {
-  const std::shared_ptr<CSettings> settings = CServiceBroker::GetSettingsComponent()->GetSettings();
-  const SortAttribute sortAttribute{MusicSortAttributes(*settings)};
-  const CViewState* viewState = CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_SONGS);
-
-  if (items.GetContent() == MEDIA::CONTENT::SONGS || items.GetContent() == MEDIA::CONTENT::MIXED)
+  const std::optional<LibraryListing> listing{ContentListing(items.GetContent())};
+  if (!listing)
   {
-    std::string strTrack = settings->GetString(CSettings::SETTING_MUSICFILES_TRACKFORMAT);
-    AddSortMethod(SortBy::TRACK_NUMBER, 554,
-                  LABEL_MASKS(strTrack, "%D")); // Userdefined, Duration| empty, empty
-    AddSortMethod(SortBy::TITLE, sortAttribute, 556,
-                  LABEL_MASKS("%T - %A", "%D")); // Title, Artist, Duration| empty, empty
-    AddSortMethod(
-        SortBy::ALBUM, sortAttribute, 558,
-        LABEL_MASKS("%B - %T - %A", "%D")); // Album, Title, Artist, Duration| empty, empty
-    AddSortMethod(SortBy::ARTIST, sortAttribute, 557,
-                  LABEL_MASKS("%A - %T", "%D")); // Artist, Title, Duration| empty, empty
-    AddSortMethod(SortBy::ARTIST_THEN_YEAR, sortAttribute, 578,
-                  LABEL_MASKS("%A - %T", "%Y")); // Artist, Title, Year| empty, empty
-    AddSortMethod(SortBy::LABEL, sortAttribute, 551, LABEL_MASKS(strTrack, "%D"));
-    AddSortMethod(SortBy::TIME, 180,
-                  LABEL_MASKS("%T - %A", "%D")); // Title, Artist, Duration| empty, empty
-    AddSortMethod(SortBy::RATING, 563,
-                  LABEL_MASKS("%T - %A", "%R")); // Title, Artist, Rating| empty, empty
-    AddSortMethod(SortBy::USER_RATING, 38018,
-                  LABEL_MASKS("%T - %A", "%r")); // Title - Artist, UserRating
-    AddSortMethod(SortBy::YEAR, 562, LABEL_MASKS("%T - %A", "%Y")); // Title, Artist, Year
-    AddSortMethod(SortBy::DATE_ADDED, 570,
-                  LABEL_MASKS("%T - %A", "%a")); // Title - Artist, DateAdded | empty, empty
-    AddSortMethod(SortBy::PLAYCOUNT, 567,
-                  LABEL_MASKS("%T - %A", "%V")); // Title - Artist, PlayCount
-    if (!settings->GetBool(CSettings::SETTING_MUSICLIBRARY_USEORIGINALDATE))
-      AddSortMethod(SortBy::ORIG_DATE, 38079,
-                    LABEL_MASKS("%T - %A", "%e")); // Title - Artist, original date, empty, empty
-    AddSortMethod(SortBy::BPM, 38080,
-                  LABEL_MASKS("%T - %A", "%f")); // Title - Artist, bpm, empty, empty
-
-    if (PLAYLIST::IsSmartPlayList(items) || items.IsLibraryFolder())
-      AddPlaylistOrder(items, LABEL_MASKS(strTrack, "%D"));
-    else
-    {
-      SetSortMethod(viewState->m_sortDescription);
-      SetSortOrder(viewState->m_sortDescription.sortOrder);
-    }
-
-    SetViewAsControl(viewState->m_viewMode);
-  }
-  else if (items.GetContent() == MEDIA::CONTENT::ALBUMS)
-  {
-    const std::string strAlbum{AlbumFormat()};
-    AddAlbumSortMethods(strAlbum, sortAttribute, *settings);
-
-    if (PLAYLIST::IsSmartPlayList(items) || items.IsLibraryFolder())
-      AddPlaylistOrder(items, LABEL_MASKS("%F", "", strAlbum, "%D"));
-    else
-    {
-      SetSortMethod(viewState->m_sortDescription);
-      SetSortOrder(viewState->m_sortDescription.sortOrder);
-    }
-
-    SetViewAsControl(
-        CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ALBUMS)->m_viewMode);
+    CLog::Log(LOGERROR, "Music Smart Playlist must be one of songs, mixed, albums or artists");
   }
   else if (items.GetContent() == MEDIA::CONTENT::ARTISTS)
   {
-    AddSortMethod(SortBy::ARTIST, sortAttribute, 557,
-                  LABEL_MASKS("%F", "", "%A", "")); // Filename, empty | Artist, empty
-    AddSortMethod(SortBy::DATE_ADDED, sortAttribute, 570,
-                  LABEL_MASKS("%F", "", "%A", "%a")); // Filename, empty | Artist, dateAdded
+    AddSortMethods(*listing);
 
     // The artists are listed alphabetically unless the playlist defines an order of its own that
     // applies to artists, e.g. a random one. Otherwise that order is lost when sorting the list.
@@ -515,21 +253,15 @@ CGUIViewStateMusicSmartPlaylist::CGUIViewStateMusicSmartPlaylist(const CFileItem
     if ((PLAYLIST::IsSmartPlayList(items) || items.IsLibraryFolder()) &&
         (playlistOrder == SortBy::ARTIST || playlistOrder == SortBy::DATE_ADDED ||
          playlistOrder == SortBy::RANDOM))
-      AddPlaylistOrder(items, LABEL_MASKS("%F", "", "%A", ""));
+      AddPlaylistOrder(items, listing->playlistMasks);
     else
-    {
-      const CViewState* artistViewState =
-          CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ARTISTS);
-      SetSortMethod(SortBy::ARTIST);
-      SetSortOrder(artistViewState->m_sortDescription.sortOrder);
-    }
+      SetLibrarySortMethod(*listing);
 
-    SetViewAsControl(
-        CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_ARTISTS)->m_viewMode);
+    SetLibraryViewMode(*listing);
   }
   else
   {
-    CLog::Log(LOGERROR, "Music Smart Playlist must be one of songs, mixed, albums or artists");
+    SetUpContentListing(*listing);
   }
 
   LoadViewState(items.GetPath(), WINDOW_MUSIC_NAV);
@@ -540,9 +272,7 @@ void CGUIViewStateMusicSmartPlaylist::SaveViewState()
   // The view state of an artist playlist is only saved for the playlist. As the global state
   // of the artists node it would also change the view and the sort order of Library > Artists.
   SaveViewToDb(m_items.GetPath(), WINDOW_MUSIC_NAV,
-               m_items.GetContent() == MEDIA::CONTENT::ARTISTS
-                   ? nullptr
-                   : CViewStateSettings::GetInstance().Get(VIEW::STATE::MUSIC_NAV_SONGS));
+               GlobalViewStateOf(ContentListing(m_items.GetContent())));
 }
 
 CGUIViewStateMusicPlaylist::CGUIViewStateMusicPlaylist(const CFileItemList& items) : CGUIViewStateWindowMusic(items)
@@ -613,15 +343,11 @@ CGUIViewStateWindowMusicNav::CGUIViewStateWindowMusicNav(const CFileItemList& it
       XFILE::CVideoDatabaseDirectory::GetQueryParams(items[firstItem]->GetPath(), params);
       if (params.GetMVideoId() != -1)
       {
-        AddSortMethod(SortBy::LABEL, sortAttribute, 551, LABEL_MASKS("%T", "%Y")); // Title, Year
-        AddSortMethod(SortBy::YEAR, 562, LABEL_MASKS("%T", "%Y"));
-        AddSortMethod(SortBy::ARTIST, sortAttribute, 557, LABEL_MASKS("%A - %T", "%Y"));
-        AddSortMethod(SortBy::ARTIST_THEN_YEAR, sortAttribute, 578, LABEL_MASKS("%A - %T", "%Y"));
-        AddSortMethod(SortBy::ALBUM, sortAttribute, 558, LABEL_MASKS("%B - %T", "%Y"));
-
-        std::string strTrack = settings->GetString(CSettings::SETTING_MUSICFILES_TRACKFORMAT);
-        AddSortMethod(SortBy::TRACK_NUMBER, 554,
-                      LABEL_MASKS(strTrack, "%D")); // Userdefined, Duration| empty, empty
+        if (const auto listing{MusicListing(TYPE::MUSIC_VIDEO)})
+        {
+          AddSortMethods(*listing);
+          SetLibrarySortMethod(*listing);
+        }
       }
       else
       {
