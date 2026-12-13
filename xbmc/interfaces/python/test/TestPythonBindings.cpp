@@ -19,6 +19,7 @@
 #include "interfaces/legacy/Monitor.h"
 #include "interfaces/python/AddonPythonInvoker.h"
 #include "media/LibraryItemReference.h"
+#include "media/LibraryItemSource.h"
 
 #include <string>
 
@@ -358,6 +359,9 @@ item.getVideoInfoTag().setTitle('A movie')
 assert item.getVideoInfoTag().getTitle() == 'A movie'
 assert item.getVideoInfoTag().getMediaType() == 'movie'
 item.setCapabilities(['playstate'])
+item.setSource(kodilibrary.Source('s1', 'file', 'video/mp4'))
+assert kodilibrary.Source('s2').getKind() == 'file'
+assert kodilibrary.Source('s3', 'discimage').getKind() == 'discimage'
 
 class Backend(kodilibrary.Backend):
     def __init__(self):
@@ -596,4 +600,75 @@ TEST(TestLibraryBackendBinding, AnArtRequestTakesImagesAndFolders)
   EXPECT_TRUE(choices[2]->IsFolder());
   EXPECT_EQ("fanart.tv", choices[2]->GetLabel());
   EXPECT_EQ("http://server/logo.png", choices[2]->GetArt("thumb"));
+}
+
+namespace
+{
+class CResolvingBackend : public XBMCAddon::kodilibrary::Backend
+{
+public:
+  void resolveSource(XBMCAddon::kodilibrary::SourceRequest* request) override
+  {
+    XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Reference> reference(
+        request->getReference());
+    XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::PlaybackOption> path(
+        new XBMCAddon::kodilibrary::PlaybackOption("/srv/media/" + reference->getId() + ".mkv"));
+    path->setPlayMethod("directpath");
+    request->addPlaybackOption(path.get());
+    XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::PlaybackOption> stream(
+        new XBMCAddon::kodilibrary::PlaybackOption("http://server/" + reference->getId() + "/" +
+                                                   request->getSourceId()));
+    XBMCAddon::Properties headers;
+    headers.emplace("Authorization", "Token abc");
+    stream->setHeaders(headers);
+    stream->setPlayMethod("no such method");
+    request->addPlaybackOption(stream.get());
+  }
+};
+
+std::vector<KODI::LIBRARIES::PlaybackOption> ResolvedBy(XBMCAddon::kodilibrary::Backend& backend)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::SourceRequest> request(
+      new XBMCAddon::kodilibrary::SourceRequest(
+          {"library.backend.test/srv1", KODI::MEDIA::TYPE::MOVIE, "m1"}, "s1"));
+  backend.CallResolveSource(request.get());
+  return request->GetOptions();
+}
+} // namespace
+
+TEST(TestLibraryBackendBinding, ASourceIsResolvedByItsBackend)
+{
+  XBMCAddon::AddonClass::Ref<CResolvingBackend> backend(new CResolvingBackend);
+  const auto options{ResolvedBy(*backend)};
+  ASSERT_EQ(2u, options.size()) << "in the order the backend gave them";
+  EXPECT_EQ("/srv/media/m1.mkv", options[0].url);
+  EXPECT_EQ(KODI::LIBRARIES::PlayMethod::DIRECT_PATH, options[0].method);
+  EXPECT_EQ("http://server/m1/s1", options[1].url);
+  EXPECT_EQ("Token abc", options[1].headers.at("Authorization"));
+  EXPECT_EQ(KODI::LIBRARIES::PlayMethod::DIRECT_PLAY, options[1].method)
+      << "an unknown play method keeps the default";
+
+  // Without an override its items can't be played
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Backend> plain(
+      new XBMCAddon::kodilibrary::Backend);
+  EXPECT_TRUE(ResolvedBy(*plain).empty());
+}
+
+TEST(TestLibraryBackendBinding, AnItemIsPlayedFromTheSourceItWasGiven)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> item(
+      new XBMCAddon::kodilibrary::Item("m1", "movie"));
+  EXPECT_FALSE(KODI::MEDIA::SourceOf(*item->ToFileItem("library.backend.test/srv1")));
+
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Source> first(
+      new XBMCAddon::kodilibrary::Source("s1", "discfolder", "video/mp2t"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Source> second(
+      new XBMCAddon::kodilibrary::Source("s2"));
+  item->setSource(first.get());
+  EXPECT_EQ((KODI::MEDIA::ItemSource{"s1", KODI::MEDIA::SourceKind::DISC_FOLDER, "video/mp2t"}),
+            KODI::MEDIA::SourceOf(*item->ToFileItem("library.backend.test/srv1")));
+  item->setSource(second.get());
+  EXPECT_EQ((KODI::MEDIA::ItemSource{"s2", KODI::MEDIA::SourceKind::FILE, ""}),
+            KODI::MEDIA::SourceOf(*item->ToFileItem("library.backend.test/srv1")))
+      << "a later source replaces it";
 }

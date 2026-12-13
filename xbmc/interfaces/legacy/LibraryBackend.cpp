@@ -19,6 +19,7 @@
 #include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
+#include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
 #include "music/tags/MusicInfoTag.h"
 #include "utils/ArtTypes.h"
@@ -218,6 +219,31 @@ public:
     }
     CLog::Log(LOGWARNING, "Library backend {} didn't give an item in time", backendId);
     return nullptr;
+  }
+
+  std::vector<KODI::LIBRARIES::PlaybackOption> ResolveSource(
+      const std::string& backendId,
+      const KODI::MEDIA::ItemReference& reference,
+      const std::string& sourceId) override
+  {
+    AddonClass::Ref<SourceRequest> call{new SourceRequest(reference, sourceId)};
+    {
+      std::unique_lock lock(m_lock);
+      if (!m_backend ||
+          !m_backend->Queue(new CallbackFunction<Backend, AddonClass::Ref<SourceRequest>>(
+              m_backend, &Backend::CallResolveSource, call)))
+        return {};
+    }
+
+    for (auto waited = 0ms; waited < CALL_TIMEOUT; waited += 100ms)
+    {
+      if (const auto answered{call->Wait(100ms)})
+        return *answered ? call->GetOptions() : std::vector<KODI::LIBRARIES::PlaybackOption>{};
+      if (!IsConnected())
+        break;
+    }
+    CLog::Log(LOGWARNING, "Library backend {} didn't resolve a source in time", backendId);
+    return {};
   }
 
   bool Update(const std::string& backendId,
@@ -483,6 +509,41 @@ std::optional<bool> ArtRequest::Wait(std::chrono::milliseconds timeout)
   return m_answered;
 }
 
+Source::Source(const String& id, const String& kind, const String& mimeType)
+  : m_source{id, KODI::MEDIA::SourceKind::FILE, mimeType}
+{
+  if (kind.empty())
+    return;
+  if (const auto known{KODI::MEDIA::SourceKindFromName(kind)})
+    m_source.kind = *known;
+  else
+    CLog::Log(LOGWARNING, "kodilibrary.Source: unknown kind \"{}\", taken as a file", kind);
+}
+
+Source::~Source() = default;
+
+PlaybackOption::PlaybackOption(const String& url) : m_option{url, {}}
+{
+}
+
+PlaybackOption::~PlaybackOption() = default;
+
+void PlaybackOption::setHeaders(const Properties& headers)
+{
+  m_option.headers.clear();
+  for (const auto& [name, value] : headers)
+    m_option.headers.emplace(name, value);
+}
+
+void PlaybackOption::setPlayMethod(const String& method)
+{
+  if (const auto known{KODI::LIBRARIES::PlayMethodFromName(method)})
+    m_option.method = *known;
+  else
+    CLog::Log(LOGWARNING, "kodilibrary.PlaybackOption: unknown play method \"{}\", kept as {}",
+              method, KODI::LIBRARIES::NameOf(m_option.method));
+}
+
 Item::Item(const String& id, const String& type)
   : m_item(std::make_shared<CFileItem>()),
     m_id(id),
@@ -515,6 +576,12 @@ void Item::setProperty(const String& key, const String& value)
 void Item::setCapabilities(const std::vector<String>& capabilities)
 {
   KODI::LIBRARIES::CAddonBackend::SetCapabilities(*m_item, capabilities);
+}
+
+void Item::setSource(const Source* source)
+{
+  if (source && !source->Get().id.empty())
+    KODI::MEDIA::SetSource(*m_item, source->Get());
 }
 
 xbmc::InfoTagVideo* Item::getVideoInfoTag()
@@ -666,6 +733,38 @@ std::optional<bool> ItemRequest::Wait(std::chrono::milliseconds timeout)
   return m_answered;
 }
 
+SourceRequest::SourceRequest(const KODI::MEDIA::ItemReference& reference, String sourceId)
+  : m_reference(reference),
+    m_sourceId(std::move(sourceId))
+{
+}
+
+SourceRequest::~SourceRequest() = default;
+
+Reference* SourceRequest::getReference() const
+{
+  return new Reference(KODI::MEDIA::NameOf(m_reference.type), m_reference.id);
+}
+
+void SourceRequest::addPlaybackOption(const PlaybackOption* option)
+{
+  if (option)
+    m_options.push_back(option->Get());
+}
+
+void SourceRequest::Finish(bool answered)
+{
+  m_answered = answered;
+  m_finished.Set();
+}
+
+std::optional<bool> SourceRequest::Wait(std::chrono::milliseconds timeout)
+{
+  if (!m_finished.Wait(timeout))
+    return std::nullopt;
+  return m_answered;
+}
+
 Backend::Backend() = default;
 
 Backend::~Backend()
@@ -682,6 +781,10 @@ void Backend::list(ListRequest* request)
 void Backend::getItem(ItemRequest* request)
 {
   throw UnimplementedException("Backend", "getItem");
+}
+
+void Backend::resolveSource(SourceRequest* request)
+{
 }
 
 void Backend::update(Reference* reference, ItemChanges* changes)
@@ -863,6 +966,25 @@ void Backend::CallGetItem(ItemRequest* request)
   catch (...)
   {
     CLog::Log(LOGERROR, "Library backend {} failed to give an item", m_addonId);
+    request->Finish(false);
+  }
+}
+
+void Backend::CallResolveSource(SourceRequest* request)
+{
+  try
+  {
+    resolveSource(request);
+    request->Finish(true);
+  }
+  catch (const XbmcCommons::Exception& e)
+  {
+    e.LogThrowMessage();
+    request->Finish(false);
+  }
+  catch (...)
+  {
+    CLog::Log(LOGERROR, "Library backend {} failed to resolve a source", m_addonId);
     request->Finish(false);
   }
 }

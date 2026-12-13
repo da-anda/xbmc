@@ -18,6 +18,8 @@
 #ifndef SWIG
 #include "library/ILibraryBackend.h"
 #include "library/LibraryNode.h"
+#include "library/PlaybackOption.h"
+#include "media/LibraryItemSource.h"
 #include "threads/CriticalSection.h"
 #include "threads/Event.h"
 
@@ -126,6 +128,58 @@ private:
 };
 
 /*!
+ * \brief kodilibrary.PlaybackOption(url): one way a source can be played, as a backend gives it
+ * when playback starts (SourceRequest.addPlaybackOption()).
+ */
+class PlaybackOption : public AddonClass
+{
+public:
+  explicit PlaybackOption(const String& url);
+  ~PlaybackOption() override;
+
+  //! HTTP headers the URL needs, such as {"Authorization": ...}
+  void setHeaders(const Properties& headers);
+  /*!
+   * How the server delivers the source: "directplay" (the file as it is; the default),
+   * "directstream" (its streams in another container), "transcode" (its streams converted) or
+   * "directpath" (the URL is the file's path as the server sees it, which Kodi reads itself by
+   * path substitution if it reaches it, else Kodi tries the next option).
+   */
+  void setPlayMethod(const String& method);
+
+#ifndef SWIG
+  const KODI::LIBRARIES::PlaybackOption& Get() const { return m_option; }
+
+private:
+  KODI::LIBRARIES::PlaybackOption m_option;
+#endif
+};
+
+/*!
+ * \brief kodilibrary.Source(id, kind="file", mimeType=""): where an item is played from, by the
+ * backend's own id of it. Kodi asks the backend for the URL when playback starts
+ * (Backend.resolveSource()). The kind is "file", "discimage" (an ISO), "discfolder" (a DVD or
+ * Blu-ray folder) or "stream"; the MIME type tells Kodi which player to use before it asks.
+ */
+class Source : public AddonClass
+{
+public:
+  Source(const String& id, const String& kind = emptyString, const String& mimeType = emptyString);
+  ~Source() override;
+
+  String getId() const { return m_source.id; }
+  String getKind() const { return String{KODI::MEDIA::NameOf(m_source.kind)}; }
+  String getMimeType() const { return m_source.mimeType; }
+
+#ifndef SWIG
+  const KODI::MEDIA::ItemSource& Get() const { return m_source; }
+
+private:
+  KODI::MEDIA::ItemSource m_source;
+#endif
+};
+
+/*!
  * \brief kodilibrary.Item(id, type): an item a backend lists. The id is the backend's own; the
  * type a media type such as "movie", "tvshow", "season", "episode", "album" or "song", or a type
  * of its own, named "x-...".
@@ -146,6 +200,12 @@ public:
    * ["playstate"] for an item that can't be rated. Without it, all apply.
    */
   void setCapabilities(const std::vector<String>& capabilities);
+  /*!
+   * The one copy the backend plays the item from; an item without a source can't be played.
+   * Copies a user tells apart are variants of the item, ways to deliver one copy are playback
+   * options (SourceRequest.addPlaybackOption()).
+   */
+  void setSource(const Source* source);
   xbmc::InfoTagVideo* getVideoInfoTag();
   xbmc::InfoTagMusic* getMusicInfoTag();
 
@@ -267,6 +327,40 @@ private:
 };
 
 /*!
+ * \brief What Kodi asks a backend when playback of one of its items starts: where to play a source
+ * of it from. The backend answers with addPlaybackOption() and returns.
+ */
+class SourceRequest : public AddonClass
+{
+public:
+#ifndef SWIG
+  SourceRequest(const KODI::MEDIA::ItemReference& reference, String sourceId);
+#endif
+  ~SourceRequest() override;
+
+  Reference* getReference() const;
+  //! The id of the source, as the backend gave it to Source()
+  String getSourceId() const { return m_sourceId; }
+  //! One way to play the source; once per option, the preferred first. Without any, the item
+  //! isn't played.
+  void addPlaybackOption(const PlaybackOption* option);
+
+#ifndef SWIG
+  void Finish(bool answered);
+  //! Nullopt if there is no answer by \p timeout
+  std::optional<bool> Wait(std::chrono::milliseconds timeout);
+  const std::vector<KODI::LIBRARIES::PlaybackOption>& GetOptions() const { return m_options; }
+
+private:
+  KODI::MEDIA::ItemReference m_reference;
+  String m_sourceId;
+  std::vector<KODI::LIBRARIES::PlaybackOption> m_options;
+  CEvent m_finished{true};
+  bool m_answered{false};
+#endif
+};
+
+/*!
  * \brief What Kodi asks a backend for the art types it keeps for one of its items, for the user to
  * choose images of. The backend answers with addArtType() and returns.
  */
@@ -368,6 +462,12 @@ public:
   virtual void getItem(ItemRequest* request);
 
   /*!
+   * Gives where to play a source of one of its items from, when playback starts. Without an
+   * override, its items can't be played.
+   */
+  virtual void resolveSource(SourceRequest* request);
+
+  /*!
    * Tells Kodi its items changed: play state, details or art, also after it stored a change
    * Kodi asked for. Kodi lists them again. Call it once per change; it returns at once and can be
    * called on any thread. \p aspects names what changed, if the add-on knows, as capabilities are
@@ -438,6 +538,9 @@ public:
   void CallList(ListRequest* request);
   //! \brief Runs getItem() for a call from Kodi; on the thread that serves.
   void CallGetItem(ItemRequest* request);
+
+  //! \brief Runs resolveSource() for a call from Kodi; on the thread that serves.
+  void CallResolveSource(SourceRequest* request);
 
   //! \brief Runs update() for a call from Kodi; on the thread that serves.
   void CallUpdate(UpdateCall* call);

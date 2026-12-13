@@ -46,6 +46,17 @@ public:
                                              const std::set<Detail>& details) = 0;
 
   /*!
+   * \brief Asks the add-on how a source of one of its items can be played.
+   * \return none if it gave no option, failed, or can't be reached
+   */
+  virtual std::vector<PlaybackOption> ResolveSource(const std::string& backendId,
+                                                    const MEDIA::ItemReference& reference,
+                                                    const std::string& sourceId)
+  {
+    return {};
+  }
+
+  /*!
    * \brief Asks the add-on to store a change to one of its items.
    * \return false if it failed or can't be reached
    */
@@ -125,6 +136,8 @@ public:
 
   //! \brief What the add-on told LearnContent(); nullopt for a kind it wasn't asked or couldn't tell.
   std::optional<bool> HasContent(Content content) override;
+  std::vector<PlaybackOption> ResolveSource(const MEDIA::ItemReference& reference,
+                                            const std::string& sourceId) override;
   bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
   bool RefreshItem(const MEDIA::ItemReference& reference) override;
   bool RemoveItem(const MEDIA::ItemReference& reference) override;
