@@ -32,6 +32,7 @@ set(SOURCES AddonsDirectory.cpp
             ImageFile.cpp
             LibraryDirectory.cpp
             MediaDirectory.cpp
+            MediaFile.cpp
             MultiPathDirectory.cpp
             MultiPathFile.cpp
             MusicDatabaseDirectory.cpp
@@ -107,6 +108,7 @@ set(HEADERS AddonsDirectory.h
             ImageFile.h
             LibraryDirectory.h
             MediaDirectory.h
+            MediaFile.h
             LibraryPaths.h
             MultiPathDirectory.h
             MultiPathFile.h

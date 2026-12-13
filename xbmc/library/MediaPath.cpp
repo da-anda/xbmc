@@ -25,6 +25,7 @@ constexpr std::string_view CONTENT{"content"};
 constexpr std::string_view ITEMS{"items"};
 constexpr std::string_view ART_CHOICES{"artchoices"};
 constexpr std::string_view VIEWS{"views"};
+constexpr std::string_view ART{"art"};
 constexpr std::string_view TITLES{"titles"};
 
 struct NodeInfo
@@ -306,6 +307,33 @@ std::string CMediaPath::ArtChoicesPath(const MEDIA::ItemReference& reference,
   path.m_artType = artType;
   path.m_artFolder = folder;
   return path.ToString();
+}
+
+std::string CMediaPath::ArtPath(std::string_view backend, std::string_view relativePath)
+{
+  // As given: the backend's own path, including its query, which only the backend's server reads
+  return OfBackend(backend).ToString() + std::string{ART} + "/" + std::string{relativePath};
+}
+
+std::optional<std::pair<std::string, std::string>> CMediaPath::SplitArtPath(std::string_view path)
+{
+  const std::string prefix{std::string{SCHEME} + std::string{BACKENDS} + "/"};
+  if (!StringUtils::StartsWithNoCase(path, prefix))
+    return std::nullopt;
+  path.remove_prefix(prefix.size());
+
+  std::vector<std::string> segments;
+  for (int i = 0; i < 3; ++i)
+  {
+    const size_t slash{path.find('/')};
+    if (slash == std::string_view::npos || slash == 0)
+      return std::nullopt;
+    segments.push_back(CURL::Decode(std::string{path.substr(0, slash)}));
+    path.remove_prefix(slash + 1);
+  }
+  if (segments[2] != ART || path.empty())
+    return std::nullopt;
+  return std::pair{segments[0] + "/" + segments[1], std::string{path}};
 }
 
 bool CMediaPath::HasIdentityPath(MEDIA::TYPE type)

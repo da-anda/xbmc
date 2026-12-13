@@ -73,6 +73,20 @@ struct ItemChanges
   bool HasPlayState() const { return playCount || lastPlayed || resume; }
 };
 
+/*!
+ * \brief How a backend's server is reached, for the images it gives relative to the server: the
+ * URL of such an image is the base URL and its relative path, with the query parameters added and
+ * the headers sent. Kept in memory only, as it may hold a token.
+ */
+struct Access
+{
+  std::string baseUrl;
+  std::map<std::string, std::string, std::less<>> query;
+  std::map<std::string, std::string, std::less<>> headers;
+
+  bool operator==(const Access&) const = default;
+};
+
 //! \brief What a backend can do with the art of its items besides storing an image it offers.
 struct ArtOptions
 {
@@ -229,6 +243,14 @@ public:
   {
     return {};
   }
+
+  /*!
+   * \brief How its server is reached, for the images it gives relative to the server (a path
+   * without a protocol), asked when Kodi first needs it in a session and again when the server
+   * refuses it.
+   * \return nullopt if it gives no images that way
+   */
+  virtual std::optional<Access> GetAccess() { return std::nullopt; }
 
   //! \brief Whether the backend has any content of a kind. Nullopt if it can't be told.
   virtual std::optional<bool> HasContent(Content content) { return std::nullopt; }

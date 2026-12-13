@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace KODI::LIBRARIES
@@ -39,6 +40,9 @@ namespace KODI::LIBRARIES
  *                                               what the instance offers to choose from for an
  *                                               art type of a node, and its folders of more
  *                                               choices; browsed only to choose art
+ * - media://backends/<provider>/<instance>/art/<relative path>
+ *                                               an image the instance gives relative to its
+ *                                               server; read through its access description
  * - media://backends/<provider>/<instance>/views/...  reserved for the backend's own structure
  *
  * Sections are "movies", "tvshows", "musicvideos" and "music"; nodes are "titles", "genres",
@@ -89,6 +93,18 @@ public:
   static std::string ArtChoicesPath(const MEDIA::ItemReference& reference,
                                     std::string_view artType,
                                     std::string_view folder = {});
+
+  /*!
+   * \brief The path of an image a backend gives relative to its server. It holds nothing that is
+   * valid only for a while, such as a token, so it can be cached and stored.
+   */
+  static std::string ArtPath(std::string_view backend, std::string_view relativePath);
+
+  /*!
+   * \brief The backend and the relative path of an image's ArtPath().
+   * \return nullopt for any other path
+   */
+  static std::optional<std::pair<std::string, std::string>> SplitArtPath(std::string_view path);
 
   //! \brief Whether nodes of a type have an identity path: those that have an id of their own.
   static bool HasIdentityPath(MEDIA::TYPE type);

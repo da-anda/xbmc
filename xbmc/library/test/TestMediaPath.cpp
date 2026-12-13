@@ -6,6 +6,7 @@
  *  See LICENSES/README.md for more information.
  */
 
+#include "URL.h"
 #include "library/LibraryNode.h"
 #include "library/MediaPath.h"
 
@@ -274,4 +275,28 @@ TEST(TestMediaPath, RequestOfACombinedValue)
   ASSERT_TRUE(request->parent);
   // No backend: the value is a name, not one backend's id
   EXPECT_EQ((MEDIA::ItemReference{"", MEDIA::TYPE::GENRE, "Drama"}), request->parent->reference);
+}
+
+TEST(TestMediaPath, ArtRelativeToTheServerKeepsItsPathAndQuery)
+{
+  const std::string path{CMediaPath::ArtPath("library.backend.jellyfin/srv-4f2a.anna",
+                                             "Items/4711/Images/Primary?tag=ab")};
+  EXPECT_EQ("media://backends/library.backend.jellyfin/srv-4f2a.anna/art/"
+            "Items/4711/Images/Primary?tag=ab",
+            path);
+  EXPECT_EQ((std::pair<std::string, std::string>{"library.backend.jellyfin/srv-4f2a.anna",
+                                                 "Items/4711/Images/Primary?tag=ab"}),
+            CMediaPath::SplitArtPath(path));
+  EXPECT_FALSE(CMediaPath::Parse(path)) << "not browsed";
+
+  EXPECT_FALSE(CMediaPath::SplitArtPath("media://backends/library.backend.test/srv1/art/"));
+  EXPECT_FALSE(CMediaPath::SplitArtPath(
+      CMediaPath::IdentityPath({"library.backend.test/srv1", MEDIA::TYPE::MOVIE, "m1"}, false)));
+}
+
+TEST(TestMediaPath, AnArtPathSurvivesBeingParsedAsAURL)
+{
+  const std::string relative{"image/image%3A%2F%2Fsmb%253a%252f%252fnas%252fposter.jpg%2F"};
+  const std::string path{CMediaPath::ArtPath("library.backend.kodi/host-8080.kodi", relative)};
+  EXPECT_EQ(relative, CMediaPath::SplitArtPath(CURL{path}.Get())->second);
 }
