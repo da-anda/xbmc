@@ -45,6 +45,7 @@
 #include "video/GUIViewStateVideo.h"
 #include "video/VideoUtils.h"
 #include "view/ViewState.h"
+#include "view/ViewStateSettings.h"
 
 using namespace KODI;
 using namespace ADDON;
@@ -347,6 +348,50 @@ void CGUIViewState::AddSortMethod(const SortDescription& sortDescription,
                                   const LABEL_MASKS& labelMasks)
 {
   AddSortMethod(sortDescription.sortBy, sortDescription.sortAttributes, buttonLabel, labelMasks, sortDescription.sortOrder);
+}
+
+void CGUIViewState::AddSortMethods(const LIBRARIES::LibraryListing& listing)
+{
+  for (const LIBRARIES::LibrarySortOption& option : listing.sortOptions)
+    AddSortMethod(option.sortBy, option.attributes, option.label, option.masks);
+}
+
+void CGUIViewState::SetLibrarySortMethod(const LIBRARIES::LibraryListing& listing)
+{
+  SortDescription sorting;
+  if (!listing.sortState.empty())
+    sorting = CViewStateSettings::GetInstance().Get(listing.sortState)->m_sortDescription;
+
+  SetSortMethod(listing.sortBy.value_or(sorting.sortBy));
+  SetSortOrder(listing.sortOrder.value_or(sorting.sortOrder));
+}
+
+void CGUIViewState::SetLibraryViewMode(const LIBRARIES::LibraryListing& listing)
+{
+  if (listing.viewState.empty())
+    SetViewAsControl(DEFAULT_VIEW_LIST);
+  else
+    SetViewAsControl(CViewStateSettings::GetInstance().Get(listing.viewState)->m_viewMode);
+}
+
+void CGUIViewState::SetUpContentListing(const LIBRARIES::LibraryListing& listing)
+{
+  AddSortMethods(listing);
+  if (PLAYLIST::IsSmartPlayList(m_items) || m_items.IsLibraryFolder())
+    AddPlaylistOrder(m_items, listing.playlistMasks);
+  else
+    SetLibrarySortMethod(listing);
+
+  SetLibraryViewMode(listing);
+}
+
+CViewState* CGUIViewState::GlobalViewStateOf(
+    const std::optional<LIBRARIES::LibraryListing>& listing)
+{
+  if (!listing || listing->saveState.empty())
+    return nullptr;
+
+  return CViewStateSettings::GetInstance().Get(listing->saveState);
 }
 
 void CGUIViewState::SetCurrentSortMethod(int method)

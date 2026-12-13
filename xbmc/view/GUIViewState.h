@@ -9,6 +9,7 @@
 #pragma once
 
 #include "MediaSource.h"
+#include "library/LibrarySortOptions.h"
 #include "media/MediaSection.h"
 #include "utils/LabelFormatter.h"
 #include "utils/SortUtils.h"
@@ -108,6 +109,35 @@ protected:
   void SetSortMethod(SortBy sortBy, SortOrder sortOrder = SortOrder::NONE);
   void SetSortMethod(const SortDescription& sortDescription);
   void SetSortOrder(SortOrder sortOrder);
+
+  /*! \brief Add the sort methods of a library listing
+   \param listing the listing, from KODI::LIBRARIES::CLibrarySortOptions.
+   */
+  void AddSortMethods(const KODI::LIBRARIES::LibraryListing& listing);
+
+  /*! \brief Start with the sort method and order of a library listing
+   \param listing the listing, from KODI::LIBRARIES::CLibrarySortOptions.
+   */
+  void SetLibrarySortMethod(const KODI::LIBRARIES::LibraryListing& listing);
+
+  /*! \brief Start with the view mode of a library listing
+   \param listing the listing, from KODI::LIBRARIES::CLibrarySortOptions.
+   */
+  void SetLibraryViewMode(const KODI::LIBRARIES::LibraryListing& listing);
+
+  /*! \brief Set up a library listing known by its content
+   Adds its sort methods, starts with the order of the smart playlist or library folder it is,
+   else with its sort method and order, and with its view mode.
+   \param listing the listing, from KODI::LIBRARIES::CLibrarySortOptions.
+   */
+  void SetUpContentListing(const KODI::LIBRARIES::LibraryListing& listing);
+
+  /*! \brief Get the global view state a library listing saves its view to
+   \param listing the listing, from KODI::LIBRARIES::CLibrarySortOptions.
+   \return the global view state, nullptr for none or no listing.
+   */
+  static CViewState* GlobalViewStateOf(
+      const std::optional<KODI::LIBRARIES::LibraryListing>& listing);
 
   bool AutoPlayNextVideoItem() const;
 
