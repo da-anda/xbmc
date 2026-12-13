@@ -199,6 +199,14 @@ public:
                      CFileItemList& choices) const;
 
   /*!
+   * \brief The ways a source of an item of a backend can be played, as the backend gives them when
+   * playback starts, in the order it prefers them. Waits for the backend.
+   * \return none if the item has no such backend, or the backend can't resolve it
+   */
+  std::vector<PlaybackOption> ResolveSource(const MEDIA::ItemReference& reference,
+                                            const std::string& sourceId) const;
+
+  /*!
    * \brief Asks the backend of an item to look up its information again.
    * \return false if the item has no such backend, or the backend failed
    */

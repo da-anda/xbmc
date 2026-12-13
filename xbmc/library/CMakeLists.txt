@@ -16,6 +16,7 @@ set(HEADERS AddonBackend.h
             LibraryNode.h
             LibrarySortOptions.h
             ListingCache.h
-            MediaPath.h)
+            MediaPath.h
+            PlaybackOption.h)
 
 core_add_library(library)

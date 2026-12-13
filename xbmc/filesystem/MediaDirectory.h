@@ -33,6 +33,11 @@ class CMediaDirectory : public IDirectory
 public:
   bool GetDirectory(const CURL& url, CFileItemList& items) override;
   bool AllowAll() const override { return true; }
+  /*!
+   * \brief Asks the backend of a library item where to play it from, and sets the item's dynamic
+   * path to that. Its path stays the identity path.
+   */
+  bool Resolve(CFileItem& item) const override;
   CacheType GetCacheType(const CURL& url) const override { return CacheType::NEVER; }
 
   //! \brief The item property telling skins a backend instance is unavailable ("true")

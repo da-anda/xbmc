@@ -17,6 +17,7 @@
 #include "library/ListingCache.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
+#include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryType.h"
 #include "media/MediaType.h"
@@ -314,6 +315,14 @@ void ShowHoldersArt(CFileItem& item)
   }
 }
 
+//! Lets the player choice and the playlist check know an item's MIME type before it is resolved
+void ShowMimeTypeOfSource(CFileItem& item)
+{
+  if (const std::optional<MEDIA::ItemSource> source{MEDIA::SourceOf(item)};
+      source && !source->mimeType.empty())
+    item.SetMimeType(source->mimeType);
+}
+
 //! Whether Kodi clears the play state of a backend's items
 bool ShowsNoPlayState(const ILibraryBackend& backend)
 {
@@ -333,7 +342,10 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
   if (ShowsNoPlayState(*backend))
     ClearPlayState(*item);
   if (!MEDIA::IsLocalLibrary(backend->GetId()))
+  {
     ShowHoldersArt(*item);
+    ShowMimeTypeOfSource(*item);
+  }
   return item;
 }
 
@@ -351,7 +363,10 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
   if (!MEDIA::IsLocalLibrary(backend.GetId()))
   {
     for (const auto& item : items)
+    {
       ShowHoldersArt(*item);
+      ShowMimeTypeOfSource(*item);
+    }
   }
   return true;
 }
@@ -463,6 +478,20 @@ bool CLibraryManager::GetArtChoices(const MEDIA::ItemReference& reference,
 {
   const auto backend{BackendOf(*this, reference)};
   return backend && backend->GetArtChoices(reference, artType, folder, choices);
+}
+
+std::vector<PlaybackOption> CLibraryManager::ResolveSource(const MEDIA::ItemReference& reference,
+                                                           const std::string& sourceId) const
+{
+  const auto backend{BackendOf(*this, reference)};
+  if (!backend)
+    return {};
+  std::vector<PlaybackOption> options{backend->ResolveSource(reference, sourceId)};
+  std::erase_if(options, [](const PlaybackOption& option) { return option.url.empty(); });
+  if (options.empty())
+    CLog::Log(LOGWARNING, "Library backend {} didn't resolve source {} of {} {}", backend->GetId(),
+              sourceId, MEDIA::NameOf(reference.type), reference.id);
+  return options;
 }
 
 bool CLibraryManager::RefreshItem(const CFileItem& item) const
