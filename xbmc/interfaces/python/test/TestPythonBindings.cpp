@@ -381,6 +381,7 @@ backend.notifyAdded([])
 backend.notifyRemoved([kodilibrary.Reference('episode', 'e1')])
 backend.notifyContentChanged('movies')
 backend.notifyState(False)
+backend.notifyAccessChanged()
 )py"));
 }
 
@@ -684,4 +685,38 @@ TEST(TestLibraryBackendBinding, AnItemKeepsItsExternalIds)
   item->setExternalIds(ids);
   EXPECT_EQ((KODI::MEDIA::ExternalIds{{"tmdb", "199"}}),
             KODI::MEDIA::ExternalIdsOf(*item->ToFileItem("library.backend.test/srv1")));
+}
+
+namespace
+{
+class CDescribingBackend : public XBMCAddon::kodilibrary::Backend
+{
+public:
+  void describeAccess(XBMCAddon::kodilibrary::AccessRequest* request) override
+  {
+    request->setBaseUrl("https://server:8096/");
+    XBMCAddon::Properties query;
+    query.emplace("api_key", "k1");
+    request->setQuery(query);
+  }
+};
+
+std::optional<KODI::LIBRARIES::Access> DescribedBy(XBMCAddon::kodilibrary::Backend& backend)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::AccessRequest> request(
+      new XBMCAddon::kodilibrary::AccessRequest());
+  backend.CallDescribeAccess(request.get());
+  return request->GetAccess();
+}
+} // namespace
+
+TEST(TestLibraryBackendBinding, ABackendDescribesHowItsServerIsReached)
+{
+  XBMCAddon::AddonClass::Ref<CDescribingBackend> backend(new CDescribingBackend);
+  EXPECT_EQ((KODI::LIBRARIES::Access{"https://server:8096/", {{"api_key", "k1"}}, {}}),
+            DescribedBy(*backend));
+
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Backend> plain(
+      new XBMCAddon::kodilibrary::Backend);
+  EXPECT_FALSE(DescribedBy(*plain));
 }
