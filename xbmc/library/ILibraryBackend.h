@@ -10,9 +10,17 @@
 
 #include "library/LibraryNode.h"
 
+#include <algorithm>
+#include <array>
+#include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
+class CFileItem;
 class CFileItemList;
 
 namespace KODI::LIBRARIES
@@ -47,10 +55,47 @@ public:
   virtual std::string GetName() const = 0;
 
   /*!
+   * \brief The content types it can serve: Kodi's are the sections of media:// ("movies",
+   * "tvshows", "musicvideos", "music").
+   */
+  virtual std::vector<std::string> GetContentTypes() const = 0;
+
+  //! \brief Whether it can serve a content type.
+  bool Serves(std::string_view contentType) const
+  {
+    const std::vector<std::string> types{GetContentTypes()};
+    return std::ranges::find(types, contentType) != types.end();
+  }
+
+  //! \brief Whether it serves a content type and has some of it, or can't tell.
+  bool Offers(std::string_view contentType)
+  {
+    if (!Serves(contentType))
+      return false;
+    static constexpr std::array<std::pair<std::string_view, Content>, 4> CONTENT{{
+        {"movies", Content::MOVIES},
+        {"tvshows", Content::TV_SHOWS},
+        {"musicvideos", Content::MUSIC_VIDEOS},
+        {"music", Content::SONGS},
+    }};
+    const auto it{
+        std::ranges::find(CONTENT, contentType, &std::pair<std::string_view, Content>::first)};
+    return it == CONTENT.end() || HasContent(it->second).value_or(true);
+  }
+
+  /*!
    * \brief Lists what a request asks for.
    * \return false if the backend can't answer the request, or failed to
    */
   virtual bool List(const ListRequest& request, CFileItemList& items) { return false; }
+
+  /*!
+   * \brief One of its items, with the details asked for, such as the item a listing of its
+   * children is named after.
+   * \return null if it doesn't have the item, or failed
+   */
+  virtual std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
+                                             const std::set<Detail>& details) = 0;
 
   //! \brief Whether the backend has any content of a kind. Nullopt if it can't be told.
   virtual std::optional<bool> HasContent(Content content) { return std::nullopt; }

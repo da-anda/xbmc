@@ -52,9 +52,16 @@ struct ItemReference
 };
 
 /*!
- * \brief The library item \p item is. An item of the local libraries has one from its database id.
- * Nullopt for any other item, such as a plugin listing, whatever database id it claims.
+ * \brief The library item \p item is. A backend sets it on the items it lists; an item of the local
+ * libraries has one from its database id. Nullopt for any other item, such as a plugin listing,
+ * whatever database id it claims.
  */
 std::optional<ItemReference> ReferenceOf(const CFileItem& item);
+
+/*!
+ * \brief Marks \p item as the library item \p reference names. Kept in list item properties, so it
+ * stays with copies of the item.
+ */
+void SetReference(CFileItem& item, const ItemReference& reference);
 
 } // namespace KODI::MEDIA

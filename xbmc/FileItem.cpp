@@ -99,6 +99,8 @@ bool HasNoLocalArtLocation(const CFileItem& item)
   const std::string& path{item.GetPath()};
   return path.empty() || ITEM::PLACEHOLDER::IsNewPlaylist(path) || item.IsShareOrDrive() ||
          NETWORK::IsInternetStream(item) || URIUtils::IsUPnP(path) ||
+         // Library backend items: art comes from their backend
+         URIUtils::IsProtocol(path, "media") ||
          (URIUtils::IsFTP(path) &&
           !CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_bFTPThumbs) ||
          item.IsPlugin() || item.IsAddonsPath() || item.IsLibraryFolder() || item.IsParentFolder();

@@ -9,6 +9,7 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "ServiceBroker.h"
+#include "guilib/WindowIDs.h"
 #include "music/GUIViewStateMusic.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/Settings.h"
@@ -24,6 +25,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <fmt/format.h>
 #include <gtest/gtest.h>
@@ -1037,4 +1039,25 @@ album asc 0 558 "%B - %T" "%Y" "" ""
 track asc 0 554 "TRACK" "%D" "" ""
 saves to the listing only
 )");
+}
+
+TEST_F(TestLibraryViewStates, BackendListingsAsTheLocalLibrary)
+{
+  const auto labelOf = [](int windowId, const std::string& path)
+  {
+    const std::unique_ptr<CGUIViewState> viewState{
+        CGUIViewState::GetViewState(windowId, *Listing(path))};
+    LABEL_MASKS masks;
+    viewState->GetSortMethodLabelMasks(masks);
+    return std::make_pair(viewState->GetSortMethodLabel(), masks.m_strLabelFile);
+  };
+
+  EXPECT_EQ(std::make_pair(20359, std::string{"%E. %T"}),
+            labelOf(WINDOW_VIDEO_NAV, "media://backends/p/i/items/season/s1/"));
+  EXPECT_EQ(std::make_pair(20373, std::string{"%L"}),
+            labelOf(WINDOW_VIDEO_NAV, "media://backends/p/i/items/tvshow/t1/"));
+  EXPECT_EQ(std::make_pair(551, std::string{"%T"}),
+            labelOf(WINDOW_VIDEO_NAV, "media://backends/p/i/content/movies/genres/"));
+  EXPECT_EQ(std::make_pair(515, std::string{"%F"}),
+            labelOf(WINDOW_MUSIC_NAV, "media://backends/p/i/content/music/genres/"));
 }

@@ -11,6 +11,7 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "ServiceBroker.h"
+#include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "music/Album.h"
 #include "music/MusicDatabase.h"
@@ -51,9 +52,24 @@ std::string CDatabaseBackend::GetName() const
       m_database == Database::MUSIC ? 14237 : 14236);
 }
 
+std::vector<std::string> CDatabaseBackend::GetContentTypes() const
+{
+  std::vector<std::string> types;
+  for (const std::string_view type : CMediaPath::Sections())
+  {
+    if ((type == "music") == (m_database == Database::MUSIC))
+      types.emplace_back(type);
+  }
+  return types;
+}
+
 bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
 {
-  if (!Keeps(request.type))
+  if (!Keeps(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type))
+    return false;
+
+  // Its items are reached by their own paths
+  if (!request.ids.empty())
     return false;
 
   using enum MEDIA::TYPE;
@@ -65,14 +81,14 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
     return false;
 
   const unsigned int count{sorting.limitEnd > 0 ? static_cast<unsigned int>(sorting.limitEnd) : 0};
-  switch (request.type)
+  switch (request.kind.type)
   {
     case MOVIE:
     case EPISODE:
     case MUSIC_VIDEO:
     {
       CVideoDatabase db;
-      return db.Open() && db.GetRecentlyAdded(request.type, items, count);
+      return db.Open() && db.GetRecentlyAdded(request.kind.type, items, count);
     }
     case SONG:
     {
@@ -95,6 +111,12 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
     default:
       return false;
   }
+}
+
+std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference& reference,
+                                                     const std::set<Detail>& details)
+{
+  return nullptr;
 }
 
 std::optional<bool> CDatabaseBackend::HasContent(Content content)

@@ -32,8 +32,12 @@ public:
 
   const std::string& GetId() const override;
   std::string GetName() const override;
+  std::vector<std::string> GetContentTypes() const override;
 
   bool List(const ListRequest& request, CFileItemList& items) override;
+  //! \brief None: its items are reached by their own paths.
+  std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
+                                     const std::set<Detail>& details) override;
   std::optional<bool> HasContent(Content content) override;
   std::optional<int> CountArtistsInRole(const std::string& role) override;
 
