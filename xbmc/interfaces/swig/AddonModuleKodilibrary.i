@@ -31,8 +31,10 @@ using namespace kodilibrary;
 // construction in tp_new; see kodi_construct.i
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Backend)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Item)
+KODI_CONSTRUCT(XBMCAddon::kodilibrary, PlaybackOption)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Reference)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Sort)
+KODI_CONSTRUCT(XBMCAddon::kodilibrary, Source)
 
 // The tags are the xbmc module's; see AddonModuleXbmcgui.i for why these are spelled out
 namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; } }
@@ -43,6 +45,7 @@ namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; }
 %newobject XBMCAddon::kodilibrary::ListRequest::getParent;
 %newobject XBMCAddon::kodilibrary::ListRequest::getSort;
 %newobject XBMCAddon::kodilibrary::ItemRequest::getReference;
+%newobject XBMCAddon::kodilibrary::SourceRequest::getReference;
 
 %newobject XBMCAddon::kodilibrary::ArtTypesRequest::getReference;
 %newobject XBMCAddon::kodilibrary::ArtRequest::getReference;
@@ -60,6 +63,7 @@ namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; }
 // Kodi creates requests; python only gets them
 %nodefaultctor XBMCAddon::kodilibrary::ListRequest;
 %nodefaultctor XBMCAddon::kodilibrary::ItemRequest;
+%nodefaultctor XBMCAddon::kodilibrary::SourceRequest;
 
 %nodefaultctor XBMCAddon::kodilibrary::ItemChanges;
 %nodefaultctor XBMCAddon::kodilibrary::ArtTypesRequest;

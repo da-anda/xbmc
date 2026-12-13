@@ -183,6 +183,19 @@ bool CAddonBackend::UpdateItem(const MEDIA::ItemReference& reference, const Item
   return connection && connection->Update(m_id, reference, changes);
 }
 
+std::vector<PlaybackOption> CAddonBackend::ResolveSource(const MEDIA::ItemReference& reference,
+                                                         const std::string& sourceId)
+{
+  std::shared_ptr<IAddonBackendConnection> connection;
+  {
+    std::unique_lock lock(m_lock);
+    connection = m_connection;
+  }
+  if (!connection)
+    return {};
+  return connection->ResolveSource(m_id, reference, sourceId);
+}
+
 bool CAddonBackend::RefreshItem(const MEDIA::ItemReference& reference)
 {
   if (!Stores(MEDIA::Capability::REFRESH))

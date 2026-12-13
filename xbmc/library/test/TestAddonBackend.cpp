@@ -90,6 +90,12 @@ public:
     updated.push_back("remove " + reference.id);
     return true;
   }
+  std::vector<PlaybackOption> ResolveSource(const std::string& backendId,
+                                            const MEDIA::ItemReference& reference,
+                                            const std::string& sourceId) override
+  {
+    return {{"http://server/" + reference.id + "/" + sourceId, {}}};
+  }
   std::vector<std::string> ListArtTypes(const std::string& backendId,
                                         const MEDIA::ItemReference& reference) override
   {
@@ -412,4 +418,16 @@ TEST(TestAddonBackend, RefreshesAndRemovesItsItemsIfItDeclaresIt)
   EXPECT_TRUE(managing.Can(album, MEDIA::Capability::REFRESH));
   EXPECT_TRUE(managing.Can(artist, MEDIA::Capability::REFRESH));
   EXPECT_FALSE(managing.Can(album, MEDIA::Capability::DELETE)) << "only the video menu removes";
+}
+
+TEST(TestAddonBackend, ResolvesTheSourcesOfItsItemsWhileConnected)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  const MEDIA::ItemReference reference{"library.backend.test/srv1", MEDIA::TYPE::MOVIE, "m1"};
+  EXPECT_TRUE(backend.ResolveSource(reference, "s1").empty());
+
+  backend.Connect(std::make_shared<CFakeConnection>());
+  const std::vector<PlaybackOption> options{backend.ResolveSource(reference, "s1")};
+  ASSERT_EQ(1u, options.size());
+  EXPECT_EQ("http://server/m1/s1", options[0].url);
 }
