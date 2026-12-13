@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -207,6 +208,29 @@ public:
                                             const std::string& sourceId) const;
 
   /*!
+   * \brief How a backend's server is reached, for the images it gives relative to the server.
+   * Asked of the backend when first needed, then kept in memory until its add-on connects anew,
+   * disconnects or reports a change of state, or the backend reports its access changed.
+   * \return nullopt if there is no such backend, it is unavailable, or it gives none
+   */
+  std::optional<Access> GetAccess(std::string_view backend) const;
+
+  /*!
+   * \brief Asks a backend again how its server is reached, after the server refused what
+   * \p refused describes; if the backend was asked again since, that answer.
+   */
+  std::optional<Access> RenewAccess(std::string_view backend, const Access& refused) const;
+
+  //! \brief Forgets how a backend's server is reached, such as after its token changed.
+  void ForgetAccess(std::string_view backend);
+
+  /*!
+   * \brief The URL of an image relative to a backend's server, as \p access reaches it; the
+   * headers are its protocol options.
+   */
+  static std::string ArtUrlOf(const Access& access, std::string_view relativePath);
+
+  /*!
    * \brief Asks the backend of an item to look up its information again.
    * \return false if the item has no such backend, or the backend failed
    */
@@ -227,7 +251,14 @@ public:
                   std::chrono::milliseconds after = std::chrono::milliseconds{0}) const;
 
 private:
+  //! Forgets how the servers of an add-on's backends are reached
+  void ForgetAccessOfAddon(std::string_view addonId);
+  std::optional<Access> AskAccess(std::string_view backend) const;
+
   mutable CCriticalSection m_lock;
+  //! Held while a backend is asked how its server is reached, so it is asked once
+  mutable CCriticalSection m_accessLock;
+  mutable std::map<std::string, Access, std::less<>> m_access;
   std::vector<std::shared_ptr<ILibraryBackend>> m_backends;
   std::atomic<unsigned int> m_changes{0};
   CBlockingEventSource<BackendsChanged> m_events;
