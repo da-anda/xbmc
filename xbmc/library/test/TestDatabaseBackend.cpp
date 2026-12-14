@@ -95,6 +95,27 @@ TEST(TestDatabaseBackend, ListsTheLibrary)
   EXPECT_EQ((std::vector<std::string>{"Movie one", "Movie two"}), labels);
 }
 
+TEST(TestDatabaseBackend, ListsTheArtistsInARoleAndTheRoles)
+{
+  CTestLibrary library{"TestDatabaseBackendRoles"};
+  const int song{library.AddSong("Song", "Album", "Band")};
+  ASSERT_GT(song, 0);
+  ASSERT_GT(library.Music().AddSongContributor(song, "Composer", "Clara Composer", ""), 0);
+
+  CLibraryManager manager;
+  manager.Register(std::make_shared<CDatabaseBackend>(CDatabaseBackend::Database::MUSIC));
+  EXPECT_EQ(true, manager.HasArtistsInRole("Composer"));
+  EXPECT_EQ(false, manager.HasArtistsInRole("Conductor"));
+
+  CFileItemList roles;
+  ASSERT_TRUE(manager.List(Request(Kind{Facet::ROLE}, ARTIST), roles));
+  std::vector<std::string> labels;
+  for (const auto& item : roles)
+    labels.push_back(item->GetLabel());
+  std::ranges::sort(labels);
+  EXPECT_EQ((std::vector<std::string>{"Artist", "Composer"}), labels);
+}
+
 TEST(TestDatabaseBackend, ListsTheItemsAddedLast)
 {
   CTestLibrary library{"TestDatabaseBackendAddedLast"};
@@ -122,7 +143,6 @@ TEST(TestDatabaseBackend, EachDatabaseServesItsOwnContent)
   CFileItemList items;
   EXPECT_FALSE(video.List(Request(Kind{ALBUM}, ALBUM), items));
   EXPECT_FALSE(music.List(Request(Kind{MOVIE}, MOVIE), items));
-  EXPECT_FALSE(video.CountArtistsInRole("composer"));
   EXPECT_FALSE(music.HasContent(Content::MOVIES));
 }
 

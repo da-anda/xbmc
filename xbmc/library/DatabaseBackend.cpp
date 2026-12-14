@@ -429,14 +429,4 @@ std::optional<std::string> CDatabaseBackend::ChildrenPathOf(const CFileItem& ite
   }
 }
 
-std::optional<int> CDatabaseBackend::CountArtistsInRole(const std::string& role)
-{
-  if (m_database != Database::MUSIC)
-    return std::nullopt;
-  CMusicDatabase db;
-  if (!db.Open())
-    return std::nullopt;
-  return db.GetArtistCountForRole(role);
-}
-
 } // namespace KODI::LIBRARIES
