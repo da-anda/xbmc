@@ -1,6 +1,7 @@
-<?xml version='1.0' encoding='UTF-8'?>
-<node order="80" type="folder">
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<node order="80" type="filter">
 	<label>38043</label>
 	<icon>DefaultMusicArtists.png</icon>
-	<path>musicdb://artists/?albumartistsonly=true</path>
+	<content>artists</content>
+	<rule field="role" operator="is"><value>AlbumArtist</value></rule>
 </node>

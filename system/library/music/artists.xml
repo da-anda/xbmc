@@ -3,4 +3,11 @@
 	<label>133</label>
 	<icon>DefaultMusicArtists.png</icon>
 	<content>artists</content>
+	<rule field="role" operator="is" condition="System.GetBool(musiclibrary.showcompilationartists)">
+		<value>Artist</value>
+		<value>AlbumArtist</value>
+	</rule>
+	<rule field="role" operator="is" condition="!System.GetBool(musiclibrary.showcompilationartists)">
+		<value>AlbumArtist</value>
+	</rule>
 </node>
