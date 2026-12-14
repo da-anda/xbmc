@@ -1,3 +1,4 @@
-set(SOURCES TestInfoBool.cpp)
+set(SOURCES TestCoreConditions.cpp
+            TestInfoBool.cpp)
 
 core_add_test_library(info_interface_test)
