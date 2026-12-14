@@ -17,6 +17,7 @@
 #include "settings/AdvancedSettings.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
+#include "utils/AllItemUtils.h"
 #include "utils/ItemProperties.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoDbUrl.h"
@@ -77,7 +78,7 @@ void CVideoFileItemListModifier::AddQueuingFolder(CFileItemList& items)
       const std::string& strLabel =
           CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(20366);
       videoUrl.AppendPath("-1/");
-      pItem = std::make_shared<CFileItem>(videoUrl.ToString(), strLabel); // "All Seasons"
+      pItem = KODI::UTILS::CreateAllItem(strLabel, videoUrl.ToString()); // "All Seasons"
       // set the number of watched and unwatched items accordingly
       int watched = 0;
       int unwatched = 0;
@@ -127,22 +128,17 @@ void CVideoFileItemListModifier::AddQueuingFolder(CFileItemList& items)
   break;
   case NodeType::MUSICVIDEOS_ALBUM:
     videoUrl.AppendPath("-1/");
-    pItem = std::make_shared<CFileItem>(
-        videoUrl.ToString(),
-        "* " + CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(
-                   16100)); // "* All Videos"
+    pItem = KODI::UTILS::CreateAllItem(
+        "* " + CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16100),
+        videoUrl.ToString()); // "* All Videos"
     break;
   default:
     break;
   }
 
   if (pItem)
-  {
-    pItem->SetFolder(true);
-    const auto advSettings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
-    pItem->SetSpecialSort(advSettings->m_bVideoLibraryAllItemsOnBottom ? SortSpecial::BOTTOM
-                                                                       : SortSpecial::TOP);
-    pItem->SetCanQueue(false);
-    items.Add(pItem);
-  }
+    KODI::UTILS::AddAllItem(items, pItem,
+                            CServiceBroker::GetSettingsComponent()
+                                ->GetAdvancedSettings()
+                                ->m_bVideoLibraryAllItemsOnBottom);
 }
