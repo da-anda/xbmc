@@ -1,8 +1,10 @@
-set(SOURCES InfoBool.cpp
+set(SOURCES CoreConditions.cpp
+            InfoBool.cpp
             InfoExpression.cpp
             SkinVariable.cpp)
 
-set(HEADERS Info.h
+set(HEADERS CoreConditions.h
+            Info.h
             InfoBool.h
             InfoExpression.h
             SkinVariable.h)
