@@ -81,6 +81,8 @@ std::optional<MEDIA::LIBRARY_QUERY::GROUP> GroupOf(const Kind& kind, MEDIA::TYPE
   {
     case Facet::YEAR:
       return GROUP::YEAR;
+    case Facet::ROLE:
+      return GROUP::ROLE;
     case Facet::PERSON:
       if (kind.role == ROLE::DIRECTOR)
         return GROUP::DIRECTOR;

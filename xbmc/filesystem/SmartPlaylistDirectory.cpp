@@ -137,6 +137,8 @@ std::optional<LIBRARIES::Kind> KindOf(LIBRARY_QUERY::GROUP group, MEDIA::TYPE it
       return Kind{MEDIA::TYPE::ALBUM};
     case GROUP::YEAR:
       return Kind{Facet::YEAR};
+    case GROUP::ROLE:
+      return Kind{Facet::ROLE};
     case GROUP::DIRECTOR:
       return Kind{Facet::PERSON, std::string{ROLE::DIRECTOR}};
     case GROUP::WRITER:

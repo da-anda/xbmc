@@ -62,6 +62,8 @@ enum class Facet
   //! A person in any role: actor, director, artist, composer, ...
   PERSON,
   YEAR,
+  //! The role of a music artist: composer, conductor, ...
+  ROLE,
 };
 
 //! \brief What a node is: a media type, or a facet; for a person the role it is listed in.
