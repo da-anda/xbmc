@@ -59,7 +59,6 @@ public:
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details) override;
   std::optional<bool> HasContent(Content content) override;
-  std::optional<int> CountArtistsInRole(const std::string& role) override;
 
   /*!
    * \brief The database path that lists what a request asks for: the items of a type or their

@@ -254,9 +254,6 @@ public:
 
   //! \brief Whether the backend has any content of a kind. Nullopt if it can't be told.
   virtual std::optional<bool> HasContent(Content content) { return std::nullopt; }
-
-  //! \brief How many music artists have a role. Nullopt if the backend has no music roles.
-  virtual std::optional<int> CountArtistsInRole(const std::string& role) { return std::nullopt; }
 };
 
 } // namespace KODI::LIBRARIES

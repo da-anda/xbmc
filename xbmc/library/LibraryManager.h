@@ -154,8 +154,12 @@ public:
    */
   std::optional<bool> HasContent(Content content) const;
 
-  //! \brief How many music artists every backend has with a role. Nullopt if none could tell.
-  std::optional<int> CountArtistsInRole(const std::string& role) const;
+  /*!
+   * \brief Whether any backend has music artists in a role, asked as the listing of one artist in
+   * that role.
+   * \return nullopt if no backend answered
+   */
+  std::optional<bool> HasArtistsInRole(const std::string& role) const;
 
   /*!
    * \brief Where backends report changes of their content: changed, added and removed items, a

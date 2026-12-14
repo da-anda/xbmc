@@ -83,17 +83,24 @@ TEST(TestLibraryManager, HasContentIfAnyBackendHas)
   EXPECT_EQ(true, manager.HasContent(Content::MOVIES));
 }
 
-TEST(TestLibraryManager, CountsArtistsInRoleOverBackends)
+TEST(TestLibraryManager, AsksForTheArtistsOfARoleByListingOne)
 {
   CLibraryManager manager;
-  const auto noRoles{std::make_shared<CFakeLibraryBackend>("provider/1")};
-  manager.Register(noRoles);
-  EXPECT_FALSE(manager.CountArtistsInRole("Composer"));
+  EXPECT_FALSE(manager.HasArtistsInRole("Composer"));
 
-  const auto database{std::make_shared<CFakeLibraryBackend>("database/video")};
-  database->artists = 3;
-  manager.Register(database);
-  EXPECT_EQ(3, manager.CountArtistsInRole("Composer"));
+  const auto backend{
+      std::make_shared<CFakeLibraryBackend>("provider/1", std::vector<std::string>{"music"})};
+  backend->labels = {"Clara Composer"};
+  manager.Register(backend);
+  EXPECT_EQ(true, manager.HasArtistsInRole("Composer"));
+  ASSERT_EQ(1u, backend->requests.size());
+  const ListRequest& request{backend->requests[0]};
+  EXPECT_EQ(Kind{MEDIA::TYPE::ARTIST}, request.kind);
+  EXPECT_FALSE(request.parent);
+  EXPECT_EQ(1, request.sorting.limitEnd);
+  ASSERT_TRUE(backend->queries[0]);
+  ASSERT_EQ(1u, backend->queries[0]->GetRules().size());
+  EXPECT_EQ(std::vector<std::string>{"Composer"}, backend->queries[0]->GetRules()[0]->m_parameter);
 }
 
 TEST(TestLibraryManager, ListsFromEveryBackendThatAnswers)
