@@ -17,6 +17,7 @@
 #include "URL.h"
 #include "guilib/GUIControlFactory.h" // for label parsing
 #include "guilib/TextureManager.h"
+#include "interfaces/info/CoreConditions.h"
 #include "media/LibraryQuery.h"
 #include "profiles/ProfileManager.h"
 #include "utils/ArtTypes.h"
@@ -28,9 +29,22 @@
 #include "utils/log.h"
 
 #include <cstring>
+#include <optional>
 
 using namespace KODI;
 using namespace XFILE;
+
+namespace
+{
+//! Whether a rule's condition holds; one the core conditions don't answer doesn't
+bool Holds(const std::string& condition)
+{
+  const std::optional<bool> holds{INFO::CORE_CONDITIONS::Holds(condition)};
+  if (!holds)
+    CLog::Log(LOGERROR, "Library node rule condition \"{}\" can't be evaluated", condition);
+  return holds.value_or(false);
+}
+} // unnamed namespace
 
 CLibraryDirectory::CLibraryDirectory(void) = default;
 
@@ -72,6 +86,7 @@ bool CLibraryDirectory::GetDirectory(const CURL& url, CFileItemList &items)
         }
         playlist.SetType(*content);
         playlist.SetName(label);
+        DropRulesNotApplying(*node, &Holds);
         if (playlist.LoadFromXML(node) &&
             CSmartPlaylistDirectory::GetDirectory(playlist, items))
         {
@@ -168,6 +183,20 @@ tinyxml2::XMLElement* CLibraryDirectory::LoadXML(const std::string& xmlFile)
     return xml;
 
   return nullptr;
+}
+
+void CLibraryDirectory::DropRulesNotApplying(tinyxml2::XMLElement& node,
+                                             const std::function<bool(const std::string&)>& holds)
+{
+  tinyxml2::XMLElement* rule{node.FirstChildElement("rule")};
+  while (rule)
+  {
+    tinyxml2::XMLElement* const next{rule->NextSiblingElement("rule")};
+    const std::string condition{XMLUtils::GetAttribute(rule, "condition")};
+    if (!condition.empty() && !holds(condition))
+      node.DeleteChild(rule);
+    rule = next;
+  }
 }
 
 bool CLibraryDirectory::Exists(const CURL& url)

@@ -11,6 +11,7 @@
 #include "Util.h"
 #include "filesystem/Directory.h"
 #include "filesystem/File.h"
+#include "filesystem/LibraryDirectory.h"
 #include "filesystem/LibraryPaths.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryType.h"
@@ -24,6 +25,8 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -99,4 +102,33 @@ TEST(TestLibraryPaths, EveryShippedFilterNodeIsAQueryItsLibraryCanList)
     }
   }
   EXPECT_GE(filters, 40) << "the walk found fewer filter nodes than are shipped";
+}
+
+TEST(TestLibraryPaths, ANodesRulesCanDependOnACondition)
+{
+  const std::string xml{R"x(<node type="filter"><content>artists</content>)x"
+                        R"x(<rule field="role" operator="is" condition="System.GetBool(a.b)">)x"
+                        R"x(<value>Artist</value><value>AlbumArtist</value></rule>)x"
+                        R"x(<rule field="role" operator="is" condition="!System.GetBool(a.b)">)x"
+                        R"x(<value>AlbumArtist</value></rule>)x"
+                        R"x(<rule field="genre" operator="is"><value>Rock</value></rule></node>)x"};
+  for (const bool on : {true, false})
+  {
+    CXBMCTinyXML2 doc;
+    ASSERT_TRUE(doc.Parse(std::string_view{xml}));
+    tinyxml2::XMLElement* node{doc.RootElement()};
+    ASSERT_NE(nullptr, node);
+    XFILE::CLibraryDirectory::DropRulesNotApplying(*node, [on](const std::string& condition)
+                                                   { return (condition.front() != '!') == on; });
+
+    MEDIA::CLibraryQuery query;
+    query.SetType(MEDIA::LIBRARY_QUERY::TYPE::ARTISTS);
+    ASSERT_TRUE(query.LoadFromXML(node));
+    ASSERT_EQ(2u, query.GetRules().size()) << on;
+    EXPECT_EQ(on ? (std::vector<std::string>{"Artist", "AlbumArtist"})
+                 : (std::vector<std::string>{"AlbumArtist"}),
+              query.GetRules()[0]->m_parameter)
+        << on;
+    EXPECT_EQ((std::vector<std::string>{"Rock"}), query.GetRules()[1]->m_parameter) << on;
+  }
 }
