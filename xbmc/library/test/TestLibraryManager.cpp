@@ -445,6 +445,75 @@ TEST(TestLibraryManager, TVShowsAndEpisodesAreDatedAsInTheLocalLibrary)
   EXPECT_EQ("2004-05-06", one->GetDateTime().GetAsDBDate());
 }
 
+namespace
+{
+//! Lists a TV show's seasons and a season's episodes, and refuses recursive requests
+class CShowsBackend : public CFakeLibraryBackend
+{
+public:
+  CShowsBackend() : CFakeLibraryBackend(std::string{FAKE}) {}
+
+  bool List(const ListRequest& request, CFileItemList& items) override
+  {
+    requests.push_back(request);
+    if (request.recursive || !request.parent)
+      return false;
+    const std::string& parent{request.parent->reference.id};
+    if (request.kind == Kind{MEDIA::TYPE::SEASON} && parent == "s1")
+    {
+      items.Add(Listed(MEDIA::TYPE::SEASON, "s1-1"));
+      items.Add(Listed(MEDIA::TYPE::SEASON, "s1-2"));
+      return true;
+    }
+    if (request.kind != Kind{MEDIA::TYPE::EPISODE})
+      return false;
+    for (const char* label : {"b", "a"})
+    {
+      auto episode{Listed(MEDIA::TYPE::EPISODE, parent + label)};
+      episode->SetLabel(parent + label);
+      items.Add(episode);
+    }
+    return true;
+  }
+};
+} // namespace
+
+TEST(TestLibraryManager, ARecursiveRequestABackendRefusesIsListedLevelByLevel)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CShowsBackend>()};
+  manager.Register(backend);
+
+  ListRequest request;
+  request.kind = Kind{MEDIA::TYPE::EPISODE};
+  request.of = MEDIA::TYPE::EPISODE;
+  request.parent =
+      Node{{std::string{FAKE}, MEDIA::TYPE::TV_SHOW, "s1"}, Kind{MEDIA::TYPE::TV_SHOW}};
+  request.recursive = true;
+  request.sorting.sortBy = SortBy::LABEL;
+  request.sorting.limitStart = 1;
+  request.sorting.limitEnd = 3;
+  CFileItemList items;
+  ASSERT_TRUE(manager.ListFrom(*backend, request, items));
+
+  ASSERT_EQ(2, items.Size());
+  EXPECT_EQ("s1-1b", items[0]->GetLabel());
+  EXPECT_EQ("s1-2a", items[1]->GetLabel());
+  ASSERT_EQ(4u, backend->requests.size());
+  EXPECT_TRUE(backend->requests[0].recursive);
+  for (size_t i = 1; i < backend->requests.size(); ++i)
+  {
+    EXPECT_FALSE(backend->requests[i].recursive);
+    EXPECT_EQ(-1, backend->requests[i].sorting.limitEnd);
+  }
+  EXPECT_EQ(Kind{MEDIA::TYPE::SEASON}, backend->requests[1].kind);
+  EXPECT_EQ("s1-2", backend->requests[3].parent->reference.id);
+
+  request.parent->reference.id = "unknown";
+  CFileItemList none;
+  EXPECT_FALSE(manager.ListFrom(*backend, request, none));
+}
+
 TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToStoreAChange)
 {
   CLibraryManager manager;

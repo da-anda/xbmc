@@ -128,7 +128,8 @@ public:
 
   /*!
    * \brief Lists what a request asks for from one backend. Its items have no play state if the
-   * backend doesn't store it.
+   * backend doesn't store it. A recursive request the backend doesn't answer is listed level by
+   * level with requests for immediate children.
    * \return false if the backend didn't answer
    */
   bool ListFrom(ILibraryBackend& backend, const ListRequest& request, CFileItemList& items) const;
