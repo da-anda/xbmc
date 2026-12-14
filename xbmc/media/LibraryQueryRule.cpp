@@ -630,6 +630,7 @@ std::vector<LIBRARY_QUERY::GROUP> CLibraryQueryRule::GetGroups(LIBRARY_QUERY::TY
     groups = {
         GROUP::DEFAULT,
         GROUP::GENRE,
+        GROUP::ROLE,
     };
   }
   else if (type == LIBRARY_QUERY::TYPE::ALBUMS)

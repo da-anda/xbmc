@@ -237,12 +237,13 @@ struct GroupListing
 };
 
 // Both kinds of year are listed by the years node.
-constexpr std::array<GroupListing, 5> GROUP_LISTINGS{{
+constexpr std::array<GroupListing, 6> GROUP_LISTINGS{{
     {GROUP::GENRE, DB_PATH::GENRES, MEDIA::CONTENT::GENRES},
     {GROUP::YEAR, DB_PATH::YEARS, MEDIA::CONTENT::YEARS},
     {GROUP::ORIGINAL_YEAR, DB_PATH::ORIGINAL_YEARS, MEDIA::CONTENT::YEARS},
     {GROUP::PERFORMER, DB_PATH::ARTISTS, MEDIA::CONTENT::ARTISTS},
     {GROUP::ALBUM, DB_PATH::ALBUMS, MEDIA::CONTENT::ALBUMS},
+    {GROUP::ROLE, DB_PATH::ROLES, MEDIA::CONTENT::ROLES},
 }};
 } // namespace
 

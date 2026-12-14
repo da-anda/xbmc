@@ -148,12 +148,14 @@ enum class GROUP
   TAG,
   ORIGINAL_YEAR,
   VIDEO_VERSION,
+  //! The roles of music artists: composer, conductor, ...
+  ROLE,
 };
 
 /*!
  * \brief The group \p name names in an .xsp file, JSON or the group.by property, in any case:
  * "", "none", "sets", "genres", "years", "actors" or "artists" (both the performers), "directors",
- * "writers", "studios", "countries", "albums", "tags", "originalyears" or "videoversions". Nullopt
+ * "writers", "studios", "countries", "albums", "tags", "originalyears", "videoversions" or "roles". Nullopt
  * for any other text.
  */
 std::optional<GROUP> GroupFromName(std::string_view name);
