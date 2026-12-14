@@ -456,10 +456,6 @@ bool CGUIWindowVideoNav::GetDirectory(const std::string &strDirectory, CFileItem
       // perform the flattening logic for tvshows with a single (unwatched) season (+ optional special season)
       if (node == NodeType::SEASONS && !items.IsEmpty())
       {
-        // check if the last item is the "All seasons" item which should be ignored for flattening
-        if (!items[items.Size() - 1]->HasVideoInfoTag() || items[items.Size() - 1]->GetVideoInfoTag()->m_iSeason < 0)
-          itemsSize -= 1;
-
         bool bFlatten = (itemsSize == 1 && iFlatten == 1) || iFlatten == 2 ||                              // flatten if one one season or if always flatten is enabled
                         (itemsSize == 2 && iFlatten == 1 &&                                                // flatten if one season + specials
                          (items[firstIndex]->GetVideoInfoTag()->m_iSeason == 0 || items[firstIndex + 1]->GetVideoInfoTag()->m_iSeason == 0));
