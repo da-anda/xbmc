@@ -113,7 +113,7 @@ TEST_P(TestSmartPlaylistDirectoryTypes, APlaylistWithoutRulesListsEverythingOfIt
 
   EXPECT_EQ(GetParam().labels, SortedLabels(items));
   EXPECT_EQ(GetParam().type, items.GetContent());
-  EXPECT_EQ(GetParam().dbPath, DbPath(items));
+  EXPECT_EQ(GetParam().dbPath, CURL{DbPath(items)}.GetWithoutOptions());
 }
 
 TEST_P(TestSmartPlaylistDirectoryTypes, APlaylistListsWhatItsRulesMatch)
@@ -363,4 +363,15 @@ TEST_F(TestSmartPlaylistDirectoryRoles, ARoleRuleNamesAlbumArtists)
   EXPECT_EQ((std::vector<std::string>{"Artist one", "Artist two", "Guest"}),
             Artists(R"("Artist","AlbumArtist")"));
   EXPECT_EQ((std::vector<std::string>{"Writer one"}), Artists(R"("Composer")"));
+}
+
+TEST_F(TestSmartPlaylistDirectoryRoles, AnArtistQueryWithoutARoleRuleListsEveryRole)
+{
+  EXPECT_EQ((std::vector<std::string>{"Artist one", "Artist two", "Guest", "Writer one"}),
+            Artists(""));
+
+  CFileItemList items;
+  ASSERT_TRUE(
+      XFILE::CSmartPlaylistDirectory::GetDirectory(Playlist(MEDIA::CONTENT::ARTISTS), items));
+  EXPECT_EQ("musicdb://artists/?albumartistsonly=false&role=all", DbPath(items));
 }
