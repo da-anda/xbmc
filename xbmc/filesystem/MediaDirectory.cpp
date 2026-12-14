@@ -75,12 +75,15 @@ std::string ContentOf(const LIBRARIES::Kind& kind)
 }
 
 /*!
- * \brief Gives a listed item its path. Backends set none: a node with an identity gets its
- * identity path, a value of the listed node (a genre, a year, a person) the path below the node.
- * The database's items keep their own paths.
+ * \brief Gives a listed item its path. Backends set none: a value of the listed facet (a genre, a
+ * year, a person in a role) gets the path below the node, any other node with an identity its
+ * identity path. The database's items keep their own paths.
  * \return false for an item that can't have a path here, such as one without a reference
  */
-bool SetPath(CFileItem& item, std::string_view backend, const CMediaPath& path)
+bool SetPath(CFileItem& item,
+             std::string_view backend,
+             const CMediaPath& path,
+             const LIBRARIES::Kind& listed)
 {
   if (MEDIA::IsLocalLibrary(backend))
     return true;
@@ -90,7 +93,7 @@ bool SetPath(CFileItem& item, std::string_view backend, const CMediaPath& path)
     return false;
 
   item.SetDynPath({});
-  if (CMediaPath::HasIdentityPath(reference->type))
+  if (listed.facet == LIBRARIES::Facet::NONE && CMediaPath::HasIdentityPath(reference->type))
   {
     const bool folder{CMediaPath::HasChildren(reference->type)};
     item.SetFolder(folder);
@@ -129,14 +132,12 @@ std::set<LIBRARIES::Detail> DetailsWantedBy(const CFileItemList& items)
 }
 
 /*!
- * \brief Gives the listing of a node with an identity the node's reference, and the item's name,
- * art and show, asked from its backend for that item alone and with no details. The art is set as
- * it is and prefixed with the item's type, such as "tvshow.poster" for the seasons of a TV show.
+ * \brief Gives a listing about a node with an identity the node's reference, and the node's name,
+ * art and show, asked from its backend for that node alone and with no details. The art is set as
+ * it is and prefixed with the node's type, such as "tvshow.poster" for the seasons of a TV show.
  */
-void ShowItemOf(const CMediaPath& path, CFileItemList& items)
+void ShowNodeOf(const MEDIA::ItemReference& node, CFileItemList& items)
 {
-  const MEDIA::ItemReference node{path.GetBackend(), MEDIA::MediaType::Of(path.GetType()),
-                                  path.GetId()};
   MEDIA::SetReference(items, node);
   const std::shared_ptr<CFileItem> item{CServiceBroker::GetLibraryManager().GetItem(node)};
   if (!item)
@@ -145,7 +146,7 @@ void ShowItemOf(const CMediaPath& path, CFileItemList& items)
   if (!item->GetLabel().empty())
     items.SetLabel(item->GetLabel());
   items.AppendArt(item->GetArt());
-  items.AppendArt(item->GetArt(), std::string{path.GetType()});
+  items.AppendArt(item->GetArt(), MEDIA::NameOf(node.type));
   // Video items have no thumb of their own
   if (items.HasArt(ART::TYPE::POSTER))
     items.SetArtFallback(ART::TYPE::THUMB, ART::TYPE::POSTER);
@@ -190,7 +191,7 @@ bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFile
 
   for (const auto& item : listed)
   {
-    if (SetPath(*item, backend.GetId(), path))
+    if (SetPath(*item, backend.GetId(), path, request->kind))
       items.Add(item);
     else
       CLog::LogF(LOGDEBUG, "{} listed {} without a reference of its own, left out", backend.GetId(),
@@ -266,6 +267,22 @@ std::optional<std::string> DatabasePathOf(const CMediaPath& path)
 }
 
 //! Lists a node of a section from every backend serving it
+/*!
+ * \brief Names a listing about one node after it: a node with an identity, such as a show or a
+ * person, as its backend gives it, and a value, such as a genre or a year, by itself.
+ */
+void NameAfterNode(const CMediaPath& path, CFileItemList& items)
+{
+  const std::optional<LIBRARIES::ListRequest> request{path.ToRequest()};
+  if (!request || !request->parent)
+    return;
+  const MEDIA::ItemReference& node{request->parent->reference};
+  if (CMediaPath::HasIdentityPath(node.type) && !node.backend.empty())
+    ShowNodeOf(node, items);
+  else
+    items.SetLabel(node.id);
+}
+
 bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
 {
   MEDIA::CLibraryQuery query;
@@ -286,6 +303,7 @@ bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
       CLog::LogF(LOGDEBUG, "{} was listed without a reference, left out", item->GetLabel());
   }
   items.SetContent(ContentOf(request->kind));
+  NameAfterNode(path, items);
   return true;
 }
 /*!
@@ -370,7 +388,7 @@ bool CMediaDirectory::SetListedPath(CFileItem& item,
                                     const LIBRARIES::Kind& listed)
 {
   return node.IsCombined() ? SetCombinedPath(item, node, listed)
-                           : SetPath(item, node.GetBackend(), node);
+                           : SetPath(item, node.GetBackend(), node, listed);
 }
 
 bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
@@ -453,13 +471,11 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
       return true;
 
     case CMediaPath::Level::NODE:
-      return ListNode(*backend, *path, items);
-
     case CMediaPath::Level::ITEM:
     {
       if (!ListNode(*backend, *path, items))
         return false;
-      ShowItemOf(*path, items);
+      NameAfterNode(*path, items);
       return true;
     }
 

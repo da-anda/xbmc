@@ -224,8 +224,18 @@ TEST(TestMediaPath, RequestOfValues)
       Parsed("media://backends/p/i/content/movies/directors/p1/").ToRequest()};
   ASSERT_TRUE(directed);
   EXPECT_EQ(Kind{MOVIE}, directed->kind);
-  EXPECT_EQ((Node{{"p/i", NONE, "p1"}, Kind{Facet::PERSON, std::string{ROLE::DIRECTOR}}}),
+  EXPECT_EQ((Node{{"p/i", PERSON, "p1"}, Kind{Facet::PERSON, std::string{ROLE::DIRECTOR}}}),
             directed->parent);
+}
+
+TEST(TestMediaPath, APersonHasAnIdentityPath)
+{
+  const MEDIA::ItemReference person{"p/i", PERSON, "p 1"};
+  EXPECT_EQ("media://backends/p/i/items/person/p%201", CMediaPath::IdentityPath(person, false));
+  const CMediaPath path{Parsed("media://backends/p/i/items/person/p%201")};
+  EXPECT_EQ(Level::ITEM, path.GetLevel());
+  EXPECT_EQ("person", path.GetType());
+  EXPECT_EQ("p 1", path.GetId());
 }
 
 TEST(TestMediaPath, ListingContextOfNodesAndItems)

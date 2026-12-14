@@ -56,9 +56,9 @@ const std::vector<SectionInfo>& SectionTable()
        {{TITLES, MOVIE},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"actors", NONE, Facet::PERSON, ROLE::ACTOR},
-        {"directors", NONE, Facet::PERSON, ROLE::DIRECTOR},
-        {"writers", NONE, Facet::PERSON, ROLE::WRITER},
+        {"actors", PERSON, Facet::PERSON, ROLE::ACTOR},
+        {"directors", PERSON, Facet::PERSON, ROLE::DIRECTOR},
+        {"writers", PERSON, Facet::PERSON, ROLE::WRITER},
         {"studios", STUDIO},
         {"countries", COUNTRY},
         {"sets", VIDEO_COLLECTION},
@@ -69,7 +69,7 @@ const std::vector<SectionInfo>& SectionTable()
        {{TITLES, TV_SHOW},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"actors", NONE, Facet::PERSON, ROLE::ACTOR},
+        {"actors", PERSON, Facet::PERSON, ROLE::ACTOR},
         {"studios", STUDIO},
         {"tags", TAG}}},
       {"musicvideos",
@@ -78,8 +78,8 @@ const std::vector<SectionInfo>& SectionTable()
        {{TITLES, MUSIC_VIDEO},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"artists", NONE, Facet::PERSON, ROLE::ARTIST},
-        {"directors", NONE, Facet::PERSON, ROLE::DIRECTOR},
+        {"artists", PERSON, Facet::PERSON, ROLE::ARTIST},
+        {"directors", PERSON, Facet::PERSON, ROLE::DIRECTOR},
         {"studios", STUDIO},
         {"tags", TAG}}},
       {"music",
@@ -236,9 +236,10 @@ bool CMediaPath::ParseSection(const std::vector<std::string>& segments, size_t f
   if (segments.size() == first + 2)
     return true;
 
-  // Nodes with an identity are reached by their identity path, not below their listing. Combined,
+  // Nodes with an identity are reached by their identity path, not below their listing; the values
+  // of a facet (a genre, a year, a person in a role) narrow the section's items below it. Combined,
   // a person is reached below their backend: a name doesn't tell one person from another.
-  if (segments.size() != first + 3 || HasIdentityPath(node->type) ||
+  if (segments.size() != first + 3 || (node->facet == Facet::NONE && HasIdentityPath(node->type)) ||
       (m_backend.empty() && node->facet == Facet::PERSON))
     return false;
   m_id = segments[first + 2];
@@ -346,6 +347,7 @@ bool CMediaPath::HasIdentityPath(MEDIA::TYPE type)
     case ARTIST:
     case ALBUM:
     case VIDEO_COLLECTION:
+    case PERSON:
     case CUSTOM:
       return true;
     default:

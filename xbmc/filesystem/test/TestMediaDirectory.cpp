@@ -383,6 +383,44 @@ TEST_F(TestMediaDirectory, ACombinedValueListsWhatEveryBackendHasOfIt)
             Paths(items));
 }
 
+TEST_F(TestMediaDirectory, AValueNamesItsListing)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+
+  CFileItemList combined;
+  ASSERT_TRUE(List("media://movies/genres/Drama/", combined));
+  EXPECT_EQ("Drama", combined.GetLabel());
+  CFileItemList own;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/years/1999/", own));
+  EXPECT_EQ("1999", own.GetLabel());
+  EXPECT_TRUE(m_backend->itemsAsked.empty());
+}
+
+TEST_F(TestMediaDirectory, WhatAPersonWasInIsNamedAfterThePerson)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+  Listed(MEDIA::TYPE::PERSON, "p1")->SetLabel("Anna Director");
+
+  CFileItemList items;
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/movies/directors/p1/", items));
+  EXPECT_EQ("Anna Director", items.GetLabel());
+  ASSERT_EQ(1u, m_backend->itemsAsked.size());
+  EXPECT_EQ((MEDIA::ItemReference{BACKEND, MEDIA::TYPE::PERSON, "p1"}),
+            m_backend->itemsAsked[0].first);
+}
+
+TEST_F(TestMediaDirectory, ListedPeopleLeadToWhatTheyWereIn)
+{
+  Listed(MEDIA::TYPE::PERSON, "p1");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/directors/", items));
+  EXPECT_EQ((std::vector<std::string>{
+                "media://backends/library.backend.fake/srv1/content/movies/directors/p1/"}),
+            Paths(items));
+}
+
 TEST_F(TestMediaDirectory, ALocalOnlySectionIsTheLocalLibrarysListing)
 {
   CTestLibrary library{"TestMediaDirectoryLocalOnly"};
