@@ -238,6 +238,25 @@ TEST(TestMediaPath, APersonHasAnIdentityPath)
   EXPECT_EQ("p 1", path.GetId());
 }
 
+TEST(TestMediaPath, TheRolesOfMusicArtistsLeadToTheirArtists)
+{
+  const std::optional<ListRequest> roles{
+      Parsed("media://backends/p/i/content/music/roles/").ToRequest()};
+  ASSERT_TRUE(roles);
+  EXPECT_EQ(Kind{Facet::ROLE}, roles->kind);
+  EXPECT_EQ(MEDIA::MediaType{ARTIST}, roles->of);
+
+  const std::optional<ListRequest> composers{
+      Parsed("media://backends/p/i/content/music/roles/Composer/").ToRequest()};
+  ASSERT_TRUE(composers);
+  EXPECT_EQ(Kind{ARTIST}, composers->kind);
+  EXPECT_EQ(MEDIA::MediaType{ARTIST}, composers->of);
+  EXPECT_EQ((Node{{"p/i", NONE, "Composer"}, Kind{Facet::ROLE}}), composers->parent);
+  EXPECT_EQ("roles", CMediaPath::NodeOf("music", Kind{Facet::ROLE}));
+  EXPECT_EQ((ListingContext{MEDIA::MediaSection::MUSIC, "role"}),
+            Parsed("media://backends/p/i/content/music/roles/").ToListingContext());
+}
+
 TEST(TestMediaPath, ListingContextOfNodesAndItems)
 {
   const auto contextOf = [](std::string_view path)

@@ -35,6 +35,8 @@ struct NodeInfo
   MEDIA::TYPE type;
   Facet facet{Facet::NONE};
   std::string_view role{};
+  //! The type of the items the values are of and lead to; NONE for the section's items
+  MEDIA::TYPE of{MEDIA::TYPE::NONE};
 };
 
 struct SectionInfo
@@ -89,7 +91,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"albums", ALBUM},
         {"songs", SONG},
         {"genres", GENRE},
-        {"years", NONE, Facet::YEAR}}},
+        {"years", NONE, Facet::YEAR},
+        {"roles", NONE, Facet::ROLE, {}, ARTIST}}},
   };
   return sections;
 }
@@ -123,6 +126,8 @@ std::string NameOf(const Kind& kind)
       return kind.role;
     case Facet::YEAR:
       return std::string{LISTING_KIND::YEAR};
+    case Facet::ROLE:
+      return std::string{LISTING_KIND::ROLE};
     case Facet::NONE:
       break;
   }
@@ -486,17 +491,17 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
 
   ListRequest request;
   const Kind nodeKind{KindOf(*node)};
+  const MEDIA::TYPE items{node->of != NONE ? node->of : section->itemType};
   if (m_id.empty())
   {
     request.kind = nodeKind;
     // Sets are listed like genres: the sets of movies
-    request.of = MEDIA::IsMedia(node->type) && node->type != VIDEO_COLLECTION ? node->type
-                                                                              : section->itemType;
+    request.of = MEDIA::IsMedia(node->type) && node->type != VIDEO_COLLECTION ? node->type : items;
     return request;
   }
 
-  request.kind = Kind{section->itemType};
-  request.of = section->itemType;
+  request.kind = Kind{items};
+  request.of = items;
   request.parent = Node{{m_backend, node->type, m_id}, nodeKind};
   return request;
 }
