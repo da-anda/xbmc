@@ -1,4 +1,5 @@
 set(SOURCES TestAddonBackend.cpp
+            TestAllItems.cpp
             TestDatabaseBackend.cpp
             TestLibraryChanges.cpp
             TestLibraryManager.cpp
