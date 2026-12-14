@@ -1,6 +1,7 @@
 set(SOURCES ActorProtocol.cpp
             AlarmClock.cpp
             AliasShortcutUtils.cpp
+            AllItemUtils.cpp
             Archive.cpp
             ArtUtils.cpp
             AspectRatioVocabulary.cpp
@@ -82,6 +83,7 @@ set(SOURCES ActorProtocol.cpp
 set(HEADERS ActorProtocol.h
             AlarmClock.h
             AliasShortcutUtils.h
+            AllItemUtils.h
             Archive.h
             ArtTypes.h
             ArtUtils.h

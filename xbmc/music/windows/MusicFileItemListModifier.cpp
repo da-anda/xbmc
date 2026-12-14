@@ -19,6 +19,7 @@
 #include "settings/AdvancedSettings.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
+#include "utils/AllItemUtils.h"
 
 #include <memory>
 
@@ -81,9 +82,9 @@ void CMusicFileItemListModifier::AddQueuingFolder(CFileItemList& items)
   {
     case NodeType::ARTIST:
       musicUrl.AppendPath("-1/");
-      pItem = std::make_shared<CFileItem>(
-          musicUrl.ToString(),
-          CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(15103)); // "All Artists"
+      pItem = UTILS::CreateAllItem(
+          CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(15103),
+          musicUrl.ToString()); // "All Artists"
       break;
 
     //  All album related nodes
@@ -92,17 +93,17 @@ void CMusicFileItemListModifier::AddQueuingFolder(CFileItemList& items)
     case NodeType::ALBUM_RECENTLY_ADDED:
     case NodeType::ALBUM_TOP100:
       musicUrl.AppendPath("-1/");
-      pItem = std::make_shared<CFileItem>(
-          musicUrl.ToString(),
-          CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(15102)); // "All Albums"
+      pItem = UTILS::CreateAllItem(
+          CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(15102),
+          musicUrl.ToString()); // "All Albums"
       break;
 
     //  Disc node
     case NodeType::DISC:
       musicUrl.AppendPath("-1/");
-      pItem = std::make_shared<CFileItem>(
-          musicUrl.ToString(),
-          CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(38075)); // "All Discs"
+      pItem = UTILS::CreateAllItem(
+          CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(38075),
+          musicUrl.ToString()); // "All Discs"
       break;
 
     default:
@@ -110,16 +111,8 @@ void CMusicFileItemListModifier::AddQueuingFolder(CFileItemList& items)
   }
 
   if (pItem)
-  {
-    pItem->SetFolder(true);
-    const auto advSettings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
-    pItem->SetSpecialSort(advSettings->m_bMusicLibraryAllItemsOnBottom ? SortSpecial::BOTTOM
-                                                                       : SortSpecial::TOP);
-    pItem->SetCanQueue(false);
-    pItem->SetLabelPreformatted(true);
-    if (advSettings->m_bMusicLibraryAllItemsOnBottom)
-      items.Add(pItem);
-    else
-      items.AddFront(pItem, (items.Size() > 0 && items[0]->IsParentFolder()) ? 1 : 0);
-  }
+    UTILS::AddAllItem(items, pItem,
+                      CServiceBroker::GetSettingsComponent()
+                          ->GetAdvancedSettings()
+                          ->m_bMusicLibraryAllItemsOnBottom);
 }
