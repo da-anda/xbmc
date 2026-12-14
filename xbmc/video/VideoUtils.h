@@ -107,6 +107,14 @@ bool IsPlotHidden(const CVideoInfoTag& tag);
  */
 void SetEpisodeCounts(CFileItem& item, int total, int watched);
 
+/*!
+ \brief Set the date "Date" sorts and labels \p item by: a TV show's premiere, an episode's first
+ airing. Items of other types keep theirs.
+ \param item The item
+ \param details The details of the item
+ */
+void SetDateOfItem(CFileItem& item, const CVideoInfoTag& details);
+
 /*! \brief Parses a playerState string from a bookmark and returns the next stack part number if available.
   \param bookmark The bookmark to parse
   \return std::nullopt if no nextpart tag, or the next part number if available.
