@@ -235,7 +235,7 @@ const WhereCase ARTISTS_RULES[] = {
     {"artists", R"({"field":"genre","operator":"is","value":"Rock"})",
      R"sql((( (EXISTS (SELECT DISTINCT song_artist.idArtist FROM song_artist, song_genre, genre WHERE song_artist.idArtist = artistview.idArtist AND song_artist.idSong = song_genre.idSong AND song_genre.idGenre = genre.idGenre AND genre.strGenre LIKE 'Rock') OR EXISTS (SELECT DISTINCT album_artist.idArtist FROM album_artist, song, song_genre, genre WHERE album_artist.idArtist = artistview.idArtist AND song.idAlbum = album_artist.idAlbum AND song.idSong = song_genre.idSong AND song_genre.idGenre = genre.idGenre AND genre.strGenre LIKE 'Rock')))))sql"},
     {"artists", R"({"field":"role","operator":"is","value":"Composer"})",
-     R"sql((( (EXISTS (SELECT DISTINCT song_artist.idArtist FROM song_artist, role WHERE song_artist.idArtist = artistview.idArtist AND song_artist.idRole = role.idRole AND role.strRole LIKE 'Composer')))))sql"},
+     R"sql((( (EXISTS (SELECT DISTINCT song_artist.idArtist FROM song_artist, role WHERE song_artist.idArtist = artistview.idArtist AND song_artist.idRole = role.idRole AND role.strRole LIKE 'Composer') OR ('AlbumArtist' LIKE 'Composer' AND EXISTS (SELECT 1 FROM album_artist WHERE album_artist.idArtist = artistview.idArtist))))))sql"},
     {"artists", R"({"field":"path","operator":"contains","value":"/music/"})",
      R"sql((( (EXISTS (SELECT DISTINCT song_artist.idArtist FROM song_artist JOIN song ON song.idSong = song_artist.idSong JOIN path ON song.idpath = path.idpath WHERE song_artist.idArtist = artistview.idArtist AND path.strPath LIKE '%/music/%')))))sql"},
     {"artists", R"({"field":"source","operator":"is","value":"Local"})",
