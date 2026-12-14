@@ -503,15 +503,17 @@ std::optional<bool> CLibraryManager::HasContent(Content content) const
   return result;
 }
 
-std::optional<int> CLibraryManager::CountArtistsInRole(const std::string& role) const
+std::optional<bool> CLibraryManager::HasArtistsInRole(const std::string& role) const
 {
-  std::optional<int> result;
-  for (const auto& backend : GetBackends())
-  {
-    if (const std::optional<int> count{backend->CountArtistsInRole(role)})
-      result = result.value_or(0) + *count;
-  }
-  return result;
+  ListRequest request;
+  request.kind = Kind{MEDIA::TYPE::ARTIST};
+  request.of = MEDIA::TYPE::ARTIST;
+  request.parent = Node{{std::string{}, MEDIA::TYPE::NONE, role}, Kind{Facet::ROLE}};
+  request.sorting.limitEnd = 1;
+  CFileItemList items;
+  if (!List(request, items))
+    return std::nullopt;
+  return !items.IsEmpty();
 }
 
 namespace

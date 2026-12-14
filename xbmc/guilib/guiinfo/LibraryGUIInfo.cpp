@@ -221,10 +221,10 @@ bool CLibraryGUIInfo::GetBool(bool& value,
       // Otherwise get from DB and store
       if (artistcount < 0)
       {
-        if (const std::optional<int> count{
-                CServiceBroker::GetLibraryManager().CountArtistsInRole(strRole)})
+        if (const std::optional<bool> has{
+                CServiceBroker::GetLibraryManager().HasArtistsInRole(strRole)})
         {
-          artistcount = *count;
+          artistcount = *has ? 1 : 0;
           m_libraryRoleCounts.emplace_back(strRole, artistcount);
         }
       }
