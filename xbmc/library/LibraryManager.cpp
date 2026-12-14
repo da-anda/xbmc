@@ -28,6 +28,7 @@
 #include "utils/Variant.h"
 #include "utils/log.h"
 #include "video/VideoInfoTag.h"
+#include "video/VideoUtils.h"
 
 #include <algorithm>
 #include <mutex>
@@ -321,6 +322,13 @@ void ShowHoldersArt(CFileItem& item)
   }
 }
 
+//! Dates an item the backend gave no date (as the local library does). Used for "Date" sorts and labels
+void ShowDateOfDetails(CFileItem& item)
+{
+  if (!item.GetDateTime().IsValid() && item.HasVideoInfoTag())
+    VIDEO::UTILS::SetDateOfItem(item, *item.GetVideoInfoTag());
+}
+
 //! Lets the player choice and the playlist check know an item's MIME type before it is resolved
 void ShowMimeTypeOfSource(CFileItem& item)
 {
@@ -386,6 +394,7 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
     ShowArtOfServer(*item, backend->GetId());
     ShowHoldersArt(*item);
     ShowMimeTypeOfSource(*item);
+    ShowDateOfDetails(*item);
   }
   return item;
 }
@@ -408,6 +417,7 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
       ShowArtOfServer(*item, backend.GetId());
       ShowHoldersArt(*item);
       ShowMimeTypeOfSource(*item);
+      ShowDateOfDetails(*item);
     }
   }
   return true;

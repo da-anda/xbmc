@@ -414,6 +414,37 @@ TEST(TestLibraryManager, AnItemWithoutArtShowsItsNearestHoldersArt)
   EXPECT_EQ("http://server/season-fanart.jpg", one->GetArt("fanart"));
 }
 
+TEST(TestLibraryManager, TVShowsAndEpisodesAreDatedAsInTheLocalLibrary)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  manager.Register(backend);
+  const auto show{Listed(MEDIA::TYPE::TV_SHOW, "s1")};
+  show->GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::TV_SHOW);
+  show->GetVideoInfoTag()->SetPremieredFromDBDate("2001-02-03");
+  const auto episode{Listed(MEDIA::TYPE::EPISODE, "e1")};
+  episode->GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::EPISODE);
+  episode->GetVideoInfoTag()->m_firstAired.SetFromDBDate("2004-05-06");
+  const auto dated{Listed(MEDIA::TYPE::EPISODE, "e2")};
+  dated->GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::EPISODE);
+  dated->GetVideoInfoTag()->m_firstAired.SetFromDBDate("2004-05-06");
+  dated->SetDateTime(CDateTime{2010, 1, 1, 0, 0, 0});
+  backend->listed = {show, episode, dated};
+
+  const auto s1{ListedFrom(manager, *backend, "s1")};
+  ASSERT_TRUE(s1);
+  EXPECT_EQ("2001-02-03", s1->GetDateTime().GetAsDBDate());
+  const auto e1{ListedFrom(manager, *backend, "e1")};
+  ASSERT_TRUE(e1);
+  EXPECT_EQ("2004-05-06", e1->GetDateTime().GetAsDBDate());
+  const auto e2{ListedFrom(manager, *backend, "e2")};
+  ASSERT_TRUE(e2);
+  EXPECT_EQ("2010-01-01", e2->GetDateTime().GetAsDBDate());
+  const auto one{manager.GetItem({std::string{FAKE}, MEDIA::TYPE::EPISODE, "e1"})};
+  ASSERT_TRUE(one);
+  EXPECT_EQ("2004-05-06", one->GetDateTime().GetAsDBDate());
+}
+
 TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToStoreAChange)
 {
   CLibraryManager manager;

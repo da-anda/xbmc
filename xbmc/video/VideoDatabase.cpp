@@ -6141,7 +6141,7 @@ CVideoInfoTag CVideoDatabase::GetDetailsForTvShow(const dbiplus::sql_record* con
 
   if (item)
   {
-    item->SetDateTime(details.GetPremiered());
+    VIDEO::UTILS::SetDateOfItem(*item, details);
     item->SetProperty(ITEM::PROPERTY::TOTAL_SEASONS, details.m_iSeason);
     VIDEO::UTILS::SetEpisodeCounts(*item, details.m_iEpisode, details.GetPlayCount());
     item->SetProperty(ITEM::PROPERTY::IN_PROGRESS_EPISODES, inProgressEpisodes);
@@ -9788,7 +9788,7 @@ bool CVideoDatabase::GetEpisodesByWhere(
 
           pItem->SetOverlayImage(episode.GetPlayCount() > 0 ? CGUIListItem::ICON_OVERLAY_WATCHED
                                                             : CGUIListItem::ICON_OVERLAY_UNWATCHED);
-          pItem->SetDateTime(episode.m_firstAired);
+          VIDEO::UTILS::SetDateOfItem(*pItem, episode);
           CVideoInfoTag* tag{pItem->GetVideoInfoTag()};
           items.Add(std::move(pItem));
           return tag;

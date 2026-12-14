@@ -381,6 +381,14 @@ void SetEpisodeCounts(CFileItem& item, int total, int watched)
   item.SetProperty(ITEM::PROPERTY::WATCHED_EPISODE_PERCENT, total > 0 ? watched * 100 / total : 0);
 }
 
+void SetDateOfItem(CFileItem& item, const CVideoInfoTag& details)
+{
+  if (details.GetMediaType() == MEDIA::TYPE::TV_SHOW)
+    item.SetDateTime(details.GetPremiered());
+  else if (details.GetMediaType() == MEDIA::TYPE::EPISODE)
+    item.SetDateTime(details.m_firstAired);
+}
+
 std::optional<int> GetNextPartFromBookmark(const CBookmark& bookmark)
 {
   if (!bookmark.HasSavedPlayerState())
