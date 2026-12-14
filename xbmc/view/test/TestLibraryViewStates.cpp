@@ -1060,4 +1060,10 @@ TEST_F(TestLibraryViewStates, BackendListingsAsTheLocalLibrary)
             labelOf(WINDOW_VIDEO_NAV, "media://backends/p/i/content/movies/genres/"));
   EXPECT_EQ(std::make_pair(515, std::string{"%F"}),
             labelOf(WINDOW_MUSIC_NAV, "media://backends/p/i/content/music/genres/"));
+  // "All seasons" and "All albums"
+  EXPECT_EQ(
+      20359,
+      labelOf(WINDOW_VIDEO_NAV, "media://backends/p/i/items/tvshow/t1/within/episode/").first);
+  EXPECT_EQ(558,
+            labelOf(WINDOW_MUSIC_NAV, "media://backends/p/i/items/artist/a1/within/song/").first);
 }

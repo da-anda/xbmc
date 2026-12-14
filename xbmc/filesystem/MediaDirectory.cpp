@@ -129,14 +129,16 @@ std::set<LIBRARIES::Detail> DetailsWantedBy(const CFileItemList& items)
 }
 
 /*!
- * \brief Gives the listing of a node with an identity the item's name, art and show, asked from
- * its backend for that item alone and with no details. The art is set as it is and prefixed with
- * the item's type, such as "tvshow.poster" for the seasons of a TV show.
+ * \brief Gives the listing of a node with an identity the node's reference, and the item's name,
+ * art and show, asked from its backend for that item alone and with no details. The art is set as
+ * it is and prefixed with the item's type, such as "tvshow.poster" for the seasons of a TV show.
  */
 void ShowItemOf(const CMediaPath& path, CFileItemList& items)
 {
-  const std::shared_ptr<CFileItem> item{CServiceBroker::GetLibraryManager().GetItem(
-      {path.GetBackend(), MEDIA::MediaType::Of(path.GetType()), path.GetId()})};
+  const MEDIA::ItemReference node{path.GetBackend(), MEDIA::MediaType::Of(path.GetType()),
+                                  path.GetId()};
+  MEDIA::SetReference(items, node);
+  const std::shared_ptr<CFileItem> item{CServiceBroker::GetLibraryManager().GetItem(node)};
   if (!item)
     return;
 

@@ -14,6 +14,7 @@ set(SOURCES TestBookmark.cpp
             TestVideoDbPaths.cpp
             TestVideoDbUrl.cpp
             TestVideoFileItemClassify.cpp
+            TestVideoFileItemListModifier.cpp
             TestVideoInfoScanner.cpp
             TestVideoInfoScannerArt.cpp
             TestVideoInfoScannerExtras.cpp

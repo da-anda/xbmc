@@ -66,5 +66,10 @@ private:
   virtual IncludeAllSeasonsAndSpecials GetSettingIncludeAllSeasonsAndSpecials();
   virtual int GetFirstUnwatchedItemIndex(bool includeAllSeasons, bool includeSpecials);
   int GetFirstSelectedItemIndex() const;
+  /*!
+   * \brief Whether a TV show's seasons are skipped for its episodes, as the user flattens shows
+   * with one (unwatched) season.
+   */
+  bool FlattensSeasons(const CFileItemList& seasons) const;
   void SelectDefaultItem();
 };

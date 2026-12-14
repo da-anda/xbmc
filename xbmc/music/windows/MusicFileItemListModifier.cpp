@@ -12,6 +12,7 @@
 #include "FileItemList.h"
 #include "ServiceBroker.h"
 #include "filesystem/MusicDatabaseDirectory/DirectoryNode.h"
+#include "library/AllItems.h"
 #include "music/MusicDbUrl.h"
 #include "music/MusicFileItemClassify.h"
 #include "resources/LocalizeStrings.h"
@@ -22,16 +23,28 @@
 #include "utils/AllItemUtils.h"
 
 #include <memory>
+#include <optional>
 
 using namespace KODI;
 using namespace XFILE::MUSICDATABASEDIRECTORY;
+
+namespace
+{
+bool OnBottom()
+{
+  return CServiceBroker::GetSettingsComponent()
+      ->GetAdvancedSettings()
+      ->m_bMusicLibraryAllItemsOnBottom;
+}
+} // namespace
 
 bool CMusicFileItemListModifier::CanModify(const CFileItemList &items) const
 {
   if (MUSIC::IsMusicDb(items))
     return true;
 
-  return false;
+  const std::optional<LIBRARIES::AllItem> all{LIBRARIES::AllItemOf(items)};
+  return all && all->section == MEDIA::MediaSection::MUSIC;
 }
 
 bool CMusicFileItemListModifier::Modify(CFileItemList &items) const
@@ -44,6 +57,27 @@ bool CMusicFileItemListModifier::Modify(CFileItemList &items) const
 //  depending on the child node
 void CMusicFileItemListModifier::AddQueuingFolder(CFileItemList& items)
 {
+  // always show "all" items by default
+  if (!CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(
+          CSettings::SETTING_MUSICLIBRARY_SHOWALLITEMS))
+    return;
+
+  // no need for "all" item when only one item
+  if (items.GetObjectCount() <= 1)
+    return;
+
+  if (const std::optional<LIBRARIES::AllItem> all{LIBRARIES::AllItemOf(items)};
+      all && all->section == MEDIA::MediaSection::MUSIC)
+  {
+    UTILS::AddAllItem(
+        items,
+        UTILS::CreateAllItem(
+            CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(all->label),
+            all->path),
+        OnBottom());
+    return;
+  }
+
   if (!MUSIC::IsMusicDb(items))
     return;
 
@@ -53,14 +87,6 @@ void CMusicFileItemListModifier::AddQueuingFolder(CFileItemList& items)
 
   CMusicDbUrl musicUrl;
   if (!musicUrl.FromString(directoryNode->BuildPath()))
-    return;
-
-  // always show "all" items by default
-  if (!CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(CSettings::SETTING_MUSICLIBRARY_SHOWALLITEMS))
-    return;
-
-  // no need for "all" item when only one item
-  if (items.GetObjectCount() <= 1)
     return;
 
   auto nodeChildType = directoryNode->GetChildType();
@@ -111,8 +137,5 @@ void CMusicFileItemListModifier::AddQueuingFolder(CFileItemList& items)
   }
 
   if (pItem)
-    UTILS::AddAllItem(items, pItem,
-                      CServiceBroker::GetSettingsComponent()
-                          ->GetAdvancedSettings()
-                          ->m_bMusicLibraryAllItemsOnBottom);
+    UTILS::AddAllItem(items, pItem, OnBottom());
 }
