@@ -60,7 +60,7 @@ struct GroupDescription
 
 // Each group's own name first; "actors" is the performers' other name.
 // clang-format off
-constexpr std::array<GroupDescription, 15> GROUP_DESCRIPTIONS{{
+constexpr std::array<GroupDescription, 16> GROUP_DESCRIPTIONS{{
     {GROUP::DEFAULT,       "",                     571,   false},
     {GROUP::NONE,          "none",                 231,   false},
     {GROUP::SET,           CONTENT::SETS,          20434, true},
@@ -75,6 +75,7 @@ constexpr std::array<GroupDescription, 15> GROUP_DESCRIPTIONS{{
     {GROUP::TAG,           CONTENT::TAGS,          20459, false},
     {GROUP::ORIGINAL_YEAR, "originalyears",        38078, false},
     {GROUP::VIDEO_VERSION, CONTENT::VIDEOVERSIONS, 40000, false},
+    {GROUP::ROLE,          CONTENT::ROLES,         29994, false},
     {GROUP::PERFORMER,     CONTENT::ACTORS,        344,   false},
 }};
 // clang-format on
