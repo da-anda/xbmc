@@ -21,6 +21,7 @@
 #include "playlists/PlayListTypes.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
+#include "utils/ContentNames.h"
 #include "utils/ItemProperties.h"
 #include "utils/SortUtils.h"
 #include "utils/log.h"
@@ -70,6 +71,13 @@ std::optional<std::string> PathOf(const LIBRARY_QUERY::Source& source,
   if (!url->FromString(path))
   {
     return std::nullopt;
+  }
+  // The database lists performers only by default, and only album artists by a setting; a query
+  // lists the artists of every role unless its rules narrow them
+  if (source.section == MEDIA::MediaSection::MUSIC && url->GetType() == MEDIA::CONTENT::ARTISTS)
+  {
+    url->AddOption("role", "all");
+    url->AddOption("albumartistsonly", false);
   }
 
   // Movie sets are built from the movies, and the database limits those of a random playlist
