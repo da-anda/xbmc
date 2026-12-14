@@ -153,11 +153,14 @@ std::string RuleClause(const MEDIA::CLibraryQueryRule& rule,
     }
     else if (field == Field::ROLE)
     {
+      // Album artists are no role of a song: the role "AlbumArtist" is that of the artists of albums
       query = negate +
               " (EXISTS (SELECT DISTINCT song_artist.idArtist FROM song_artist, role WHERE "
               "song_artist.idArtist = " +
               Column(Field::ID, type) + " AND song_artist.idRole = role.idRole AND role.strRole" +
-              parameter + "))";
+              parameter + ") OR ('AlbumArtist'" + parameter +
+              " AND EXISTS (SELECT 1 FROM album_artist WHERE album_artist.idArtist = " +
+              Column(Field::ID, type) + ")))";
     }
     else if (field == Field::PATH)
     {

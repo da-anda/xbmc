@@ -328,3 +328,39 @@ TEST_F(TestSmartPlaylistDirectory, APlaylistWithARuleOnAFieldItsTypeDoesNotHaveI
     EXPECT_EQ(0, items.GetObjectCount()) << type;
   }
 }
+
+namespace
+{
+//! Album artists, a guest on a song of an album, and a composer
+class TestSmartPlaylistDirectoryRoles : public TestSmartPlaylistDirectory
+{
+protected:
+  void SetUp() override
+  {
+    TestSmartPlaylistDirectory::SetUp();
+    const int song{m_library.AddSong("Song three", "Album one", "Guest")};
+    ASSERT_GT(song, 0);
+    ASSERT_GT(m_library.Music().AddSongContributor(song, "Composer", "Writer one", ""), 0);
+  }
+
+  std::vector<std::string> Artists(const std::string& roles)
+  {
+    CFileItemList items;
+    EXPECT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+        Playlist(MEDIA::CONTENT::ARTISTS,
+                 roles.empty() ? ""
+                               : R"(,"rules":{"and":[{"field":"role","operator":"is","value":[)" +
+                                     roles + "]}]}"),
+        items));
+    return SortedLabels(items);
+  }
+};
+} // namespace
+
+TEST_F(TestSmartPlaylistDirectoryRoles, ARoleRuleNamesAlbumArtists)
+{
+  EXPECT_EQ((std::vector<std::string>{"Artist one", "Artist two"}), Artists(R"("AlbumArtist")"));
+  EXPECT_EQ((std::vector<std::string>{"Artist one", "Artist two", "Guest"}),
+            Artists(R"("Artist","AlbumArtist")"));
+  EXPECT_EQ((std::vector<std::string>{"Writer one"}), Artists(R"("Composer")"));
+}
