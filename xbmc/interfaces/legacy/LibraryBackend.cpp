@@ -59,6 +59,8 @@ String NameOf(const KODI::LIBRARIES::Kind& kind)
       return "person";
     case KODI::LIBRARIES::Facet::YEAR:
       return "year";
+    case KODI::LIBRARIES::Facet::ROLE:
+      return "role";
     default:
       return KODI::MEDIA::NameOf(kind.type);
   }
