@@ -1,6 +1,7 @@
-<?xml version='1.0' encoding='UTF-8'?>
-<node order="110" type="folder">
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<node order="110" type="filter">
 	<label>38046</label>
 	<icon>DefaultMusicRoles.png</icon>
-	<path>musicdb://roles/?albumartistsonly=false</path>
+	<content>artists</content>
+	<group>roles</group>
 </node>

@@ -1,6 +1,7 @@
-<?xml version='1.0' encoding='UTF-8'?>
-<node order="10" type="folder" visible="Library.HasContent(Role, Composer)">
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<node order="10" type="filter" visible="Library.HasContent(Role, Composer)">
 	<label>29989</label>
 	<icon>DefaultMusicGenres.png</icon>
-	<path>musicdb://artists/?role=Composer&amp;albumartistsonly=false</path>
+	<content>artists</content>
+	<rule field="role" operator="is"><value>Composer</value></rule>
 </node>
