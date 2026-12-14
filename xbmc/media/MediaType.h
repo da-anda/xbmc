@@ -43,6 +43,8 @@ enum class TYPE
   ACTOR,
   DIRECTOR,
   WRITER,
+  //! A person, whatever their role: the role belongs to the link between person and item
+  PERSON,
   //! A type a library backend defines; its name is kept by MediaType
   CUSTOM,
 };

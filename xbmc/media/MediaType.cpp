@@ -36,7 +36,7 @@ struct MediaTypeInfo
 };
 
 // clang-format off
-constexpr std::array<MediaTypeInfo, 19> MEDIA_TYPES{{
+constexpr std::array<MediaTypeInfo, 20> MEDIA_TYPES{{
     {TYPE::MUSIC,            "music",        "music",                true,    249},
     {TYPE::ARTIST,           "artist",       CONTENT::ARTISTS,       true,    557},
     {TYPE::ALBUM,            "album",        CONTENT::ALBUMS,        true,    558},
@@ -56,6 +56,7 @@ constexpr std::array<MediaTypeInfo, 19> MEDIA_TYPES{{
     {TYPE::ACTOR,            "actor",        CONTENT::ACTORS,        false,     0},
     {TYPE::DIRECTOR,         "director",     CONTENT::DIRECTORS,     false,     0},
     {TYPE::WRITER,           "writer",       CONTENT::WRITERS,       false,     0},
+    {TYPE::PERSON,           "person",       "people",               false,     0},
 }};
 
 //! Which item types an item of a type may hold, and what of them it shows as its own, such as
