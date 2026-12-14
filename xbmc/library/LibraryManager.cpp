@@ -63,6 +63,60 @@ std::string FieldOf(const Kind& kind)
   }
 }
 
+//! Adds the page \p sorting asks for of \p listed to \p items, sorting \p listed first if \p sort
+void AddPage(CFileItemList& listed, const SortDescription& sorting, bool sort, CFileItemList& items)
+{
+  if (sort)
+  {
+    SortDescription order{sorting};
+    order.limitStart = 0;
+    order.limitEnd = -1;
+    listed.Sort(order);
+  }
+  const int start{std::max(sorting.limitStart, 0)};
+  const int end{sorting.limitEnd >= 0 ? std::min(sorting.limitEnd, listed.Size()) : listed.Size()};
+  for (int i = start; i < end; ++i)
+    items.Add(listed[i]);
+}
+
+/*!
+ * Lists the nodes of a recursive request's kind within its parent level by level, with requests
+ * for immediate children only, for a backend that doesn't answer the request itself. Unpaged.
+ */
+bool ListWithin(ILibraryBackend& backend, const ListRequest& request, CFileItemList& items)
+{
+  const MEDIA::TYPE childType{CMediaPath::ChildTypeOf(request.parent->reference.type)};
+  if (childType == MEDIA::TYPE::NONE)
+    return false;
+
+  ListRequest each{request};
+  each.sorting.limitStart = 0;
+  each.sorting.limitEnd = -1;
+  if (request.kind == Kind{childType})
+  {
+    each.recursive = false;
+    return backend.List(each, items);
+  }
+
+  ListRequest children;
+  children.kind = Kind{childType};
+  children.of = childType;
+  children.parent = request.parent;
+  CFileItemList listed;
+  if (!backend.List(children, listed))
+    return false;
+  for (const auto& child : listed)
+  {
+    const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*child)};
+    if (!reference)
+      continue;
+    each.parent = Node{*reference, Kind{reference->type}};
+    if (!ListWithin(backend, each, items))
+      return false;
+  }
+  return true;
+}
+
 /*!
  * The request's query with a rule for the value its parent is, such as a genre's name or a year.
  * Nullopt if the value's kind can't be given in a query.
@@ -239,18 +293,7 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
     }
   }
 
-  if (answered > 1)
-  {
-    SortDescription order{request.sorting};
-    order.limitStart = 0;
-    order.limitEnd = -1;
-    merged.Sort(order);
-  }
-  const int start{std::max(request.sorting.limitStart, 0)};
-  const int end{request.sorting.limitEnd >= 0 ? std::min(request.sorting.limitEnd, merged.Size())
-                                              : merged.Size()};
-  for (int i = start; i < end; ++i)
-    items.Add(merged[i]);
+  AddPage(merged, request.sorting, answered > 1, items);
   return answered > 0;
 }
 
@@ -403,8 +446,18 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
                                const ListRequest& request,
                                CFileItemList& items) const
 {
-  if (!backend.IsAvailable() || !backend.List(request, items))
+  if (!backend.IsAvailable())
     return false;
+  if (!backend.List(request, items))
+  {
+    if (!request.recursive || !request.parent)
+      return false;
+    items.Clear();
+    CFileItemList within;
+    if (!ListWithin(backend, request, within))
+      return false;
+    AddPage(within, request.sorting, true, items);
+  }
   if (ShowsNoPlayState(backend))
   {
     for (const auto& item : items)

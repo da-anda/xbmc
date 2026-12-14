@@ -142,6 +142,39 @@ TEST(TestMediaPath, ArtChoicesAreBelowTheItem)
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/artchoices/poster/f/g/"));
 }
 
+TEST(TestMediaPath, TheNodesOfATypeWithinANodeAreListedRecursively)
+{
+  const MEDIA::ItemReference show{"p/i", TV_SHOW, "s 1"};
+  EXPECT_EQ("media://backends/p/i/items/tvshow/s%201/within/episode/",
+            CMediaPath::WithinPath(show, EPISODE));
+
+  const CMediaPath path{Parsed("media://backends/p/i/items/tvshow/s%201/within/episode/")};
+  EXPECT_EQ(Level::ITEM, path.GetLevel());
+  EXPECT_EQ("episode", path.GetWithin());
+  EXPECT_EQ("s 1", path.GetId());
+  EXPECT_EQ("", Parsed("media://backends/p/i/items/tvshow/s1/").GetWithin());
+
+  const std::optional<ListRequest> request{path.ToRequest()};
+  ASSERT_TRUE(request);
+  EXPECT_EQ(Kind{EPISODE}, request->kind);
+  EXPECT_EQ(MEDIA::MediaType{EPISODE}, request->of);
+  EXPECT_EQ((Node{show, Kind{TV_SHOW}}), request->parent);
+  EXPECT_TRUE(request->recursive);
+  EXPECT_FALSE(Parsed("media://backends/p/i/items/tvshow/s1/").ToRequest()->recursive);
+  EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "episode", "tvshow"}),
+            path.ToListingContext());
+
+  const std::optional<ListRequest> songs{
+      Parsed("media://backends/p/i/items/artist/a1/within/song/").ToRequest()};
+  ASSERT_TRUE(songs);
+  EXPECT_EQ(Kind{SONG}, songs->kind);
+  EXPECT_TRUE(songs->recursive);
+
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/tvshow/s1/within/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/tvshow/s1/within/unknown/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/tvshow/s1/episodes/"));
+}
+
 TEST(TestMediaPath, ValuePath)
 {
   const CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "genres")};
