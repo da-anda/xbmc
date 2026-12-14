@@ -375,3 +375,12 @@ TEST_F(TestSmartPlaylistDirectoryRoles, AnArtistQueryWithoutARoleRuleListsEveryR
       XFILE::CSmartPlaylistDirectory::GetDirectory(Playlist(MEDIA::CONTENT::ARTISTS), items));
   EXPECT_EQ("musicdb://artists/?albumartistsonly=false&role=all", DbPath(items));
 }
+
+TEST_F(TestSmartPlaylistDirectoryRoles, ArtistsGroupedByRoleListTheRoles)
+{
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+      Playlist(MEDIA::CONTENT::ARTISTS, R"(,"group":{"type":"roles"})"), items));
+  EXPECT_EQ((std::vector<std::string>{"Artist", "Composer"}), SortedLabels(items));
+  EXPECT_EQ(MEDIA::CONTENT::ROLES, items.GetContent());
+}
