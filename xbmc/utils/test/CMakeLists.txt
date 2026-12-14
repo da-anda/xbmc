@@ -1,6 +1,7 @@
 set(SOURCES TestActorProtocol.cpp
             TestAlarmClock.cpp
             TestAliasShortcutUtils.cpp
+            TestAllItemUtils.cpp
             TestArchive.cpp
             TestArtUtils.cpp
             TestAspectRatioVocabulary.cpp
