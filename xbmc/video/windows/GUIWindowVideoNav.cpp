@@ -26,6 +26,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
+#include "library/AllItems.h"
 #include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
 #include "messaging/ApplicationMessenger.h"
@@ -401,6 +402,35 @@ void CGUIWindowVideoNav::SelectDefaultItem()
   }
 }
 
+bool CGUIWindowVideoNav::FlattensSeasons(const CFileItemList& items) const
+{
+  const int iFlatten{CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(
+      CSettings::SETTING_VIDEOLIBRARY_FLATTENTVSHOWS)};
+  const int itemsSize = items.GetObjectCount();
+  const int firstIndex = items.Size() - itemsSize;
+
+  bool bFlatten = (itemsSize == 1 && iFlatten == 1) ||
+                  iFlatten == 2 || // flatten if one one season or if always flatten is enabled
+                  (itemsSize == 2 && iFlatten == 1 && // flatten if one season + specials
+                   (items[firstIndex]->GetVideoInfoTag()->m_iSeason == 0 ||
+                    items[firstIndex + 1]->GetVideoInfoTag()->m_iSeason == 0));
+
+  if (iFlatten > 0 && !bFlatten && m_watchedMode == WatchedMode::UNWATCHED)
+  {
+    int count = 0;
+    for (int i = 0; i < items.Size(); i++)
+    {
+      const CFileItemPtr item = items.Get(i);
+      if (item->GetProperty(ITEM::PROPERTY::UNWATCHED_EPISODES).asInteger() != 0 &&
+          item->GetVideoInfoTag()->m_iSeason > 0)
+        count++;
+    }
+    bFlatten = (count < 2); // flatten if there is only 1 unwatched season (not counting specials)
+  }
+
+  return bFlatten;
+}
+
 bool CGUIWindowVideoNav::GetDirectory(const std::string &strDirectory, CFileItemList &items)
 {
   if (m_thumbLoader.IsLoading())
@@ -444,6 +474,33 @@ bool CGUIWindowVideoNav::GetDirectory(const std::string &strDirectory, CFileItem
     if (m_persistWatchedMode)
       m_watchedMode = CMediaSettings::GetInstance().GetWatchedMode(items.GetContent());
 
+    if (const std::optional<LIBRARIES::AllItem> all{LIBRARIES::AllItemOf(items)};
+        all && all->within == MEDIA::TYPE::EPISODE && !items.IsEmpty() && FlattensSeasons(items))
+    {
+      std::shared_ptr<CFileItem> onlySeason;
+      int seasons{0};
+      for (const auto& item : items)
+      {
+        if (item->HasVideoInfoTag() && item->GetVideoInfoTag()->m_iSeason > 0 && ++seasons == 1)
+          onlySeason = item;
+      }
+      if (seasons != 1)
+        onlySeason.reset();
+      items.Clear();
+      if (!GetDirectory(all->path, items))
+        return false;
+      // A show with one season shows the season's art, as in the local library
+      if (onlySeason)
+      {
+        items.AppendArt(onlySeason->GetArt(), MEDIA::NameOf(MEDIA::TYPE::SEASON));
+        if (items.HasArt("season.poster"))
+          items.SetArtFallback(ART::TYPE::THUMB, "season.poster");
+        else if (items.HasArt("season.banner"))
+          items.SetArtFallback(ART::TYPE::THUMB, "season.banner");
+      }
+      return true;
+    }
+
     if (isVideoDb)
     {
       XFILE::CVideoDatabaseDirectory dir;
@@ -456,36 +513,16 @@ bool CGUIWindowVideoNav::GetDirectory(const std::string &strDirectory, CFileItem
       int firstIndex = items.Size() - itemsSize;
 
       // perform the flattening logic for tvshows with a single (unwatched) season (+ optional special season)
-      if (node == NodeType::SEASONS && !items.IsEmpty())
+      if (node == NodeType::SEASONS && !items.IsEmpty() && FlattensSeasons(items))
       {
-        bool bFlatten = (itemsSize == 1 && iFlatten == 1) || iFlatten == 2 ||                              // flatten if one one season or if always flatten is enabled
-                        (itemsSize == 2 && iFlatten == 1 &&                                                // flatten if one season + specials
-                         (items[firstIndex]->GetVideoInfoTag()->m_iSeason == 0 || items[firstIndex + 1]->GetVideoInfoTag()->m_iSeason == 0));
+        items.Clear();
 
-        if (iFlatten > 0 && !bFlatten && m_watchedMode == WatchedMode::UNWATCHED)
-        {
-          int count = 0;
-          for(int i = 0; i < items.Size(); i++)
-          {
-            const CFileItemPtr item = items.Get(i);
-            if (item->GetProperty(ITEM::PROPERTY::UNWATCHED_EPISODES).asInteger() != 0 &&
-                item->GetVideoInfoTag()->m_iSeason > 0)
-              count++;
-          }
-          bFlatten = (count < 2); // flatten if there is only 1 unwatched season (not counting specials)
-        }
+        CVideoDbUrl videoUrl;
+        if (!videoUrl.FromString(items.GetPath()))
+          return false;
 
-        if (bFlatten)
-        { // flatten if one season or flatten always
-          items.Clear();
-
-          CVideoDbUrl videoUrl;
-          if (!videoUrl.FromString(items.GetPath()))
-            return false;
-
-          videoUrl.AppendPath("-2/");
-          return GetDirectory(videoUrl.ToString(), items);
-        }
+        videoUrl.AppendPath("-2/");
+        return GetDirectory(videoUrl.ToString(), items);
       }
 
       if (node == NodeType::EPISODES || node == NodeType::SEASONS ||
