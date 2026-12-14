@@ -115,6 +115,9 @@ struct ListRequest
   MEDIA::MediaType of{MEDIA::TYPE::NONE};
   //! The node whose children are listed, such as a TV show's seasons; nullopt for the top level
   std::optional<Node> parent{};
+  //! Whether the nodes of the kind anywhere within the parent are listed, such as a TV show's
+  //! episodes, rather than its immediate children only
+  bool recursive{false};
   //! Narrows the listed items; null for all of them. Owned by the caller.
   const MEDIA::CLibraryQuery* query{nullptr};
   //! The order and the page (limitStart, limitEnd) of the listing

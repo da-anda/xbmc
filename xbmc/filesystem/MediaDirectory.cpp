@@ -473,7 +473,7 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
 std::shared_ptr<CFileItem> CMediaDirectory::ItemOf(const std::string& path)
 {
   const std::optional<CMediaPath> parsed{CMediaPath::Parse(path)};
-  if (!parsed || parsed->GetLevel() != CMediaPath::Level::ITEM)
+  if (!parsed || parsed->GetLevel() != CMediaPath::Level::ITEM || !parsed->GetWithin().empty())
     return nullptr;
   return CServiceBroker::GetLibraryManager().GetItem(
       {parsed->GetBackend(), MEDIA::MediaType::Of(parsed->GetType()), parsed->GetId()});

@@ -24,6 +24,7 @@ constexpr std::string_view BACKENDS{"backends"};
 constexpr std::string_view CONTENT{"content"};
 constexpr std::string_view ITEMS{"items"};
 constexpr std::string_view ART_CHOICES{"artchoices"};
+constexpr std::string_view WITHIN{"within"};
 constexpr std::string_view VIEWS{"views"};
 constexpr std::string_view ART{"art"};
 constexpr std::string_view TITLES{"titles"};
@@ -128,26 +129,6 @@ std::string NameOf(const Kind& kind)
   return MEDIA::NameOf(kind.type);
 }
 
-//! The type of the children of a node of \p type; NONE for a node without children
-MEDIA::TYPE ChildTypeOf(MEDIA::TYPE type)
-{
-  switch (type)
-  {
-    case TV_SHOW:
-      return SEASON;
-    case SEASON:
-      return EPISODE;
-    case ARTIST:
-      return ALBUM;
-    case ALBUM:
-      return SONG;
-    case VIDEO_COLLECTION:
-      return MOVIE;
-    default:
-      return NONE;
-  }
-}
-
 std::vector<std::string> SplitSegments(std::string_view path)
 {
   std::vector<std::string> segments;
@@ -214,6 +195,12 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
     result.m_id = segments[5];
     if (segments.size() == 6)
       return result;
+    if (segments.size() == 8 && segments[6] == WITHIN &&
+        MEDIA::MediaType::Of(segments[7]) != MEDIA::TYPE::NONE)
+    {
+      result.m_within = segments[7];
+      return result;
+    }
     if (segments.size() > 9 || segments.size() < 8 || segments[6] != ART_CHOICES)
       return std::nullopt;
     result.m_level = Level::ART_CHOICES;
@@ -296,6 +283,16 @@ std::string CMediaPath::IdentityPath(const MEDIA::ItemReference& reference, bool
   return result;
 }
 
+std::string CMediaPath::WithinPath(const MEDIA::ItemReference& node, const MEDIA::MediaType& type)
+{
+  CMediaPath path{OfBackend(node.backend)};
+  path.m_level = Level::ITEM;
+  path.m_type = MEDIA::NameOf(node.type);
+  path.m_id = node.id;
+  path.m_within = type.Name();
+  return path.ToString();
+}
+
 std::string CMediaPath::ArtChoicesPath(const MEDIA::ItemReference& reference,
                                        std::string_view artType,
                                        std::string_view folder)
@@ -356,6 +353,25 @@ bool CMediaPath::HasIdentityPath(MEDIA::TYPE type)
   }
 }
 
+MEDIA::TYPE CMediaPath::ChildTypeOf(MEDIA::TYPE type)
+{
+  switch (type)
+  {
+    case TV_SHOW:
+      return SEASON;
+    case SEASON:
+      return EPISODE;
+    case ARTIST:
+      return ALBUM;
+    case ALBUM:
+      return SONG;
+    case VIDEO_COLLECTION:
+      return MOVIE;
+    default:
+      return NONE;
+  }
+}
+
 bool CMediaPath::HasChildren(MEDIA::TYPE type)
 {
   return ChildTypeOf(type) != NONE;
@@ -397,6 +413,8 @@ std::string CMediaPath::ToString() const
     case Level::ITEM:
     case Level::ART_CHOICES:
       path += std::string{ITEMS} + "/" + Encoded(m_type) + "/" + Encoded(m_id) + "/";
+      if (!m_within.empty())
+        path += std::string{WITHIN} + "/" + Encoded(m_within) + "/";
       if (m_level == Level::ITEM)
         break;
       path += std::string{ART_CHOICES} + "/" + Encoded(m_artType) + "/";
@@ -437,6 +455,16 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
   if (m_level == Level::ITEM)
   {
     const MEDIA::MediaType type{MEDIA::MediaType::Of(m_type)};
+    if (!m_within.empty())
+    {
+      const MEDIA::MediaType within{MEDIA::MediaType::Of(m_within)};
+      ListRequest request;
+      request.kind = Kind{within};
+      request.of = within;
+      request.parent = Node{{m_backend, type, m_id}, Kind{type}};
+      request.recursive = true;
+      return request;
+    }
     const MEDIA::TYPE child{ChildTypeOf(type)};
     if (child == NONE)
       return std::nullopt;

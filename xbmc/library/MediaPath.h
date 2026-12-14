@@ -36,6 +36,9 @@ namespace KODI::LIBRARIES
  *                                               identity paths: a node of the instance that has an
  *                                               id, such as a TV show, a season or a movie; the
  *                                               same wherever it is listed. Folders end with "/".
+ * - media://backends/<provider>/<instance>/items/<type>/<id>/within/<type>/
+ *                                               the nodes of a type anywhere within a node, such
+ *                                               as every episode of a TV show
  * - media://backends/<provider>/<instance>/items/<type>/<id>/artchoices/<art type>/[<folder>/]
  *                                               what the instance offers to choose from for an
  *                                               art type of a node, and its folders of more
@@ -112,6 +115,12 @@ public:
   //! \brief Whether a node of a type has children, such as a TV show's seasons.
   static bool HasChildren(MEDIA::TYPE type);
 
+  //! \brief The type of the children of a node of a type, such as SEASON for a TV show; NONE for none.
+  static MEDIA::TYPE ChildTypeOf(MEDIA::TYPE type);
+
+  //! \brief The path listing the nodes of a type anywhere within a node, such as a TV show's episodes.
+  static std::string WithinPath(const MEDIA::ItemReference& node, const MEDIA::MediaType& type);
+
   std::string ToString() const;
 
   /*!
@@ -139,6 +148,8 @@ public:
   const std::string& GetArtType() const { return m_artType; }
   //! The folder of art choices; empty for the art type's choices
   const std::string& GetArtFolder() const { return m_artFolder; }
+  //! The type of the nodes listed anywhere within an item; empty for its children
+  const std::string& GetWithin() const { return m_within; }
   const std::string& GetFilter() const { return m_filter; }
   void SetFilter(std::string filter) { m_filter = std::move(filter); }
 
@@ -186,6 +197,7 @@ private:
   std::string m_artType;
   std::string m_artFolder;
   std::string m_filter;
+  std::string m_within;
 };
 
 } // namespace KODI::LIBRARIES
