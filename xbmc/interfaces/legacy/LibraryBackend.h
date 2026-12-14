@@ -302,8 +302,8 @@ private:
 };
 
 /*!
- * \brief What Kodi asks a backend for one of its items. The backend answers with setItem() and
- * returns.
+ * \brief What Kodi asks a backend for one of its items, or one of its people (type "person", by
+ * the id it lists them with). The backend answers with setItem() and returns.
  */
 class ItemRequest : public AddonClass
 {
