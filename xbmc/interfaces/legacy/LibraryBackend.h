@@ -247,6 +247,12 @@ public:
   String getMediaType() const;
   //! The node whose children are listed; None for the top level
   Reference* getParent() const;
+  /*!
+   * Whether the nodes of the kind anywhere within the parent are listed, such as every episode of
+   * a TV show, rather than its immediate children only. A backend that can't answer that refuses
+   * the request, and Kodi lists the parent's children level by level instead.
+   */
+  bool isRecursive() const { return m_request.recursive; }
   //! The query (library query JSON, as a smart playlist saves it); empty for all items
   String getQuery() const;
   Sort* getSort() const;
