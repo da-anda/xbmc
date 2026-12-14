@@ -51,6 +51,8 @@ std::string FieldOf(const Kind& kind)
   using enum MEDIA::TYPE;
   if (kind.facet == Facet::YEAR)
     return "year";
+  if (kind.facet == Facet::ROLE)
+    return "role";
   switch (kind.type)
   {
     case GENRE:

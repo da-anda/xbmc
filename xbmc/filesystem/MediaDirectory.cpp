@@ -69,6 +69,8 @@ std::string ContentOf(const LIBRARIES::Kind& kind)
       return kind.role == LIBRARIES::ROLE::ARTIST ? "artists" : kind.role + "s";
     case LIBRARIES::Facet::YEAR:
       return "years";
+    case LIBRARIES::Facet::ROLE:
+      return "roles";
     default:
       return MEDIA::PluralNameOf(kind.type);
   }
