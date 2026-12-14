@@ -11,6 +11,9 @@
 #include "IDirectory.h"
 #include "utils/XBMCTinyXML2.h"
 
+#include <functional>
+#include <string>
+
 namespace XFILE
 {
   class CLibraryDirectory : public IDirectory
@@ -22,6 +25,14 @@ namespace XFILE
     bool Exists(const CURL& url) override;
     bool AllowAll() const override { return true; }
     CacheType GetCacheType(const CURL& url) const override { return CacheType::NEVER; }
+
+    /*! \brief Drop the rules of a filter node whose condition doesn't hold, such as rules for one
+     value of a setting.
+     \param node the <node> element
+     \param holds whether a condition holds, such as System.GetBool(...)
+     */
+    static void DropRulesNotApplying(tinyxml2::XMLElement& node,
+                                     const std::function<bool(const std::string&)>& holds);
 
   private:
     /*! \brief parse the given path and return the node corresponding to this path
