@@ -880,8 +880,19 @@ constexpr std::array<InfoMap, 7> integer_bools = {{
 ///     @skinning_v22 **[New Boolean Condition]** \link Player_IsLive `Player.IsLive`\endlink
 ///     <p>
 ///   }
+///   \table_row3{   <b>`Player.PlayMethod`</b>,
+///                  \anchor Player_PlayMethod
+///                  _string_,
+///     @return How the playing item of a library backend is delivered: `directplay` (the file as it
+///     is\, from the server)\, `directstream` (its streams in another container)\, `transcode`
+///     (its streams converted by the server) or `directpath` (the file read directly). Empty for
+///     other items.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Player_PlayMethod `Player.PlayMethod`\endlink
+///     <p>
+///   }
 // clang-format off
-constexpr std::array<InfoMap, 62> player_labels = {{
+constexpr std::array<InfoMap, 63> player_labels = {{
     {"hasmedia",              PLAYER_HAS_MEDIA},
     {"hasaudio",              PLAYER_HAS_AUDIO},
     {"hasvideo",              PLAYER_HAS_VIDEO},
@@ -889,6 +900,7 @@ constexpr std::array<InfoMap, 62> player_labels = {{
     {"isexternal",            PLAYER_IS_EXTERNAL},
     {"isremote",              PLAYER_IS_REMOTE},
     {"islive",                PLAYER_IS_LIVE},
+    {"playmethod",            PLAYER_PLAY_METHOD},
     {"playing",               PLAYER_PLAYING},
     {"paused",                PLAYER_PAUSED},
     {"rewinding",             PLAYER_REWINDING},
