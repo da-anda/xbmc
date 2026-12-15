@@ -226,6 +226,23 @@ TEST_F(TestMediaDirectory, ATVShowsChildrenHaveTheShowsTitleAndPlot)
   EXPECT_EQ("What happens", items.GetProperty("showplot").asString());
 }
 
+TEST_F(TestMediaDirectory, ASeasonsChildrenHaveItsShowsTitleOtherNodesNone)
+{
+  Listed(MEDIA::TYPE::EPISODE, "e1");
+  const auto season{Listed(MEDIA::TYPE::SEASON, "se1")};
+  season->GetVideoInfoTag()->m_strShowTitle = "Backend Show";
+  const auto set{Listed(MEDIA::TYPE::VIDEO_COLLECTION, "c1")};
+  set->GetVideoInfoTag()->m_strShowTitle = "Not a show";
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/season/se1/", items));
+  EXPECT_EQ("Backend Show", items.GetProperty("showtitle").asString());
+
+  CFileItemList movies;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/set/c1/", movies));
+  EXPECT_FALSE(movies.HasProperty("showtitle")) << "a set is no show, nor held by one";
+}
+
 TEST_F(TestMediaDirectory, AnItemTheBackendCantFindLeavesTheBackendsName)
 {
   Listed(MEDIA::TYPE::SEASON, "se1");

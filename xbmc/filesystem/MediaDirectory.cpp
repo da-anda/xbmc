@@ -23,6 +23,7 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
+#include "media/MediaType.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/Settings.h"
@@ -177,6 +178,18 @@ std::set<LIBRARIES::Detail> DetailsWantedBy(const CFileItemList& items)
   return wanted;
 }
 
+//! Whether nodes of a type are held by nodes of another, directly or further up, such as a season
+//! by a TV show
+bool IsHeldBy(MEDIA::TYPE type, MEDIA::TYPE holder)
+{
+  for (const MEDIA::TYPE parent : MEDIA::ParentsOf(type))
+  {
+    if (parent == holder || IsHeldBy(parent, holder))
+      return true;
+  }
+  return false;
+}
+
 /*!
  * \brief Gives a listing about a node with an identity the node's reference, and the node's name,
  * art and show, asked from its backend for that node alone and with no details. The art is set as
@@ -199,15 +212,17 @@ void ShowNodeOf(const MEDIA::ItemReference& node, CFileItemList& items)
   else if (items.HasArt(ART::TYPE::BANNER))
     items.SetArtFallback(ART::TYPE::THUMB, ART::TYPE::BANNER);
 
-  if (const CVideoInfoTag* tag{item->HasVideoInfoTag() ? item->GetVideoInfoTag() : nullptr})
-  {
-    const bool show{tag->GetMediaType() == MEDIA::TYPE::TV_SHOW};
-    const std::string& showTitle{show ? tag->m_strTitle : tag->m_strShowTitle};
-    if (!showTitle.empty())
-      items.SetProperty("showtitle", showTitle);
-    if (show)
-      items.SetProperty("showplot", tag->m_strPlot);
-  }
+  // Skins read the show of a listing about a TV show, or a node it holds, as Container.ShowTitle
+  // and Container.ShowPlot
+  const bool show{node.type == MEDIA::TYPE::TV_SHOW};
+  if (!show && !IsHeldBy(node.type, MEDIA::TYPE::TV_SHOW))
+    return;
+  const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+  const std::string& showTitle{show ? tag.m_strTitle : tag.m_strShowTitle};
+  if (!showTitle.empty())
+    items.SetProperty("showtitle", showTitle);
+  if (show)
+    items.SetProperty("showplot", tag.m_strPlot);
 }
 
 //! The request a path's listing makes, narrowed by \p query if the path has a filter
