@@ -31,6 +31,11 @@ namespace KODI::LIBRARIES
  * - media://backends/<provider>/<instance>/content/<section>/variant/[<label type>/[<label>/]]
  *                                               the types of labels of a section's variants, the
  *                                               labels of a type, and the variants with a label
+ * - media://backends/<provider>/<instance>/content/<section>/person/[<person>/[role/<role>/]]
+ *                                               the people of a section in any role, a person's
+ *                                               items, and those it has a role on
+ * - media://backends/<provider>/<instance>/content/<section>/role/[<role>/]
+ *                                               the roles people have, the people of a role
  * - media://backends/<provider>/<instance>/content/<section>/<node>/[<value>/]
  *                                               browse paths: nodes without an identity of their
  *                                               own, such as a section's titles or genres, and
@@ -163,6 +168,12 @@ public:
    */
   std::string ValuePath(std::string_view value) const;
 
+  //! \brief This path of another backend, such as the listing of one backend's person.
+  CMediaPath WithBackend(std::string_view backend) const;
+
+  //! \brief A role as Kodi names it: a lowercase identifier, such as "composer" for "Composer".
+  static std::string RoleOf(std::string_view name);
+
   Level GetLevel() const { return m_level; }
   //! "<provider>/<instance>"
   //! \brief Empty for a combined path, and for the root and the list of instances
@@ -176,7 +187,8 @@ public:
   const std::string& GetNode() const { return m_node; }
   //! The value of a node, or the id of an item
   const std::string& GetId() const { return m_id; }
-  //! The name below a node's facet: the type of variant label its values are of
+  //! The name below a node's facet: the role of people or narrowing a person's items, the type of
+  //! variant label its values are of
   const std::string& GetSubtype() const { return m_subtype; }
   //! The type name of an item, also one Kodi doesn't know
   const std::string& GetType() const { return m_type; }
@@ -247,6 +259,8 @@ public:
 
 private:
   bool ParseSection(const std::vector<std::string>& segments, size_t first);
+  //! The segments of a node of a section, with what is below it
+  std::string NodeSegments() const;
 
   Level m_level{Level::ROOT};
   std::string m_backend;

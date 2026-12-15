@@ -274,11 +274,50 @@ TEST(TestMediaPath, RequestOfValues)
   EXPECT_EQ((Node{{"p/i", NONE, "1999"}, Kind{Facet::YEAR}}), ofYear->parent);
 
   const std::optional<ListRequest> directed{
-      Parsed("media://backends/p/i/content/movies/directors/p1/").ToRequest()};
+      Parsed("media://backends/p/i/content/movies/person/p1/role/director/").ToRequest()};
   ASSERT_TRUE(directed);
   EXPECT_EQ(Kind{MOVIE}, directed->kind);
   EXPECT_EQ((Node{{"p/i", PERSON, "p1"}, Kind{Facet::PERSON, std::string{ROLE::DIRECTOR}}}),
             directed->parent);
+}
+
+TEST(TestMediaPath, APersonsItemsAreBelowThePersonNarrowedByRole)
+{
+  const std::optional<ListRequest> people{
+      Parsed("media://backends/p/i/content/movies/person/").ToRequest()};
+  ASSERT_TRUE(people);
+  EXPECT_EQ(Kind{Facet::PERSON}, people->kind) << "in any role";
+  EXPECT_EQ(MEDIA::MediaType{MOVIE}, people->of);
+
+  const CMediaPath credited{Parsed("media://backends/p/i/content/movies/person/p%201/")};
+  EXPECT_EQ("p 1", credited.GetId());
+  EXPECT_EQ("", credited.GetSubtype());
+  EXPECT_EQ((Node{{"p/i", PERSON, "p 1"}, Kind{Facet::PERSON}}), credited.ToRequest()->parent);
+
+  const std::optional<ListRequest> roles{
+      Parsed("media://backends/p/i/content/movies/role/").ToRequest()};
+  ASSERT_TRUE(roles);
+  EXPECT_EQ(Kind{Facet::ROLE}, roles->kind);
+  EXPECT_EQ("media://backends/p/i/content/movies/role/director/",
+            Parsed("media://backends/p/i/content/movies/role/").ValuePath("Director"))
+      << "a role as Kodi names it";
+
+  const CMediaPath directors{Parsed("media://backends/p/i/content/movies/role/Director/")};
+  EXPECT_EQ("director", directors.GetSubtype());
+  EXPECT_EQ((Kind{Facet::PERSON, "director"}), directors.ToRequest()->kind);
+  EXPECT_EQ("media://backends/p/i/content/movies/person/p1/role/director/",
+            directors.ValuePath("p1"))
+      << "a role's people lead to their items in the role";
+
+  EXPECT_EQ("media://movies/role/director/",
+            CMediaPath::OfKind("", "movies", Kind{Facet::PERSON, "director"})->ToString());
+  EXPECT_EQ("media://movies/person/",
+            CMediaPath::OfKind("", "movies", Kind{Facet::PERSON})->ToString());
+  EXPECT_EQ("media://backends/b/1/content/movies/person/p1/role/director/",
+            Parsed("media://movies/role/director/").WithBackend("b/1").ValuePath("p1"));
+  EXPECT_FALSE(CMediaPath::Parse("media://movies/person/p1/")) << "people are below their backend";
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/movies/person/p1/director/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/movies/role/director/p1/"));
 }
 
 TEST(TestMediaPath, APersonHasAnIdentityPath)
@@ -319,7 +358,9 @@ TEST(TestMediaPath, ListingContextOfNodesAndItems)
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "movie"}),
             contextOf("media://backends/p/i/content/movies/titles/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "actor"}),
-            contextOf("media://backends/p/i/content/movies/actors/"));
+            contextOf("media://backends/p/i/content/movies/role/actor/"));
+  EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "person"}),
+            contextOf("media://backends/p/i/content/movies/person/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "movie", "year"}),
             contextOf("media://backends/p/i/content/movies/years/1999/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "episode", "season"}),

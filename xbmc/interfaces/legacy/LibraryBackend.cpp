@@ -386,10 +386,10 @@ private:
   Backend* m_backend;
 };
 
-Reference::Reference(const String& type, const String& id, const String& labelType)
+Reference::Reference(const String& type, const String& id, const String& subtype)
   : m_type(type),
     m_id(id),
-    m_labelType(labelType)
+    m_subtype(subtype)
 {
 }
 
@@ -712,8 +712,7 @@ Reference* ListRequest::getParent() const
     return nullptr;
   const KODI::LIBRARIES::Kind& kind{m_request.parent->kind};
   return new Reference(KODI::LIBRARIES::CMediaPath::NameOfKind(kind),
-                       m_request.parent->reference.id,
-                       kind.facet == KODI::LIBRARIES::Facet::VARIANT ? kind.subtype : "");
+                       m_request.parent->reference.id, kind.subtype);
 }
 
 String ListRequest::getQuery() const

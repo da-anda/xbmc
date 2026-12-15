@@ -51,18 +51,21 @@ class UpdateCall;
 class Reference : public AddonClass
 {
 public:
-  Reference(const String& type, const String& id, const String& labelType = emptyString);
+  Reference(const String& type, const String& id, const String& subtype = emptyString);
   ~Reference() override;
 
   String getType() const { return m_type; }
   String getId() const { return m_id; }
   //! Of a variant label ("variant"), its type, such as "edition"; the id is the label
-  String getLabelType() const { return m_labelType; }
+  String getLabelType() const { return m_type == "variant" ? m_subtype : String{}; }
+  //! Of a person as parent ("person"), the role narrowing its items, such as "director"; empty
+  //! for any role
+  String getRole() const { return m_type == "person" ? m_subtype : String{}; }
 
 private:
   String m_type;
   String m_id;
-  String m_labelType;
+  String m_subtype;
 };
 
 /*!
