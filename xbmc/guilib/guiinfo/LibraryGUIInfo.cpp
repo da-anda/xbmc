@@ -16,6 +16,7 @@
 #include "guilib/guiinfo/GUIInfo.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryVariants.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "music/MusicLibraryQueue.h"
@@ -24,7 +25,9 @@
 #include "utils/FileUtils.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
+#include "video/VideoInfoTag.h"
 #include "video/VideoLibraryQueue.h"
+#include "video/VideoManagerTypes.h"
 
 #include <algorithm>
 #include <array>
@@ -64,6 +67,7 @@ std::optional<std::size_t> KindOf(int condition)
     return {};
   return static_cast<std::size_t>(std::distance(CONTENTS.begin(), found));
 }
+
 } // namespace
 
 CLibraryGUIInfo::CLibraryGUIInfo()
@@ -137,6 +141,13 @@ bool CLibraryGUIInfo::GetLabel(std::string& value,
     case LISTITEM_LIBRARY_PATH:
       value = item ? KODI::LIBRARIES::CLibraryManager::ChildrenPathOf(*item) : "";
       return true;
+    case LISTITEM_VARIANT_NAME:
+      value = item ? KODI::LIBRARIES::ShownLabelsOf(*item) : "";
+      // The local video library's versions, by their name
+      if (value.empty() && item && item->HasVideoInfoTag() &&
+          item->GetVideoInfoTag()->GetAssetInfo().GetType() == VideoAssetType::VERSION)
+        value = item->GetVideoInfoTag()->GetAssetInfo().GetTitle();
+      return true;
     default:
       return false;
   }
@@ -184,6 +195,21 @@ bool CLibraryGUIInfo::GetBool(bool& value,
 
   switch (info.GetInfo())
   {
+    case LISTITEM_HAS_VARIANTS:
+    case LISTITEM_IS_DEFAULT_VARIANT:
+    {
+      const CFileItem* item{gitem && gitem->IsFileItem() ? static_cast<const CFileItem*>(gitem)
+                                                         : nullptr};
+      // The local video library's versions, as its labels tell them
+      const CVideoInfoTag* tag{item && item->HasVideoInfoTag() ? item->GetVideoInfoTag() : nullptr};
+      if (info.GetInfo() == LISTITEM_HAS_VARIANTS)
+        value = item && (KODI::LIBRARIES::HasVariants(*item) || (tag && tag->HasVideoVersions()));
+      else
+        value = item && (KODI::LIBRARIES::IsDefaultVariant(*item) ||
+                         (tag && tag->GetMediaType() == KODI::MEDIA::TYPE::MOVIE &&
+                          tag->GetAssetInfo().GetId() == VIDEO_VERSION_ID_DEFAULT));
+      return true;
+    }
     case LISTITEM_IS_UPDATING:
     {
       // A change answered within this isn't shown, so the local library never shows it

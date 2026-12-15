@@ -1112,6 +1112,9 @@ constexpr uint32_t LISTITEM_BACKEND_NAME             = LISTITEM_START + 247;
 constexpr uint32_t LISTITEM_BACKEND_ICON             = LISTITEM_START + 248;
 constexpr uint32_t LISTITEM_LIBRARY_PATH            = LISTITEM_START + 249;
 constexpr uint32_t LISTITEM_IS_UPDATING             = LISTITEM_START + 250;
+constexpr uint32_t LISTITEM_VARIANT_NAME            = LISTITEM_START + 251;
+constexpr uint32_t LISTITEM_HAS_VARIANTS            = LISTITEM_START + 252;
+constexpr uint32_t LISTITEM_IS_DEFAULT_VARIANT      = LISTITEM_START + 253;
 
 constexpr int      LISTITEM_END                      = LISTITEM_START + 2500;
 
