@@ -8230,6 +8230,31 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///     <p><hr>
 ///     @skinning_v23 **[New Boolean Condition]** \link ListItem_IsUpdating `ListItem.IsUpdating(aspect)`\endlink
 ///   }
+///   \table_row3{   <b>`ListItem.VariantName`</b>,
+///                  \anchor ListItem_VariantName
+///                  _string_,
+///     @return The labels of the selected variant\, such as "Director's Cut · Blu-ray Remux": the
+///     types its content type declares\, in their order. For any type of item; for a version of
+///     the local video library its name\, as `ListItem.VideoVersionName`.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link ListItem_VariantName `ListItem.VariantName`\endlink
+///   }
+///   \table_row3{   <b>`ListItem.HasVariants`</b>,
+///                  \anchor ListItem_HasVariants
+///                  _boolean_,
+///     @return **True** when the selected item has variants\, such as the editions of a movie. For
+///     any type of item; for the local video library as `ListItem.HasVideoVersions`.
+///     <p><hr>
+///     @skinning_v23 **[New Boolean Condition]** \link ListItem_HasVariants `ListItem.HasVariants`\endlink
+///   }
+///   \table_row3{   <b>`ListItem.IsDefaultVariant`</b>,
+///                  \anchor ListItem_IsDefaultVariant
+///                  _boolean_,
+///     @return **True** when the selected item is the variant its item plays. For any type of
+///     item; for the local video library as `ListItem.IsDefaultVideoVersionName`.
+///     <p><hr>
+///     @skinning_v23 **[New Boolean Condition]** \link ListItem_IsDefaultVariant `ListItem.IsDefaultVariant`\endlink
+///   }
 ///   \table_row3{   <b>`ListItem.IsDefaultVideoVersionName`</b>,
 ///                  \anchor ListItem_IsDefaultVideoVersionName
 ///                  _boolean_,
@@ -8293,7 +8318,7 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///
 /// -----------------------------------------------------------------------------
 // clang-format off
-constexpr std::array<InfoMap, 251> listitem_labels = {{
+constexpr std::array<InfoMap, 254> listitem_labels = {{
     {"thumb",                         LISTITEM_THUMB},
     {"icon",                          LISTITEM_ICON},
     {"actualicon",                    LISTITEM_ACTUAL_ICON},
@@ -8537,6 +8562,9 @@ constexpr std::array<InfoMap, 251> listitem_labels = {{
     {"backendicon",                   LISTITEM_BACKEND_ICON},
     {"librarypath",                   LISTITEM_LIBRARY_PATH},
     {"isupdating",                    LISTITEM_IS_UPDATING},
+    {"variantname",                   LISTITEM_VARIANT_NAME},
+    {"hasvariants",                   LISTITEM_HAS_VARIANTS},
+    {"isdefaultvariant",              LISTITEM_IS_DEFAULT_VARIANT},
     {"isdefaultvideoversionname",     LISTITEM_ISDEFAULTVIDEOVERSION_NAME},
     {"pvrclientname",                 LISTITEM_PVR_CLIENT_NAME},
     {"pvrinstancename",               LISTITEM_PVR_INSTANCE_NAME},
