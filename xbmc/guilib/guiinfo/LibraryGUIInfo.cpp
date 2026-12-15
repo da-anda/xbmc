@@ -16,7 +16,9 @@
 #include "guilib/guiinfo/GUIInfo.h"
 #include "guilib/guiinfo/GUIInfoHelper.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
+#include "library/DatabaseBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
@@ -173,6 +175,28 @@ bool CLibraryGUIInfo::GetLabel(std::string& value,
     case CONTAINER_BACKEND_NAME:
     case CONTAINER_BACKEND_ICON:
       return ListingLabel(value, contextWindow, info.GetInfo());
+    case CONTAINER_TOTAL_ITEMS:
+    {
+      const CGUIMediaWindow* window{GetMediaWindow(contextWindow)};
+      if (!window)
+        return false;
+      const CFileItemList& listing{window->CurrentDirectory()};
+      std::optional<int> total{KODI::LIBRARIES::TotalOf(listing)};
+      // The local library's own listings
+      if (!total)
+        total = KODI::LIBRARIES::CDatabaseBackend::TotalOf(listing);
+      value = total ? std::to_string(*total) : "";
+      return true;
+    }
+    case LISTITEM_TOTAL_ITEMS:
+    {
+      std::optional<int> total{item ? KODI::LIBRARIES::TotalOf(*item) : std::nullopt};
+      // The local video library's people, by their appearances
+      if (!total && item && item->HasVideoInfoTag() && item->GetVideoInfoTag()->m_relevance >= 0)
+        total = item->GetVideoInfoTag()->m_relevance;
+      value = total ? std::to_string(*total) : "";
+      return true;
+    }
     case LISTITEM_BACKEND:
     case LISTITEM_BACKEND_PROVIDER:
     case LISTITEM_BACKEND_NAME:

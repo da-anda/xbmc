@@ -124,6 +124,8 @@ enum class Detail
   BOOKMARK,
   //! The item's variants, listed in place of the item
   VARIANTS,
+  //! Of a value, such as a person or a genre, the total of the listing it leads to
+  TOTAL,
 };
 
 //! \brief What a listing asks a backend for.
