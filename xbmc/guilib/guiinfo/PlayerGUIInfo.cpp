@@ -26,6 +26,7 @@
 #include "guilib/guiinfo/GUIInfo.h"
 #include "guilib/guiinfo/GUIInfoHelper.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
+#include "library/PlaybackOption.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "utils/ArtTypes.h"
@@ -217,6 +218,9 @@ bool CPlayerGUIInfo::GetLabel(std::string& value,
     case PLAYER_FILENAME:
     case PLAYER_FILEPATH:
       value = GUIINFO::GetFileInfoLabelValueFromPath(info.GetInfo(), item->GetPath());
+      return true;
+    case PLAYER_PLAY_METHOD:
+      value = item->GetProperty(KODI::LIBRARIES::PLAY_METHOD_PROPERTY).asString();
       return true;
     case PLAYER_TITLE:
       // use label or drop down to title from path
