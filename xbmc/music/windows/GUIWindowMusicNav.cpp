@@ -10,7 +10,6 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
-#include "GUIPassword.h"
 #include "GUIUserMessages.h"
 #include "PartyModeManager.h"
 #include "ServiceBroker.h"
@@ -625,8 +624,7 @@ void CGUIWindowMusicNav::GetContextButtons(int itemNumber, CContextButtons &butt
 #endif
       // Scan button for music sources except  ".." and "Add music source" items
       if (!item->IsPath(ITEM::PLACEHOLDER::ADD_SOURCE) && !item->IsParentFolder() &&
-          (profileManager->GetCurrentProfile().canWriteDatabases() ||
-           g_passwordManager.bMasterUser))
+          (profileManager->CanWriteDatabases()))
       {
         buttons.Add(CONTEXT_BUTTON_SCAN, 13352);
       }
@@ -650,8 +648,7 @@ void CGUIWindowMusicNav::GetContextButtons(int itemNumber, CContextButtons &butt
           !PLAYLIST::IsPlayList(
               *item) && // .m3u etc. that as flagged as folders when playlistasfolders
           !StringUtils::StartsWithNoCase(item->GetPath(), ADDONS::ROOT) &&
-          (profileManager->GetCurrentProfile().canWriteDatabases() ||
-           g_passwordManager.bMasterUser))
+          (profileManager->CanWriteDatabases()))
       {
         buttons.Add(CONTEXT_BUTTON_SCAN, 13352);
       }
@@ -707,7 +704,7 @@ void CGUIWindowMusicNav::GetContextButtons(int itemNumber, CContextButtons &butt
         }
         if (item->HasVideoInfoTag() && !item->IsFolder())
         {
-          if ((profileManager->GetCurrentProfile().canWriteDatabases() || g_passwordManager.bMasterUser) && !item->IsPlugin())
+          if ((profileManager->CanWriteDatabases()) && !item->IsPlugin())
           {
             buttons.Add(CONTEXT_BUTTON_RENAME, 16105);
             buttons.Add(CONTEXT_BUTTON_DELETE, 646);

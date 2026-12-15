@@ -14,7 +14,6 @@
 #include "GUIDialogContextMenu.h"
 #include "GUIDialogMediaSource.h"
 #include "GUIDialogYesNo.h"
-#include "GUIPassword.h"
 #include "GUIUserMessages.h"
 #include "ServiceBroker.h"
 #include "URL.h"
@@ -436,7 +435,7 @@ void CGUIDialogFileBrowser::Update(const std::string &strDirectory)
                ->GetMasterProfile()
                .getLockMode() == LockMode::EVERYONE ||
        CServiceBroker::GetSettingsComponent()->GetProfileManager()->IsMasterProfile() ||
-       g_passwordManager.bMasterUser))
+       CServiceBroker::GetSettingsComponent()->GetProfileManager()->IsMasterMode()))
   { // we are in the virtual directory - add the "Add Network Location" item
     auto pItem = std::make_shared<CFileItem>(
         CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(1032));

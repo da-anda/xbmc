@@ -8051,7 +8051,7 @@ bool CVideoDatabase::GetNavCommon(const std::string& strBaseDir,
     std::string strSQL;
     Filter extFilter = filter;
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
     {
       std::string view;
       const std::string view_id{
@@ -8150,7 +8150,7 @@ bool CVideoDatabase::GetNavCommon(const std::string& strBaseDir,
     }
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
     {
       std::map<int, std::pair<std::string,int> > mapItems;
       while (!m_pDS->eof())
@@ -8531,7 +8531,7 @@ bool CVideoDatabase::GetPeopleNav(const std::string& strBaseDir,
     bool bMainArtistOnly = false;
     Filter extFilter = filter;
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
     {
       std::string view;
       const std::string view_id{
@@ -8677,7 +8677,7 @@ bool CVideoDatabase::GetPeopleNav(const std::string& strBaseDir,
     }
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
     {
       std::map<int, CActor> mapActors;
 
@@ -8806,7 +8806,7 @@ bool CVideoDatabase::GetYearsNav(const std::string& strBaseDir,
     std::string strSQL;
     Filter extFilter = filter;
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
     {
       if (idContent == VideoDbContentType::MOVIES)
       {
@@ -8859,7 +8859,7 @@ bool CVideoDatabase::GetYearsNav(const std::string& strBaseDir,
       return iRowsFound == 0;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
     {
       std::map<int, std::pair<std::string,int> > mapYears;
       while (!m_pDS->eof())
@@ -9058,7 +9058,7 @@ bool CVideoDatabase::GetSeasonsByWhere(const std::string& strBaseDir, const Filt
 
       if (!mapSeasons.contains(std::make_pair(showId, iSeason)) &&
           (m_profileManager.GetMasterProfile().getLockMode() == LockMode::EVERYONE ||
-           g_passwordManager.bMasterUser ||
+           m_profileManager.IsMasterMode() ||
            g_passwordManager.IsDatabasePathUnlocked(
                path, CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO))))
       {
@@ -9352,7 +9352,7 @@ bool CVideoDatabase::GetMoviesBySet(const std::string& baseDir, CFileItemList& i
 bool CVideoDatabase::IsUnlocked(const std::string& path) const
 {
   return m_profileManager.GetMasterProfile().getLockMode() == LockMode::EVERYONE ||
-         g_passwordManager.bMasterUser ||
+         m_profileManager.IsMasterMode() ||
          g_passwordManager.IsDatabasePathUnlocked(
              path, CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO));
 }
@@ -10196,7 +10196,7 @@ void CVideoDatabase::GetMovieGenresByName(const std::string& strSearch, CFileIte
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL=PrepareSQL("SELECT genre.genre_id, genre.name, path.strPath FROM genre INNER JOIN genre_link ON genre_link.genre_id = genre.genre_id INNER JOIN movie ON (genre_link.media_type='movie' = genre_link.media_id=movie.idMovie) INNER JOIN files ON files.idFile=movie.idFile INNER JOIN path ON path.idPath=files.idPath WHERE genre.name LIKE '%%%s%%'",strSearch.c_str());
     else
       strSQL=PrepareSQL("SELECT DISTINCT genre.genre_id, genre.name FROM genre INNER JOIN genre_link ON genre_link.genre_id=genre.genre_id WHERE genre_link.media_type='movie' AND name LIKE '%%%s%%'", strSearch.c_str());
@@ -10205,7 +10205,7 @@ void CVideoDatabase::GetMovieGenresByName(const std::string& strSearch, CFileIte
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10240,7 +10240,7 @@ void CVideoDatabase::GetMovieCountriesByName(const std::string& strSearch, CFile
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL=PrepareSQL("SELECT country.country_id, country.name, path.strPath FROM country INNER JOIN country_link ON country_link.country_id=country.country_id INNER JOIN movie ON country_link.media_id=movie.idMovie INNER JOIN files ON files.idFile=movie.idFile INNER JOIN path ON path.idPath=files.idPath WHERE country_link.media_type='movie' AND country.name LIKE '%%%s%%'", strSearch.c_str());
     else
       strSQL=PrepareSQL("SELECT DISTINCT country.country_id, country.name FROM country INNER JOIN country_link ON country_link.country_id=country.country_id WHERE country_link.media_type='movie' AND name like '%%%s%%'", strSearch.c_str());
@@ -10249,7 +10249,7 @@ void CVideoDatabase::GetMovieCountriesByName(const std::string& strSearch, CFile
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10284,7 +10284,7 @@ void CVideoDatabase::GetTvShowGenresByName(const std::string& strSearch, CFileIt
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL=PrepareSQL("SELECT genre.genre_id, genre.name, path.strPath FROM genre INNER JOIN genre_link ON genre_link.genre_id=genre.genre_id INNER JOIN tvshow ON genre_link.media_id=tvshow.idShow INNER JOIN tvshowlinkpath ON tvshowlinkpath.idShow=tvshow.idShow INNER JOIN path ON path.idPath=tvshowlinkpath.idPath WHERE genre_link.media_type='tvshow' AND genre.name LIKE '%%%s%%'", strSearch.c_str());
     else
       strSQL=PrepareSQL("SELECT DISTINCT genre.genre_id, genre.name FROM genre INNER JOIN genre_link ON genre_link.genre_id=genre.genre_id WHERE genre_link.media_type='tvshow' AND name LIKE '%%%s%%'", strSearch.c_str());
@@ -10293,7 +10293,7 @@ void CVideoDatabase::GetTvShowGenresByName(const std::string& strSearch, CFileIt
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10328,7 +10328,7 @@ void CVideoDatabase::GetMovieActorsByName(const std::string& strSearch, CFileIte
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL=PrepareSQL("SELECT actor.actor_id, actor.name, path.strPath FROM actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id INNER JOIN movie ON actor_link.media_id=movie.idMovie INNER JOIN files ON files.idFile=movie.idFile INNER JOIN path ON path.idPath=files.idPath WHERE actor_link.media_type='movie' AND actor.name LIKE '%%%s%%'", strSearch.c_str());
     else
       strSQL=PrepareSQL("SELECT DISTINCT actor.actor_id, actor.name FROM actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id INNER JOIN movie ON actor_link.media_id=movie.idMovie WHERE actor_link.media_type='movie' AND actor.name LIKE '%%%s%%'", strSearch.c_str());
@@ -10337,7 +10337,7 @@ void CVideoDatabase::GetMovieActorsByName(const std::string& strSearch, CFileIte
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10372,7 +10372,7 @@ void CVideoDatabase::GetTvShowsActorsByName(const std::string& strSearch, CFileI
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL=PrepareSQL("SELECT actor.actor_id, actor.name, path.strPath FROM actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id INNER JOIN tvshow ON actor_link.media_id=tvshow.idShow INNER JOIN tvshowlinkpath ON tvshowlinkpath.idPath=tvshow.idShow INNER JOIN path ON path.idPath=tvshowlinkpath.idPath WHERE actor_link.media_type='tvshow' AND actor.name LIKE '%%%s%%'", strSearch.c_str());
     else
       strSQL=PrepareSQL("SELECT DISTINCT actor.actor_id, actor.name FROM actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id INNER JOIN tvshow ON actor_link.media_id=tvshow.idShow WHERE actor_link.media_type='tvshow' AND actor.name LIKE '%%%s%%'",strSearch.c_str());
@@ -10381,7 +10381,7 @@ void CVideoDatabase::GetTvShowsActorsByName(const std::string& strSearch, CFileI
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10419,7 +10419,7 @@ void CVideoDatabase::GetMusicVideoArtistsByName(const std::string& strSearch, CF
     if (!strSearch.empty())
       strLike = "and actor.name like '%%%s%%'";
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL=PrepareSQL("SELECT actor.actor_id, actor.name, path.strPath FROM actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id INNER JOIN musicvideo ON actor_link.media_id=musicvideo.idMVideo INNER JOIN files ON files.idFile=musicvideo.idFile INNER JOIN path ON path.idPath=files.idPath WHERE actor_link.media_type='musicvideo' "+strLike, strSearch.c_str());
     else
       strSQL=PrepareSQL("SELECT DISTINCT actor.actor_id, actor.name from actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id WHERE actor_link.media_type='musicvideo' "+strLike,strSearch.c_str());
@@ -10428,7 +10428,7 @@ void CVideoDatabase::GetMusicVideoArtistsByName(const std::string& strSearch, CF
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10463,7 +10463,7 @@ void CVideoDatabase::GetMusicVideoGenresByName(const std::string& strSearch, CFi
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL=PrepareSQL("SELECT genre.genre_id, genre.name, path.strPath FROM genre INNER JOIN genre_link ON genre_link.genre_id=genre.genre_id INNER JOIN musicvideo ON genre_link.media_id=musicvideo.idMVideo INNER JOIN files ON files.idFile=musicvideo.idFile INNER JOIN path ON path.idPath=files.idPath WHERE genre_link.media_type='musicvideo' AND genre.name LIKE '%%%s%%'", strSearch.c_str());
     else
       strSQL=PrepareSQL("SELECT DISTINCT genre.genre_id, genre.name FROM genre INNER JOIN genre_link ON genre_link.genre_id=genre.genre_id WHERE genre_link.media_type='musicvideo' AND genre.name LIKE '%%%s%%'", strSearch.c_str());
@@ -10472,7 +10472,7 @@ void CVideoDatabase::GetMusicVideoGenresByName(const std::string& strSearch, CFi
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10531,7 +10531,7 @@ void CVideoDatabase::GetMusicVideoAlbumsByName(const std::string& strSearch, CFi
       }
 
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv(2).get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10566,7 +10566,7 @@ void CVideoDatabase::GetMusicVideosByAlbum(const std::string& strSearch, CFileIt
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT musicvideo.idMVideo, musicvideo.c%02d,musicvideo.c%02d, path.strPath FROM musicvideo INNER JOIN files ON files.idFile=musicvideo.idFile INNER JOIN path ON path.idPath=files.idPath WHERE musicvideo.c%02d LIKE '%%%s%%'", VIDEODB_ID_MUSICVIDEO_ALBUM, VIDEODB_ID_MUSICVIDEO_TITLE, VIDEODB_ID_MUSICVIDEO_ALBUM, strSearch.c_str());
     else
       strSQL = PrepareSQL("select musicvideo.idMVideo,musicvideo.c%02d,musicvideo.c%02d from musicvideo where musicvideo.c%02d like '%%%s%%'",VIDEODB_ID_MUSICVIDEO_ALBUM,VIDEODB_ID_MUSICVIDEO_TITLE,VIDEODB_ID_MUSICVIDEO_ALBUM,strSearch.c_str());
@@ -10575,7 +10575,7 @@ void CVideoDatabase::GetMusicVideosByAlbum(const std::string& strSearch, CFileIt
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10705,7 +10705,7 @@ int CVideoDatabase::GetMatchingMusicVideo(const std::string& strArtist, const st
     if (strAlbum.empty() && strTitle.empty())
     { // we want to return matching artists only
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         strSQL=PrepareSQL("SELECT DISTINCT actor.actor_id, path.strPath FROM actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id INNER JOIN musicvideo ON actor_link.media_id=musicvideo.idMVideo INNER JOIN files ON files.idFile=musicvideo.idFile INNER JOIN path ON path.idPath=files.idPath WHERE actor_link.media_type='musicvideo' AND actor.name like '%s'", strArtist.c_str());
       else
         strSQL=PrepareSQL("SELECT DISTINCT actor.actor_id FROM actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id WHERE actor_link.media_type='musicvideo' AND actor.name LIKE '%s'", strArtist.c_str());
@@ -10713,7 +10713,7 @@ int CVideoDatabase::GetMatchingMusicVideo(const std::string& strArtist, const st
     else
     { // we want to return the matching musicvideo
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         strSQL = PrepareSQL("SELECT musicvideo.idMVideo FROM actor INNER JOIN actor_link ON actor_link.actor_id=actor.actor_id INNER JOIN musicvideo ON actor_link.media_id=musicvideo.idMVideo INNER JOIN files ON files.idFile=musicvideo.idFile INNER JOIN path ON path.idPath=files.idPath WHERE actor_link.media_type='musicvideo' AND musicvideo.c%02d LIKE '%s' AND musicvideo.c%02d LIKE '%s' AND actor.name LIKE '%s'", VIDEODB_ID_MUSICVIDEO_ALBUM, strAlbum.c_str(), VIDEODB_ID_MUSICVIDEO_TITLE, strTitle.c_str(), strArtist.c_str());
       else
         strSQL = PrepareSQL("select musicvideo.idMVideo from musicvideo join actor_link on actor_link.media_id=musicvideo.idMVideo AND actor_link.media_type='musicvideo' join actor on actor.actor_id=actor_link.actor_id where musicvideo.c%02d like '%s' and musicvideo.c%02d like '%s' and actor.name like '%s'",VIDEODB_ID_MUSICVIDEO_ALBUM,strAlbum.c_str(),VIDEODB_ID_MUSICVIDEO_TITLE,strTitle.c_str(),strArtist.c_str());
@@ -10724,7 +10724,7 @@ int CVideoDatabase::GetMatchingMusicVideo(const std::string& strArtist, const st
       return -1;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
               CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
       {
@@ -10755,7 +10755,7 @@ void CVideoDatabase::GetMoviesByName(const std::string& strSearch, CFileItemList
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT movie.idMovie, movie.c%02d, movie.c%02d, "
                           "movie.c%02d LIKE '%%%s%%', path.strPath, movie.idSet FROM movie "
                           "INNER JOIN files ON files.idFile=movie.idFile INNER JOIN path ON "
@@ -10776,7 +10776,7 @@ void CVideoDatabase::GetMoviesByName(const std::string& strSearch, CFileItemList
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10827,7 +10827,7 @@ void CVideoDatabase::GetTvShowsByName(const std::string& strSearch, CFileItemLis
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT tvshow.idShow, tvshow.c%02d, path.strPath FROM tvshow INNER JOIN tvshowlinkpath ON tvshowlinkpath.idShow=tvshow.idShow INNER JOIN path ON path.idPath=tvshowlinkpath.idPath WHERE tvshow.c%02d LIKE '%%%s%%'", VIDEODB_ID_TV_TITLE, VIDEODB_ID_TV_TITLE, strSearch.c_str());
     else
       strSQL = PrepareSQL("select tvshow.idShow,tvshow.c%02d from tvshow where tvshow.c%02d like '%%%s%%'",VIDEODB_ID_TV_TITLE,VIDEODB_ID_TV_TITLE,strSearch.c_str());
@@ -10836,7 +10836,7 @@ void CVideoDatabase::GetTvShowsByName(const std::string& strSearch, CFileItemLis
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10874,7 +10874,7 @@ void CVideoDatabase::GetEpisodesByName(const std::string& strSearch, CFileItemLi
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT episode.idEpisode, episode.c%02d, episode.c%02d, episode.idShow, tvshow.c%02d, path.strPath FROM episode INNER JOIN tvshow ON tvshow.idShow=episode.idShow INNER JOIN files ON files.idFile=episode.idFile INNER JOIN path ON path.idPath=files.idPath WHERE episode.c%02d LIKE '%%%s%%'", VIDEODB_ID_EPISODE_TITLE, VIDEODB_ID_EPISODE_SEASON, VIDEODB_ID_TV_TITLE, VIDEODB_ID_EPISODE_TITLE, strSearch.c_str());
     else
       strSQL = PrepareSQL("SELECT episode.idEpisode, episode.c%02d, episode.c%02d, episode.idShow, tvshow.c%02d FROM episode INNER JOIN tvshow ON tvshow.idShow=episode.idShow WHERE episode.c%02d like '%%%s%%'", VIDEODB_ID_EPISODE_TITLE, VIDEODB_ID_EPISODE_SEASON, VIDEODB_ID_TV_TITLE, VIDEODB_ID_EPISODE_TITLE, strSearch.c_str());
@@ -10883,7 +10883,7 @@ void CVideoDatabase::GetEpisodesByName(const std::string& strSearch, CFileItemLi
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10921,7 +10921,7 @@ void CVideoDatabase::GetMusicVideosByName(const std::string& strSearch, CFileIte
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT musicvideo.idMVideo, musicvideo.c%02d, path.strPath FROM musicvideo INNER JOIN files ON files.idFile=musicvideo.idFile INNER JOIN path ON path.idPath=files.idPath WHERE musicvideo.c%02d LIKE '%%%s%%'", VIDEODB_ID_MUSICVIDEO_TITLE, VIDEODB_ID_MUSICVIDEO_TITLE, strSearch.c_str());
     else
       strSQL = PrepareSQL("select musicvideo.idMVideo,musicvideo.c%02d from musicvideo where musicvideo.c%02d like '%%%s%%'",VIDEODB_ID_MUSICVIDEO_TITLE,VIDEODB_ID_MUSICVIDEO_TITLE,strSearch.c_str());
@@ -10930,7 +10930,7 @@ void CVideoDatabase::GetMusicVideosByName(const std::string& strSearch, CFileIte
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -10995,7 +10995,7 @@ void CVideoDatabase::GetEpisodesByPlot(const std::string& strSearch, CFileItemLi
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT episode.idEpisode, episode.c%02d, episode.c%02d, episode.idShow, tvshow.c%02d, path.strPath FROM episode INNER JOIN tvshow ON tvshow.idShow=episode.idShow INNER JOIN files ON files.idFile=episode.idFile INNER JOIN path ON path.idPath=files.idPath WHERE episode.c%02d LIKE '%%%s%%'", VIDEODB_ID_EPISODE_TITLE, VIDEODB_ID_EPISODE_SEASON, VIDEODB_ID_TV_TITLE, VIDEODB_ID_EPISODE_PLOT, strSearch.c_str());
     else
       strSQL = PrepareSQL("SELECT episode.idEpisode, episode.c%02d, episode.c%02d, episode.idShow, tvshow.c%02d FROM episode INNER JOIN tvshow ON tvshow.idShow=episode.idShow WHERE episode.c%02d LIKE '%%%s%%'", VIDEODB_ID_EPISODE_TITLE, VIDEODB_ID_EPISODE_SEASON, VIDEODB_ID_TV_TITLE, VIDEODB_ID_EPISODE_PLOT, strSearch.c_str());
@@ -11004,7 +11004,7 @@ void CVideoDatabase::GetEpisodesByPlot(const std::string& strSearch, CFileItemLi
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -11042,7 +11042,7 @@ void CVideoDatabase::GetMoviesByPlot(const std::string& strSearch, CFileItemList
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("select movie.idMovie, movie.c%02d, path.strPath FROM movie INNER JOIN files ON files.idFile=movie.idFile INNER JOIN path ON path.idPath=files.idPath WHERE movie.c%02d LIKE '%%%s%%' OR movie.c%02d LIKE '%%%s%%' OR movie.c%02d LIKE '%%%s%%'", VIDEODB_ID_TITLE,VIDEODB_ID_PLOT, strSearch.c_str(), VIDEODB_ID_PLOTOUTLINE, strSearch.c_str(), VIDEODB_ID_TAGLINE,strSearch.c_str());
     else
       strSQL = PrepareSQL("SELECT movie.idMovie, movie.c%02d FROM movie WHERE (movie.c%02d LIKE '%%%s%%' OR movie.c%02d LIKE '%%%s%%' OR movie.c%02d LIKE '%%%s%%')", VIDEODB_ID_TITLE, VIDEODB_ID_PLOT, strSearch.c_str(), VIDEODB_ID_PLOTOUTLINE, strSearch.c_str(), VIDEODB_ID_TAGLINE, strSearch.c_str());
@@ -11052,7 +11052,7 @@ void CVideoDatabase::GetMoviesByPlot(const std::string& strSearch, CFileItemList
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv(2).get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -11090,7 +11090,7 @@ void CVideoDatabase::GetMovieDirectorsByName(const std::string& strSearch, CFile
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT DISTINCT director_link.actor_id, actor.name, path.strPath FROM movie INNER JOIN director_link ON (director_link.media_id=movie.idMovie AND director_link.media_type='movie') INNER JOIN actor ON actor.actor_id=director_link.actor_id INNER JOIN files ON files.idFile=movie.idFile INNER JOIN path ON path.idPath=files.idPath WHERE actor.name LIKE '%%%s%%'", strSearch.c_str());
     else
       strSQL = PrepareSQL("SELECT DISTINCT director_link.actor_id, actor.name FROM actor INNER JOIN director_link ON director_link.actor_id=actor.actor_id INNER JOIN movie ON director_link.media_id=movie.idMovie WHERE director_link.media_type='movie' AND actor.name like '%%%s%%'", strSearch.c_str());
@@ -11100,7 +11100,7 @@ void CVideoDatabase::GetMovieDirectorsByName(const std::string& strSearch, CFile
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -11136,7 +11136,7 @@ void CVideoDatabase::GetTvShowsDirectorsByName(const std::string& strSearch, CFi
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT DISTINCT director_link.actor_id, actor.name, path.strPath FROM actor INNER JOIN director_link ON director_link.actor_id=actor.actor_id INNER JOIN tvshow ON director_link.media_id=tvshow.idShow INNER JOIN tvshowlinkpath ON tvshowlinkpath.idShow=tvshow.idShow INNER JOIN path ON path.idPath=tvshowlinkpath.idPath WHERE director_link.media_type='tvshow' AND actor.name LIKE '%%%s%%'", strSearch.c_str());
     else
       strSQL = PrepareSQL("SELECT DISTINCT director_link.actor_id, actor.name FROM actor INNER JOIN director_link ON director_link.actor_id=actor.actor_id INNER JOIN tvshow ON director_link.media_id=tvshow.idShow WHERE director_link.media_type='tvshow' AND actor.name LIKE '%%%s%%'", strSearch.c_str());
@@ -11146,7 +11146,7 @@ void CVideoDatabase::GetTvShowsDirectorsByName(const std::string& strSearch, CFi
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -11183,7 +11183,7 @@ void CVideoDatabase::GetMusicVideoDirectorsByName(const std::string& strSearch, 
       return;
 
     if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-        !g_passwordManager.bMasterUser)
+        !m_profileManager.IsMasterMode())
       strSQL = PrepareSQL("SELECT DISTINCT director_link.actor_id, actor.name, path.strPath FROM actor INNER JOIN director_link ON director_link.actor_id=actor.actor_id INNER JOIN musicvideo ON director_link.media_id=musicvideo.idMVideo INNER JOIN files ON files.idFile=musicvideo.idFile INNER JOIN path ON path.idPath=files.idPath WHERE director_link.media_type='musicvideo' AND actor.name LIKE '%%%s%%'", strSearch.c_str());
     else
       strSQL = PrepareSQL("SELECT DISTINCT director_link.actor_id, actor.name FROM actor INNER JOIN director_link ON director_link.actor_id=actor.actor_id INNER JOIN musicvideo ON director_link.media_id=musicvideo.idMVideo WHERE director_link.media_type='musicvideo' AND actor.name LIKE '%%%s%%'", strSearch.c_str());
@@ -11193,7 +11193,7 @@ void CVideoDatabase::GetMusicVideoDirectorsByName(const std::string& strSearch, 
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(m_pDS->fv("path.strPath").get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
         {
@@ -11258,7 +11258,7 @@ void CVideoDatabase::GetMovieExtrasByName(const std::string& name, CFileItemList
     while (!m_pDS->eof())
     {
       if (m_profileManager.GetMasterProfile().getLockMode() != LockMode::EVERYONE &&
-          !g_passwordManager.bMasterUser)
+          !m_profileManager.IsMasterMode())
         if (!g_passwordManager.IsDatabasePathUnlocked(
                 m_pDS->fv(idxPath).get_asString(),
                 CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO)))
