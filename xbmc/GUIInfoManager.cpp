@@ -4996,8 +4996,80 @@ constexpr std::array<InfoMap, 33> retroplayer = {{
 ///     @skinning_v17 **[New Infolabel]** \link Container_ShowTitle `Container.ShowTitle`\endlink
 ///     <p>
 ///   }
+///   \table_row3{   <b>`Container.ContentType`</b>,
+///                  \anchor Container_ContentType
+///                  _string_,
+///     @return The content type of the section a listing of library backends belongs to\, such as `movies`\, `tvshows`\, `music` or a custom one (`x-...`)\, also for a listing about one item\, such as the variants of a movie. Empty for other listings.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_ContentType `Container.ContentType`\endlink
+///     <p>
+///   }
+///   \table_row3{   <b>`Container.Kind`</b>,
+///                  \anchor Container_Kind
+///                  _string_,
+///     @return What a listing of library backends lists: a media type (`movie`\, `tvshow`\, `album`\, ...)\, or a facet (`genre`\, `year`\, `person`\, `role`\, `variant`). Empty for other listings.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_Kind `Container.Kind`\endlink
+///     <p>
+///   }
+///   \table_row3{   <b>`Container.KindSubtype`</b>,
+///                  \anchor Container_KindSubtype
+///                  _string_,
+///     @return The name below the facet a listing of library backends lists: the role of people (`director`)\, the type of variant labels (`edition`). Empty otherwise.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_KindSubtype `Container.KindSubtype`\endlink
+///     <p>
+///   }
+///   \table_row3{   <b>`Container.NodeType`</b>,
+///                  \anchor Container_NodeType
+///                  _string_,
+///     @return The node a listing of library backends is about: the type of an item whose children or variants are listed (`tvshow`\, `movie`)\, or the facet of a value narrowing the listing (`genre`\, `variant`). Empty for none.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_NodeType `Container.NodeType`\endlink
+///     <p>
+///   }
+///   \table_row3{   <b>`Container.NodeTitle`</b>,
+///                  \anchor Container_NodeTitle
+///                  _string_,
+///     @return The title of the node a listing of library backends is about\, such as the show of its seasons or the edition of its variants. Empty for none.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_NodeTitle `Container.NodeTitle`\endlink
+///     <p>
+///   }
+///   \table_row3{   <b>`Container.NodePath`</b>,
+///                  \anchor Container_NodePath
+///                  _string_,
+///     @return The identity path of the item a listing of library backends is about. Empty for none\, and for a value.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_NodePath `Container.NodePath`\endlink
+///     <p>
+///   }
+///   \table_row3{   <b>`Container.Backend`</b>,
+///                  \anchor Container_Backend
+///                  _string_,
+///     @return The library backend of a listing\, as `<provider>/<instance>`. Empty for a combined listing of every backend and for other listings.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_Backend `Container.Backend`\endlink
+///     <p>
+///   }
+///   \table_row3{   <b>`Container.BackendName`</b>,
+///                  \anchor Container_BackendName
+///                  _string_,
+///     @return The name of the library backend of a listing\, as `ListItem.BackendName` names it for an item.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_BackendName `Container.BackendName`\endlink
+///     <p>
+///   }
+///   \table_row3{   <b>`Container.BackendIcon`</b>,
+///                  \anchor Container_BackendIcon
+///                  _string_,
+///     @return The icon of the library backend of a listing\, as `ListItem.BackendIcon`.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_BackendIcon `Container.BackendIcon`\endlink
+///     <p>
+///   }
 // clang-format off
-constexpr std::array<InfoMap, 19> mediacontainer = {{
+constexpr std::array<InfoMap, 28> mediacontainer = {{
     {"hasfiles",          CONTAINER_HASFILES},
     {"hasfolders",        CONTAINER_HASFOLDERS},
     {"isstacked",         CONTAINER_STACKED},
@@ -5017,6 +5089,15 @@ constexpr std::array<InfoMap, 19> mediacontainer = {{
     {"filtered",          CONTAINER_FILTERED},
     {"showplot",          CONTAINER_SHOWPLOT},
     {"showtitle",         CONTAINER_SHOWTITLE},
+    {"contenttype",       CONTAINER_CONTENT_TYPE},
+    {"kind",              CONTAINER_KIND},
+    {"kindsubtype",       CONTAINER_KIND_SUBTYPE},
+    {"nodetype",          CONTAINER_NODE_TYPE},
+    {"nodetitle",         CONTAINER_NODE_TITLE},
+    {"nodepath",          CONTAINER_NODE_PATH},
+    {"backend",           CONTAINER_BACKEND},
+    {"backendname",       CONTAINER_BACKEND_NAME},
+    {"backendicon",       CONTAINER_BACKEND_ICON},
 }};
 // clang-format on
 

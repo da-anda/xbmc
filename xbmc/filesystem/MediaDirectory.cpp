@@ -265,6 +265,48 @@ void ShowNodeOf(const MEDIA::ItemReference& node, CFileItemList& items)
     items.SetProperty("showplot", tag.m_strPlot);
 }
 
+/*!
+ * \brief Tells skins what a listing is, in the abstraction's terms (CMediaPath::LISTING_PROPERTY):
+ * the content type it belongs to, the kind it lists, the node it is about and its backend. Named
+ * after its node already (NameAfterNode()).
+ */
+void DescribeListing(const CMediaPath& path, CFileItemList& items)
+{
+  namespace PROPERTY = LIBRARIES::LISTING_PROPERTY;
+  const MEDIA::MediaType itemType{MEDIA::MediaType::Of(path.GetType())};
+  items.SetProperty(
+      PROPERTY::CONTENT_TYPE,
+      std::string{path.GetSection().empty() ? CMediaPath::SectionOf(itemType) : path.GetSection()});
+  items.SetProperty(PROPERTY::BACKEND, path.GetBackend());
+
+  const std::optional<LIBRARIES::ListRequest> request{path.ToRequest()};
+  if (path.ListsVariantLabelTypes())
+    items.SetProperty(PROPERTY::KIND,
+                      CMediaPath::NameOfKind(LIBRARIES::Kind{LIBRARIES::Facet::VARIANT}));
+  else if (request)
+  {
+    items.SetProperty(PROPERTY::KIND, CMediaPath::NameOfKind(request->kind));
+    items.SetProperty(PROPERTY::KIND_SUBTYPE, request->kind.subtype);
+  }
+
+  // The node: an item whose children or variants are listed, or the value narrowing the listing
+  std::optional<LIBRARIES::Node> node;
+  if (path.GetLevel() == CMediaPath::Level::ITEM)
+    node = LIBRARIES::Node{{path.GetBackend(), itemType, path.GetId()}, LIBRARIES::Kind{itemType}};
+  else if (request && request->parent)
+    node = request->parent;
+  if (!node)
+    return;
+  const MEDIA::ItemReference& reference{node->reference};
+  const bool identity{node->kind.facet == LIBRARIES::Facet::NONE &&
+                      CMediaPath::HasIdentityPath(reference.type) && !reference.backend.empty()};
+  items.SetProperty(PROPERTY::NODE_TYPE, CMediaPath::NameOfKind(node->kind));
+  items.SetProperty(PROPERTY::NODE_TITLE, items.GetLabel());
+  if (identity)
+    items.SetProperty(PROPERTY::NODE_PATH,
+                      CMediaPath::IdentityPath(reference, CMediaPath::HasChildren(reference.type)));
+}
+
 //! The request a path's listing makes, narrowed by \p query if the path has a filter
 std::optional<LIBRARIES::ListRequest> RequestOf(const CMediaPath& path, MEDIA::CLibraryQuery& query)
 {
@@ -414,6 +456,7 @@ bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
   items.SetContent(ContentOf(request->kind, request->of));
   ShowVariantsOfLabel(items, *request);
   NameAfterNode(path, items);
+  DescribeListing(path, items);
   return true;
 }
 /*!
@@ -516,6 +559,7 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
       AddFolder(items, path->VariantLabelTypePath(type),
                 label ? Localized(label) : std::string{type});
     }
+    DescribeListing(*path, items);
     return true;
   }
 
@@ -608,6 +652,7 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
         }
         items.SetContent(VariantsContentOf(MEDIA::MediaType::Of(path->GetType())));
       }
+      DescribeListing(*path, items);
       return true;
     }
 

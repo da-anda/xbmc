@@ -810,3 +810,40 @@ TEST_F(TestMediaDirectoryVariants, ACombinedLabelListsTheVariantsWithIt)
                 "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc"}),
             Paths(items));
 }
+
+TEST_F(TestMediaDirectoryVariants, AListingTellsWhatItIsInTheAbstractionsTerms)
+{
+  namespace PROPERTY = LIBRARIES::LISTING_PROPERTY;
+  ListMovieWithVariants();
+  const auto describe{
+      [](const CFileItemList& items)
+      {
+        std::vector<std::string> values;
+        for (const char* property :
+             {PROPERTY::CONTENT_TYPE, PROPERTY::KIND, PROPERTY::KIND_SUBTYPE, PROPERTY::NODE_TYPE,
+              PROPERTY::NODE_TITLE, PROPERTY::NODE_PATH, PROPERTY::BACKEND})
+          values.push_back(items.GetProperty(property).asString());
+        return values;
+      }};
+
+  CFileItemList variants;
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/items/movie/m1/variants/", variants));
+  EXPECT_EQ((std::vector<std::string>{"movies", "movie", "", "movie", "m1",
+                                      "media://backends/library.backend.fake/srv1/items/movie/m1",
+                                      BACKEND}),
+            describe(variants))
+      << "a movie's variants: of the movies, about the movie";
+
+  CFileItemList editions;
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/movies/variant/edition/", editions));
+  EXPECT_EQ((std::vector<std::string>{"movies", "variant", "edition", "", "", "", BACKEND}),
+            describe(editions));
+
+  CFileItemList cuts;
+  ASSERT_TRUE(List("media://movies/variant/edition/Director%27s%20Cut/", cuts));
+  EXPECT_EQ((std::vector<std::string>{"movies", "movie", "", "variant", "Director's Cut", "", ""}),
+            describe(cuts))
+      << "combined: no backend; about a value, which has no identity path";
+}

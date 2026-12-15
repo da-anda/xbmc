@@ -409,6 +409,24 @@ std::optional<std::pair<std::string, std::string>> CMediaPath::SplitArtPath(std:
   return std::pair{segments[0] + "/" + segments[1], std::string{path}};
 }
 
+std::string CMediaPath::NameOfKind(const Kind& kind)
+{
+  switch (kind.facet)
+  {
+    case Facet::PERSON:
+      return "person";
+    case Facet::YEAR:
+      return std::string{LISTING_KIND::YEAR};
+    case Facet::ROLE:
+      return std::string{LISTING_KIND::ROLE};
+    case Facet::VARIANT:
+      return std::string{LISTING_KIND::VARIANT};
+    case Facet::NONE:
+      break;
+  }
+  return MEDIA::NameOf(kind.type);
+}
+
 bool CMediaPath::HasIdentityPath(MEDIA::TYPE type)
 {
   switch (type)
