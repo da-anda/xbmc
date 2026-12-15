@@ -17,6 +17,7 @@
 #include "library/AddonBackend.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
@@ -182,6 +183,8 @@ public:
           return false;
         for (const auto& item : call->GetItems())
           items.Add(item);
+        if (const std::optional<int> total{call->GetTotal()})
+          KODI::LIBRARIES::SetTotal(items, *total);
         return true;
       }
       if (!IsConnected() || m_quitting)
@@ -642,6 +645,12 @@ void Item::setDefaultVariant(bool isDefault)
   KODI::LIBRARIES::SetDefaultVariant(*m_item, isDefault);
 }
 
+void Item::setTotal(int total)
+{
+  if (total >= 0)
+    KODI::LIBRARIES::SetTotal(*m_item, total);
+}
+
 xbmc::InfoTagVideo* Item::getVideoInfoTag()
 {
   return new xbmc::InfoTagVideo(m_item->GetVideoInfoTag(), true);
@@ -759,10 +768,17 @@ void ListRequest::addItem(const Item* item)
   }
 }
 
+void ListRequest::setTotal(int total)
+{
+  if (total >= 0)
+    m_total = total;
+}
+
 void ListRequest::refuse()
 {
   m_refused = true;
   m_items.clear();
+  m_total.reset();
 }
 
 void ListRequest::Finish(Result result)
