@@ -304,8 +304,7 @@ void CGUIDialogVideoInfo::OnInitWindow()
 
   const std::shared_ptr<CProfileManager> profileManager =
       CServiceBroker::GetSettingsComponent()->GetProfileManager();
-  const bool userCanWrite =
-      profileManager->GetCurrentProfile().canWriteDatabases() || g_passwordManager.bMasterUser;
+  const bool userCanWrite = profileManager->CanWriteDatabases();
 
   UpdateRefreshButton();
 
