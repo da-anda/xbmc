@@ -17,6 +17,7 @@
 #include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "library/PlaybackOption.h"
 #include "media/LibraryItemReference.h"
@@ -24,6 +25,8 @@
 #include "media/LibraryQuery.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
+#include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 #include "utils/ArtTypes.h"
 #include "utils/DefaultArt.h"
 #include "utils/ItemProperties.h"
@@ -77,6 +80,49 @@ std::string ContentOf(const LIBRARIES::Kind& kind)
 }
 
 /*!
+ * \brief Gives a node with an identity its path: a variant its variant's identity path, an item
+ * with variants a hybrid folder (opened, it lists its variants; played, its own source, that of its
+ * default variant), any other node its identity path.
+ */
+void SetIdentityPath(CFileItem& item, const MEDIA::ItemReference& reference)
+{
+  item.SetDynPath({});
+  if (const std::optional<std::string> of{LIBRARIES::VariantOf(item)})
+  {
+    item.SetFolder(false);
+    item.SetPath(CMediaPath::VariantPath({reference.backend, reference.type, *of}, reference.id));
+    return;
+  }
+  const bool folder{CMediaPath::HasChildren(reference.type)};
+  if (!folder && LIBRARIES::HasVariants(item))
+  {
+    item.SetFolder(true);
+    item.SetProperty(ITEM::PROPERTY::IS_HYBRID_FOLDER, true);
+    item.SetPath(CMediaPath::VariantsPath(reference));
+    item.SetDynPath(CMediaPath::IdentityPath(reference, false));
+    return;
+  }
+  item.SetFolder(folder);
+  item.SetPath(CMediaPath::IdentityPath(reference, folder));
+}
+
+/*!
+ * \brief Whether a listing lists every variant of its items in place of the item: the playable
+ * video items of a listing, by the setting the local library's listings follow.
+ */
+bool ListsVariants(const LIBRARIES::ListRequest& request)
+{
+  if (request.kind.facet != LIBRARIES::Facet::NONE || request.kind.type != request.of ||
+      !CMediaPath::HasIdentityPath(request.of) || CMediaPath::HasChildren(request.of) ||
+      CMediaPath::GroupOf(CMediaPath::SectionOf(request.of)) != LIBRARIES::MediaGroup::VIDEO)
+    return false;
+  const auto settingsComponent{CServiceBroker::GetSettingsComponent()};
+  const std::shared_ptr<CSettings> settings{settingsComponent ? settingsComponent->GetSettings()
+                                                              : nullptr};
+  return settings && settings->GetBool(CSettings::SETTING_VIDEOLIBRARY_FLATTENVERSIONS);
+}
+
+/*!
  * \brief Gives a listed item its path. Backends set none: a value of the listed facet (a genre, a
  * year, a person in a role) gets the path below the node, any other node with an identity its
  * identity path. The database's items keep their own paths.
@@ -94,15 +140,13 @@ bool SetPath(CFileItem& item,
   if (!reference || reference->backend != backend)
     return false;
 
-  item.SetDynPath({});
   if (listed.facet == LIBRARIES::Facet::NONE && CMediaPath::HasIdentityPath(reference->type))
   {
-    const bool folder{CMediaPath::HasChildren(reference->type)};
-    item.SetFolder(folder);
-    item.SetPath(CMediaPath::IdentityPath(*reference, folder));
+    SetIdentityPath(item, *reference);
     return true;
   }
 
+  item.SetDynPath({});
   if (path.GetLevel() != CMediaPath::Level::NODE || !path.GetId().empty())
     return false;
   item.SetFolder(true);
@@ -185,7 +229,9 @@ bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFile
   std::optional<LIBRARIES::ListRequest> request{RequestOf(path, query)};
   if (!request)
     return false;
-  request->details = DetailsWantedBy(items);
+  request->details.merge(DetailsWantedBy(items));
+  if (ListsVariants(*request))
+    request->details.insert(LIBRARIES::Detail::VARIANTS);
 
   CFileItemList listed;
   if (!CServiceBroker::GetLibraryManager().ListFrom(backend, *request, listed))
@@ -236,10 +282,7 @@ bool SetCombinedPath(CFileItem& item, const CMediaPath& path, const LIBRARIES::K
   }
   if (!CMediaPath::HasIdentityPath(reference->type))
     return false;
-  const bool folder{CMediaPath::HasChildren(reference->type)};
-  item.SetDynPath({});
-  item.SetFolder(folder);
-  item.SetPath(CMediaPath::IdentityPath(*reference, folder));
+  SetIdentityPath(item, *reference);
   return true;
 }
 
@@ -275,6 +318,11 @@ std::optional<std::string> DatabasePathOf(const CMediaPath& path)
  */
 void NameAfterNode(const CMediaPath& path, CFileItemList& items)
 {
+  if (path.IsVariants())
+  {
+    ShowNodeOf({path.GetBackend(), MEDIA::MediaType::Of(path.GetType()), path.GetId()}, items);
+    return;
+  }
   const std::optional<LIBRARIES::ListRequest> request{path.ToRequest()};
   if (!request || !request->parent)
     return;
@@ -292,6 +340,8 @@ bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
   if (!request)
     return false;
   request->details = DetailsWantedBy(items);
+  if (ListsVariants(*request))
+    request->details.insert(LIBRARIES::Detail::VARIANTS);
 
   CFileItemList listed;
   if (!CServiceBroker::GetLibraryManager().List(*request, listed))
@@ -478,6 +528,15 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
       if (!ListNode(*backend, *path, items))
         return false;
       NameAfterNode(*path, items);
+      if (path->IsVariants())
+      {
+        // As the local library labels the versions of a movie
+        for (const auto& item : items)
+        {
+          if (const std::string labels{LIBRARIES::ShownLabelsOf(*item)}; !labels.empty())
+            item->SetLabel(labels);
+        }
+      }
       return true;
     }
 
@@ -495,8 +554,10 @@ bool CMediaDirectory::Resolve(CFileItem& item) const
   if (!path || path->GetLevel() != CMediaPath::Level::ITEM)
     return true;
 
+  // A variant is asked for by its own id
   const MEDIA::ItemReference reference{path->GetBackend(), MEDIA::MediaType::Of(path->GetType()),
-                                       path->GetId()};
+                                       path->GetVariant().empty() ? path->GetId()
+                                                                  : path->GetVariant()};
   const LIBRARIES::CLibraryManager& manager{CServiceBroker::GetLibraryManager()};
   std::optional<MEDIA::ItemSource> source{MEDIA::SourceOf(item)};
   if (!source)

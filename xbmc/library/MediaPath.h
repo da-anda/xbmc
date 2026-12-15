@@ -39,6 +39,9 @@ namespace KODI::LIBRARIES
  * - media://backends/<provider>/<instance>/items/<type>/<id>/within/<type>/
  *                                               the nodes of a type anywhere within a node, such
  *                                               as every episode of a TV show
+ * - media://backends/<provider>/<instance>/items/<type>/<id>/variants/[<variant id>]
+ *                                               the variants of an item, such as the editions of
+ *                                               a movie, and the identity path of one of them
  * - media://backends/<provider>/<instance>/items/<type>/<id>/artchoices/<art type>/[<folder>/]
  *                                               what the instance offers to choose from for an
  *                                               art type of a node, and its folders of more
@@ -121,6 +124,12 @@ public:
   //! \brief The path listing the nodes of a type anywhere within a node, such as a TV show's episodes.
   static std::string WithinPath(const MEDIA::ItemReference& node, const MEDIA::MediaType& type);
 
+  //! \brief The path listing the variants of an item, such as the editions of a movie.
+  static std::string VariantsPath(const MEDIA::ItemReference& item);
+
+  //! \brief The identity path of a variant of an item, by the backend's id of the variant.
+  static std::string VariantPath(const MEDIA::ItemReference& item, std::string_view variantId);
+
   std::string ToString() const;
 
   /*!
@@ -150,6 +159,10 @@ public:
   const std::string& GetArtFolder() const { return m_artFolder; }
   //! The type of the nodes listed anywhere within an item; empty for its children
   const std::string& GetWithin() const { return m_within; }
+  //! Whether the path lists the variants of an item
+  bool IsVariants() const { return m_variants && m_variant.empty(); }
+  //! The id of the variant of an item the path is the identity path of; empty for the item
+  const std::string& GetVariant() const { return m_variant; }
   const std::string& GetFilter() const { return m_filter; }
   void SetFilter(std::string filter) { m_filter = std::move(filter); }
 
@@ -177,6 +190,12 @@ public:
   //! \brief The nodes a section has, in the order they are shown.
   static std::vector<std::string_view> NodesOf(std::string_view section);
 
+  /*!
+   * \brief The types of labels the variants of a section's items have, such as "edition" and
+   * "release", in the order they are shown; none for no section.
+   */
+  static const std::vector<std::string_view>& VariantLabelTypesOf(std::string_view section);
+
   //! \brief The section items of a type are browsed in, such as "tvshows" for episodes; empty if none.
   static std::string_view SectionOf(MEDIA::TYPE type);
 
@@ -198,6 +217,8 @@ private:
   std::string m_artFolder;
   std::string m_filter;
   std::string m_within;
+  bool m_variants{false};
+  std::string m_variant;
 };
 
 } // namespace KODI::LIBRARIES

@@ -1,0 +1,65 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#pragma once
+
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+
+class CFileItem;
+class CFileItemList;
+
+namespace KODI::LIBRARIES
+{
+
+//! \brief The labels of a variant by type, such as {"edition": "Director's Cut"}.
+using VariantLabels = std::map<std::string, std::string, std::less<>>;
+
+//! \brief Whether an item has variants, as its backend tells with every listing.
+bool HasVariants(const CFileItem& item);
+void SetHasVariants(CFileItem& item, bool hasVariants);
+
+/*!
+ * \brief The id of the item a variant is of, as its backend gave it after the item in an answer
+ * asking for the variants detail; nullopt for anything else.
+ */
+std::optional<std::string> VariantOf(const CFileItem& item);
+void SetVariantOf(CFileItem& variant, const std::string& itemId);
+
+//! \brief The labels of a variant by type, as its backend gave them.
+VariantLabels LabelsOf(const CFileItem& variant);
+void SetLabels(CFileItem& variant, const VariantLabels& labels);
+
+//! \brief Whether a variant is the one its item plays.
+bool IsDefaultVariant(const CFileItem& variant);
+void SetDefaultVariant(CFileItem& variant, bool isDefault);
+
+/*!
+ * \brief Lists the variants of a backend's answer in place of their item. A variant starts as its
+ * item and takes from what its backend gave for it its reference, source, labels, art, and what
+ * its media type keeps per variant (for videos the stream details, runtime and play state). Items
+ * without variants stay as they are.
+ */
+void ListVariantsInPlace(CFileItemList& items);
+
+/*!
+ * \brief A variant's labels of the types its content type declares, joined in declared order, such
+ * as "Director's Cut · Blu-ray Remux"; empty if it has none.
+ */
+std::string ShownLabelsOf(const CFileItem& variant);
+
+/*!
+ * \brief Shows an item's variant data where skins read it: for videos, whether it has variants,
+ * and of a variant its labels of the types its content type declares, joined in declared order,
+ * and whether it is the default.
+ */
+void ShowVariantData(CFileItem& item);
+
+} // namespace KODI::LIBRARIES
