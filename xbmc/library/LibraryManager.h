@@ -184,8 +184,21 @@ public:
   static bool IsBackendItem(const CFileItem& item);
 
   /*!
+   * \brief Whether an item supports a capability: the library's rules, the same for every
+   * backend, then the item's backend. A locked profile changes nothing, an item without a backend
+   * (a value merged by name) can't be changed, a change still waiting for the backend isn't made
+   * again, and an item lists versions if it has variants. Items without a reference and the local
+   * library's are answered by the local libraries.
+   */
+  bool Can(const CFileItem& item, MEDIA::Capability capability) const;
+
+  //! \brief As Can(), for a user who may or may not write to the databases.
+  bool Can(const CFileItem& item, MEDIA::Capability capability, bool userCanWrite) const;
+
+  /*!
    * \brief Stores a change to an item of a backend with the backend.
-   * \return false if the item has no such backend, or storing failed
+   * \return false if the item has no such backend, the change isn't allowed (see Can()), or
+   * storing failed
    */
   bool UpdateItem(const CFileItem& item, const ItemChanges& changes) const;
 
@@ -245,13 +258,15 @@ public:
 
   /*!
    * \brief Asks the backend of an item to look up its information again.
-   * \return false if the item has no such backend, or the backend failed
+   * \return false if the item has no such backend, it isn't allowed (see Can()), or the backend
+   * failed
    */
   bool RefreshItem(const CFileItem& item) const;
 
   /*!
    * \brief Asks the backend of an item to remove it from its library.
-   * \return false if the item has no such backend, or the backend failed
+   * \return false if the item has no such backend, it isn't allowed (see Can()), or the backend
+   * failed
    */
   bool RemoveItem(const CFileItem& item) const;
 
@@ -264,6 +279,11 @@ public:
                   std::chrono::milliseconds after = std::chrono::milliseconds{0}) const;
 
 private:
+  //! Can(), but for a change still waiting for the backend, which a write doesn't wait for
+  bool Allows(const CFileItem& item, MEDIA::Capability capability, bool userCanWrite) const;
+  //! Whether the current profile may change the library
+  static bool UserCanWrite();
+
   //! Forgets how the servers of an add-on's backends are reached
   void ForgetAccessOfAddon(std::string_view addonId);
   std::optional<Access> AskAccess(std::string_view backend) const;

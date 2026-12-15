@@ -10,6 +10,7 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "ServiceBroker.h"
 #include "URL.h"
 #include "library/AddonBackends.h"
 #include "library/DatabaseBackend.h"
@@ -26,6 +27,8 @@
 #include "media/LibraryQueryType.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
+#include "profiles/ProfileManager.h"
+#include "settings/SettingsComponent.h"
 #include "utils/ArtTypes.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
@@ -616,11 +619,58 @@ bool CLibraryManager::IsBackendItem(const CFileItem& item)
   return reference && !reference->IsLocal();
 }
 
+bool CLibraryManager::Can(const CFileItem& item, MEDIA::Capability capability) const
+{
+  return Can(item, capability, UserCanWrite());
+}
+
+bool CLibraryManager::Can(const CFileItem& item,
+                          MEDIA::Capability capability,
+                          bool userCanWrite) const
+{
+  // Not again while a change of it waits for the backend
+  return Allows(item, capability, userCanWrite) && !IsUpdating(item, capability);
+}
+
+bool CLibraryManager::Allows(const CFileItem& item,
+                             MEDIA::Capability capability,
+                             bool userCanWrite) const
+{
+  using enum MEDIA::Capability;
+  if (item.IsParentFolder())
+    return false;
+  //! @todo Play state is stored in the locked database, so a read-only profile can't keep its
+  //! own watched state or resume points.
+  if (!userCanWrite && capability != VERSIONS_LIST && capability != EXTRAS_LIST)
+    return false;
+
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference || reference->IsLocal())
+    return MEDIA::CanLocally(item, capability);
+  if (capability == VERSIONS_LIST)
+    return HasVariants(item);
+  // A value merged by name has no backend to store a change
+  const auto backend{GetBackend(reference->backend)};
+  return backend && backend->Can(item, capability);
+}
+
+bool CLibraryManager::UserCanWrite()
+{
+  const auto settings{CServiceBroker::GetSettingsComponent()};
+  return settings && settings->GetProfileManager()->CanWriteDatabases();
+}
+
 bool CLibraryManager::UpdateItem(const CFileItem& item, const ItemChanges& changes) const
 {
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
   const auto backend{BackendOf(*this, reference)};
   if (!backend)
+    return false;
+  // A play state change is one of the item's play state, whether or not it resumes
+  std::set<MEDIA::Capability> needed{AspectsOf(changes)};
+  needed.erase(MEDIA::Capability::RESUME);
+  if (!std::ranges::all_of(needed, [this, &item](MEDIA::Capability capability)
+                           { return Allows(item, capability, UserCanWrite()); }))
     return false;
 
   // The backend knows its images by the path it gave
@@ -693,7 +743,7 @@ bool CLibraryManager::RefreshItem(const CFileItem& item) const
 {
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
   const auto backend{BackendOf(*this, reference)};
-  if (!backend)
+  if (!backend || !Allows(item, MEDIA::Capability::REFRESH, UserCanWrite()))
     return false;
   m_reports->BeginWrite(*reference, {MEDIA::Capability::REFRESH});
   if (backend->RefreshItem(*reference))
@@ -708,7 +758,7 @@ bool CLibraryManager::RemoveItem(const CFileItem& item) const
 {
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
   const auto backend{BackendOf(*this, reference)};
-  if (!backend)
+  if (!backend || !Allows(item, MEDIA::Capability::DELETE, UserCanWrite()))
     return false;
   m_reports->BeginWrite(*reference, {MEDIA::Capability::DELETE});
   if (backend->RemoveItem(*reference))

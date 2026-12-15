@@ -11,6 +11,7 @@
 #include "library/LibraryManager.h"
 #include "library/LibraryPresentation.h"
 #include "library/LibraryTotals.h"
+#include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "library/test/CachedListings.h"
 #include "library/test/FakeLibraryBackend.h"
@@ -24,6 +25,14 @@ using namespace KODI;
 using namespace KODI::LIBRARIES;
 using KODI::LIBRARIES::TEST::CCachedListings;
 using KODI::LIBRARIES::TEST::CFakeLibraryBackend;
+
+namespace
+{
+//! What the user changes of the items of the tests' backends
+const std::set<MEDIA::Capability> WRITES{
+    MEDIA::Capability::PLAY_STATE,   MEDIA::Capability::USER_RATING, MEDIA::Capability::CHOOSE_ART,
+    MEDIA::Capability::EDIT_DETAILS, MEDIA::Capability::REFRESH,     MEDIA::Capability::DELETE};
+} // namespace
 
 TEST(TestLibraryManager, RegisteringTheSameIdReplaces)
 {
@@ -397,6 +406,7 @@ TEST(TestLibraryManager, AChangeIsStoredByTheItemsBackend)
   CLibraryManager manager;
   const auto backend{std::make_shared<CFakeLibraryBackend>("library.backend.fake/srv1")};
   backend->stored = {MEDIA::Capability::PLAY_STATE};
+  backend->capabilities = WRITES;
   manager.Register(backend);
   CFileItem item{"media://backends/library.backend.fake/srv1/items/movie/m1", false};
   MEDIA::SetReference(item, {"library.backend.fake/srv1", MEDIA::TYPE::MOVIE, "m1"});
@@ -640,6 +650,7 @@ TEST(TestLibraryManager, TheBackendOffersAndStoresTheArtOfItsItems)
   backend->artTypes = {"poster", "clearlogo"};
   backend->artOptions.upload = true;
   backend->artChoices = {"http://server/poster1.jpg", "http://server/poster2.jpg"};
+  backend->capabilities = WRITES;
   manager.Register(backend);
   const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
   const CFileItem file{"/movies/a.mkv", false};
@@ -669,6 +680,7 @@ TEST(TestLibraryManager, TheBackendStoresTheTitlesOfItsItems)
 {
   CLibraryManager manager;
   const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->capabilities = WRITES;
   manager.Register(backend);
   const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
 
@@ -681,10 +693,61 @@ TEST(TestLibraryManager, TheBackendStoresTheTitlesOfItsItems)
   EXPECT_EQ("Title, New", backend->updates[0].second.sortTitle);
 }
 
+TEST(TestLibraryManager, AnswersTheLibrarysRulesBeforeAskingTheBackend)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->capabilities = {MEDIA::Capability::USER_RATING};
+  manager.Register(backend);
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+
+  EXPECT_TRUE(manager.Can(*movie, MEDIA::Capability::USER_RATING, true));
+  EXPECT_FALSE(manager.Can(*movie, MEDIA::Capability::USER_RATING, false))
+      << "a locked profile changes nothing";
+  EXPECT_FALSE(manager.Can(*movie, MEDIA::Capability::EDIT_DETAILS, true))
+      << "what the backend doesn't support";
+
+  EXPECT_FALSE(manager.Can(*movie, MEDIA::Capability::VERSIONS_LIST, true));
+  SetHasVariants(*movie, true);
+  EXPECT_TRUE(manager.Can(*movie, MEDIA::Capability::VERSIONS_LIST, false))
+      << "an item with variants lists them, also for a locked profile";
+  EXPECT_FALSE(manager.Can(*movie, MEDIA::Capability::VERSIONS_MANAGE, true))
+      << "managing versions stays with the local library";
+
+  CFileItem drama{"media://movies/genres/Drama/", true};
+  MEDIA::SetReference(drama, {"", MEDIA::TYPE::GENRE, "Drama"});
+  EXPECT_FALSE(manager.Can(drama, MEDIA::Capability::USER_RATING, true))
+      << "a value merged by name has no backend to store a change";
+}
+
+TEST(TestLibraryManager, AWriteItDoesntAllowNeverReachesTheBackend)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->capabilities = {MEDIA::Capability::PLAY_STATE};
+  manager.Register(backend);
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+
+  ItemChanges rating;
+  rating.userRating = 7;
+  EXPECT_FALSE(manager.UpdateItem(*movie, rating));
+  EXPECT_FALSE(manager.RefreshItem(*movie));
+  EXPECT_FALSE(manager.RemoveItem(*movie));
+  EXPECT_TRUE(backend->updates.empty());
+  EXPECT_TRUE(backend->refreshed.empty());
+  EXPECT_TRUE(backend->removed.empty());
+
+  ItemChanges watched;
+  watched.playCount = 1;
+  EXPECT_TRUE(manager.UpdateItem(*movie, watched));
+  EXPECT_EQ(1u, backend->updates.size());
+}
+
 TEST(TestLibraryManager, TheBackendRefreshesAndRemovesItsItems)
 {
   CLibraryManager manager;
   const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->capabilities = WRITES;
   manager.Register(backend);
   const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
   const CFileItem file{"/movies/a.mkv", false};
@@ -704,6 +767,7 @@ TEST(TestLibraryManager, AnItemIsUpdatingWhileItsChangeWaitsForTheBackend)
 {
   CLibraryManager manager;
   const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->capabilities = WRITES;
   manager.Register(backend);
   const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
   ItemChanges changes;
@@ -736,6 +800,7 @@ TEST(TestLibraryManager, ArtRelativeToTheServerGetsAPathWithoutItsAccess)
   movie->GetVideoInfoTag()->m_cast.push_back(actor);
   backend->listed = {movie};
   backend->artChoices = {"Items/m1/Images/Primary/1", "http://other/poster.jpg"};
+  backend->capabilities = WRITES;
   manager.Register(backend);
 
   const std::shared_ptr<CFileItem> listed{ListedFrom(manager, *backend, "m1")};
