@@ -32,8 +32,12 @@ public:
   bool SetItem(CFileItem* item);
   void SetAlbum(const CAlbum& album, const std::string &path);
   void SetArtist(const CArtist& artist, const std::string& path, const std::string& itemArtPath);
-  //! Shows the dialog's item as an item of a library backend, with its children
-  void SetBackendItem(const CFileItemList& children);
+  /*!
+   * \brief Shows the dialog's item as an item of a library backend, with its children, and of an
+   * album its album artist; null if it has none.
+   */
+  void SetBackendItem(const CFileItemList& children,
+                      const std::shared_ptr<CFileItem>& albumArtist = nullptr);
   bool HasUpdatedUserrating() const { return m_hasUpdatedUserrating; }
   bool HasRefreshed() const { return m_hasRefreshed; }
 
@@ -79,6 +83,7 @@ protected:
   bool m_scraperAddInfo = false;
   std::unique_ptr<CFileItemList> m_albumSongs;
   std::shared_ptr<CFileItem> m_item;
+  std::shared_ptr<CFileItem> m_backendArtist;
   std::unique_ptr<CFileItemList> m_artTypeList;
   CEvent m_event;
   std::string m_fallbackartpath;

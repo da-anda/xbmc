@@ -285,7 +285,10 @@ public:
   String getLabelType() const;
   //! The media type the listed items are, or for collections are of: "movie" for movie genres
   String getMediaType() const;
-  //! The node whose children are listed; None for the top level
+  /*!
+   * The node whose children are listed; None for the top level. For people, an item is the one
+   * they are credited on: the album artists of an album, the cast of a movie.
+   */
   Reference* getParent() const;
   /*!
    * Whether the nodes of the kind anywhere within the parent are listed, such as every episode of
