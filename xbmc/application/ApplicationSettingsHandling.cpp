@@ -23,6 +23,7 @@
 #include "filesystem/LibraryPaths.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "library/ListingCache.h"
 #include "messaging/ApplicationMessenger.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
@@ -159,6 +160,8 @@ void CApplicationSettingsHandling::OnSettingChanged(const std::shared_ptr<const 
     // Toggling flattening mode requires removal of obsolete cache files in order for the media
     // window to refresh and display according to the new mode.
     CUtil::DeleteVideoDatabaseDirectoryCache();
+    // Library backends list the variants of their items by it too
+    KODI::LIBRARIES::LISTING_CACHE::Clear({KODI::LIBRARIES::MediaGroup::VIDEO});
     CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE);
     CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(msg);
   }

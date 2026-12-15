@@ -1,0 +1,190 @@
+/*
+ *  Copyright (C) 2026 Team Kodi
+ *  This file is part of Kodi - https://kodi.tv
+ *
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSES/README.md for more information.
+ */
+
+#include "LibraryVariants.h"
+
+#include "FileItem.h"
+#include "FileItemList.h"
+#include "library/MediaPath.h"
+#include "media/LibraryItemReference.h"
+#include "utils/StringUtils.h"
+#include "utils/Variant.h"
+#include "video/VideoInfoTag.h"
+#include "video/VideoManagerTypes.h"
+
+#include <memory>
+#include <vector>
+
+namespace KODI::LIBRARIES
+{
+namespace
+{
+constexpr char PROPERTY_HAS_VARIANTS[] = "library.hasvariants";
+constexpr char PROPERTY_VARIANT_OF[] = "library.variantof";
+constexpr char PROPERTY_LABELS[] = "library.variantlabels";
+constexpr char PROPERTY_DEFAULT[] = "library.defaultvariant";
+
+/*!
+ * \brief What a video keeps per variant. Media types keep play state and streams in their own
+ * tags, so each fills its own.
+ * \todo Generic with the library model's records, which keep play state per record.
+ */
+void FillVideoOf(CFileItem& result, const CFileItem& variant)
+{
+  if (!result.HasVideoInfoTag() || !variant.HasVideoInfoTag())
+    return;
+  CVideoInfoTag& tag{*result.GetVideoInfoTag()};
+  const CVideoInfoTag& own{*variant.GetVideoInfoTag()};
+  if (own.HasStreamDetails())
+    tag.m_streamDetails = own.m_streamDetails;
+  if (own.GetDuration() > 0)
+    tag.SetDuration(static_cast<int>(own.GetDuration()));
+  tag.SetPlayCount(own.GetPlayCount());
+  tag.m_lastPlayed = own.m_lastPlayed;
+  tag.SetResumePoint(own.GetResumePoint());
+  result.SetOverlayImage(own.GetPlayCount() > 0 ? CGUIListItem::ICON_OVERLAY_WATCHED
+                                                : CGUIListItem::ICON_OVERLAY_UNWATCHED);
+}
+
+//! The variant as Kodi lists it: its item, with what the backend gave for the variant
+std::shared_ptr<CFileItem> Filled(const CFileItem& item, const CFileItem& variant)
+{
+  auto result{std::make_shared<CFileItem>(item)};
+  // The reference, the source, the labels and the mark of the variant
+  result->AppendProperties(variant);
+  SetHasVariants(*result, false);
+  for (const auto& [type, url] : variant.GetArt())
+    result->SetArt(type, url);
+  if (!variant.GetMimeType().empty())
+    result->SetMimeType(variant.GetMimeType());
+  FillVideoOf(*result, variant);
+  return result;
+}
+} // namespace
+
+bool HasVariants(const CFileItem& item)
+{
+  return item.GetProperty(PROPERTY_HAS_VARIANTS).asBoolean();
+}
+
+void SetHasVariants(CFileItem& item, bool hasVariants)
+{
+  if (hasVariants)
+    item.SetProperty(PROPERTY_HAS_VARIANTS, true);
+  else
+    item.ClearProperty(PROPERTY_HAS_VARIANTS);
+}
+
+std::optional<std::string> VariantOf(const CFileItem& item)
+{
+  if (!item.HasProperty(PROPERTY_VARIANT_OF))
+    return std::nullopt;
+  return item.GetProperty(PROPERTY_VARIANT_OF).asString();
+}
+
+void SetVariantOf(CFileItem& variant, const std::string& itemId)
+{
+  variant.SetProperty(PROPERTY_VARIANT_OF, itemId);
+}
+
+VariantLabels LabelsOf(const CFileItem& variant)
+{
+  VariantLabels labels;
+  const CVariant& property{variant.GetProperty(PROPERTY_LABELS)};
+  for (auto it = property.begin_map(); it != property.end_map(); ++it)
+    labels.emplace(it->first, it->second.asString());
+  return labels;
+}
+
+void SetLabels(CFileItem& variant, const VariantLabels& labels)
+{
+  CVariant property{CVariant::VariantTypeObject};
+  for (const auto& [type, label] : labels)
+  {
+    if (!type.empty() && !label.empty())
+      property[type] = label;
+  }
+  variant.SetProperty(PROPERTY_LABELS, property);
+}
+
+bool IsDefaultVariant(const CFileItem& variant)
+{
+  return variant.GetProperty(PROPERTY_DEFAULT).asBoolean();
+}
+
+void SetDefaultVariant(CFileItem& variant, bool isDefault)
+{
+  variant.SetProperty(PROPERTY_DEFAULT, isDefault);
+}
+
+void ListVariantsInPlace(CFileItemList& items)
+{
+  std::map<std::string, std::vector<std::shared_ptr<CFileItem>>, std::less<>> variantsOf;
+  for (const auto& item : items)
+  {
+    if (const std::optional<std::string> of{VariantOf(*item)})
+      variantsOf[*of].push_back(item);
+  }
+  if (variantsOf.empty())
+    return;
+
+  std::vector<std::shared_ptr<CFileItem>> listed;
+  for (const auto& item : items)
+  {
+    // A variant whose item isn't in the answer is left out with it
+    if (VariantOf(*item))
+      continue;
+    const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+    const auto variants{reference ? variantsOf.find(reference->id) : variantsOf.end()};
+    if (variants == variantsOf.end())
+    {
+      listed.push_back(item);
+      continue;
+    }
+    for (const auto& variant : variants->second)
+      listed.push_back(Filled(*item, *variant));
+  }
+  items.ClearItems();
+  for (const auto& item : listed)
+    items.Add(item);
+}
+
+std::string ShownLabelsOf(const CFileItem& variant)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(variant)};
+  const VariantLabels labels{LabelsOf(variant)};
+  std::vector<std::string> shown;
+  for (const std::string_view type :
+       CMediaPath::VariantLabelTypesOf(reference ? CMediaPath::SectionOf(reference->type) : ""))
+  {
+    if (const auto label{labels.find(type)}; label != labels.end())
+      shown.push_back(label->second);
+  }
+  return StringUtils::Join(shown, " · ");
+}
+
+void ShowVariantData(CFileItem& item)
+{
+  // Skins read it from the video tag; other media types show it once their skins do
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const std::string_view section{reference ? CMediaPath::SectionOf(reference->type) : ""};
+  if (CMediaPath::GroupOf(section) != MediaGroup::VIDEO)
+    return;
+  CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  tag.SetHasVideoVersions(HasVariants(item));
+  if (!VariantOf(item) && !item.HasProperty(PROPERTY_LABELS))
+    return;
+
+  const bool isDefault{IsDefaultVariant(item)};
+  tag.GetAssetInfo().SetTitle(ShownLabelsOf(item));
+  tag.GetAssetInfo().SetType(VideoAssetType::VERSION);
+  tag.GetAssetInfo().SetId(isDefault ? VIDEO_VERSION_ID_DEFAULT : -1);
+  tag.SetIsDefaultVideoVersion(isDefault);
+}
+
+} // namespace KODI::LIBRARIES

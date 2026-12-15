@@ -25,6 +25,7 @@ constexpr std::string_view CONTENT{"content"};
 constexpr std::string_view ITEMS{"items"};
 constexpr std::string_view ART_CHOICES{"artchoices"};
 constexpr std::string_view WITHIN{"within"};
+constexpr std::string_view VARIANTS{"variants"};
 constexpr std::string_view VIEWS{"views"};
 constexpr std::string_view ART{"art"};
 constexpr std::string_view TITLES{"titles"};
@@ -45,6 +46,8 @@ struct SectionInfo
   MediaGroup group;
   MEDIA::TYPE itemType;
   std::vector<NodeInfo> nodes;
+  //! The types of labels the variants of its items have, in the order they are shown
+  std::vector<std::string_view> variantLabels;
 };
 
 using enum MEDIA::TYPE;
@@ -64,7 +67,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"studios", STUDIO},
         {"countries", COUNTRY},
         {"sets", VIDEO_COLLECTION},
-        {"tags", TAG}}},
+        {"tags", TAG}},
+       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"tvshows",
        MediaGroup::VIDEO,
        TV_SHOW,
@@ -73,7 +77,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"years", NONE, Facet::YEAR},
         {"actors", PERSON, Facet::PERSON, ROLE::ACTOR},
         {"studios", STUDIO},
-        {"tags", TAG}}},
+        {"tags", TAG}},
+       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"musicvideos",
        MediaGroup::VIDEO,
        MUSIC_VIDEO,
@@ -83,7 +88,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"artists", PERSON, Facet::PERSON, ROLE::ARTIST},
         {"directors", PERSON, Facet::PERSON, ROLE::DIRECTOR},
         {"studios", STUDIO},
-        {"tags", TAG}}},
+        {"tags", TAG}},
+       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"music",
        MediaGroup::AUDIO,
        ALBUM,
@@ -92,7 +98,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"songs", SONG},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"roles", NONE, Facet::ROLE, {}, ARTIST}}},
+        {"roles", NONE, Facet::ROLE, {}, ARTIST}},
+       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
   };
   return sections;
 }
@@ -206,6 +213,13 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
       result.m_within = segments[7];
       return result;
     }
+    if (segments.size() <= 8 && segments[6] == VARIANTS)
+    {
+      result.m_variants = true;
+      if (segments.size() == 8)
+        result.m_variant = segments[7];
+      return result;
+    }
     if (segments.size() > 9 || segments.size() < 8 || segments[6] != ART_CHOICES)
       return std::nullopt;
     result.m_level = Level::ART_CHOICES;
@@ -297,6 +311,29 @@ std::string CMediaPath::WithinPath(const MEDIA::ItemReference& node, const MEDIA
   path.m_id = node.id;
   path.m_within = type.Name();
   return path.ToString();
+}
+
+std::string CMediaPath::VariantsPath(const MEDIA::ItemReference& item)
+{
+  CMediaPath path{OfBackend(item.backend)};
+  path.m_level = Level::ITEM;
+  path.m_type = MEDIA::NameOf(item.type);
+  path.m_id = item.id;
+  path.m_variants = true;
+  return path.ToString();
+}
+
+std::string CMediaPath::VariantPath(const MEDIA::ItemReference& item, std::string_view variantId)
+{
+  CMediaPath path{OfBackend(item.backend)};
+  path.m_level = Level::ITEM;
+  path.m_type = MEDIA::NameOf(item.type);
+  path.m_id = item.id;
+  path.m_variants = true;
+  path.m_variant = variantId;
+  std::string result{path.ToString()};
+  result.pop_back();
+  return result;
 }
 
 std::string CMediaPath::ArtChoicesPath(const MEDIA::ItemReference& reference,
@@ -422,6 +459,12 @@ std::string CMediaPath::ToString() const
       path += std::string{ITEMS} + "/" + Encoded(m_type) + "/" + Encoded(m_id) + "/";
       if (!m_within.empty())
         path += std::string{WITHIN} + "/" + Encoded(m_within) + "/";
+      if (m_variants)
+      {
+        path += std::string{VARIANTS} + "/";
+        if (!m_variant.empty())
+          path += Encoded(m_variant) + "/";
+      }
       if (m_level == Level::ITEM)
         break;
       path += std::string{ART_CHOICES} + "/" + Encoded(m_artType) + "/";
@@ -462,6 +505,19 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
   if (m_level == Level::ITEM)
   {
     const MEDIA::MediaType type{MEDIA::MediaType::Of(m_type)};
+    if (m_variants)
+    {
+      if (!m_variant.empty())
+        return std::nullopt;
+      // The item, with its variants listed in its place and their streams, which tell them apart,
+      // as the local library lists the versions of a movie
+      ListRequest request;
+      request.kind = Kind{type};
+      request.of = type;
+      request.ids = {m_id};
+      request.details = {Detail::VARIANTS, Detail::STREAM_DETAILS};
+      return request;
+    }
     if (!m_within.empty())
     {
       const MEDIA::MediaType within{MEDIA::MediaType::Of(m_within)};
@@ -538,6 +594,13 @@ std::optional<MediaGroup> CMediaPath::GroupOf(std::string_view section)
 {
   const SectionInfo* info{FindSection(section)};
   return info ? std::optional{info->group} : std::nullopt;
+}
+
+const std::vector<std::string_view>& CMediaPath::VariantLabelTypesOf(std::string_view section)
+{
+  static const std::vector<std::string_view> none;
+  const SectionInfo* info{FindSection(section)};
+  return info ? info->variantLabels : none;
 }
 
 std::vector<std::string_view> CMediaPath::NodesOf(std::string_view section)

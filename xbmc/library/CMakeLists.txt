@@ -5,6 +5,7 @@ set(SOURCES AddonBackend.cpp
             LibraryChanges.cpp
             LibraryManager.cpp
             LibrarySortOptions.cpp
+            LibraryVariants.cpp
             ListingCache.cpp
             MediaPath.cpp)
 
@@ -17,6 +18,7 @@ set(HEADERS AddonBackend.h
             LibraryManager.h
             LibraryNode.h
             LibrarySortOptions.h
+            LibraryVariants.h
             ListingCache.h
             MediaPath.h
             PlaybackOption.h)

@@ -46,6 +46,18 @@ inline constexpr std::string_view ARTIST{"artist"};
 } // namespace ROLE
 
 /*!
+ * \brief Types of labels a variant has, for what its streams don't tell. Content types declare
+ * which of them their variants have.
+ */
+namespace VARIANT_LABEL
+{
+//! Such as theatrical, director's cut, extended, remastered
+inline constexpr std::string_view EDITION{"edition"};
+//! How the copy was made, such as a Blu-ray rip, a remux or a web download
+inline constexpr std::string_view RELEASE{"release"};
+} // namespace VARIANT_LABEL
+
+/*!
  * \brief The kind of media a content type is, which decides where Kodi shows it (the video or the
  * music library), not how its items play. Pictures and games join with their content types.
  */
@@ -106,6 +118,8 @@ enum class Detail
   SHOW_LINKS,
   //! Where an episode starts in a file holding several
   BOOKMARK,
+  //! The item's variants, listed in place of the item
+  VARIANTS,
 };
 
 //! \brief What a listing asks a backend for.
