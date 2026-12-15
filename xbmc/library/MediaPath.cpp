@@ -14,6 +14,7 @@
 #include "utils/Variant.h"
 
 #include <algorithm>
+#include <array>
 
 namespace KODI::LIBRARIES
 {
@@ -26,6 +27,19 @@ constexpr std::string_view ITEMS{"items"};
 constexpr std::string_view ART_CHOICES{"artchoices"};
 constexpr std::string_view WITHIN{"within"};
 constexpr std::string_view VARIANTS{"variants"};
+//! The node of the labels of variants; named after its kind, as nodes are to be
+constexpr std::string_view VARIANT{"variant"};
+
+//! Kodi's types of variant labels and their labels; a content type's declaration names its own
+struct VariantLabelInfo
+{
+  std::string_view type;
+  int label;
+};
+constexpr std::array<VariantLabelInfo, 2> VARIANT_LABEL_TYPES{{
+    {VARIANT_LABEL::EDITION, 40870}, // Editions
+    {VARIANT_LABEL::RELEASE, 40871}, // Releases
+}};
 constexpr std::string_view VIEWS{"views"};
 constexpr std::string_view ART{"art"};
 constexpr std::string_view TITLES{"titles"};
@@ -67,7 +81,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"studios", STUDIO},
         {"countries", COUNTRY},
         {"sets", VIDEO_COLLECTION},
-        {"tags", TAG}},
+        {"tags", TAG},
+        {VARIANT, NONE, Facet::VARIANT}},
        {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"tvshows",
        MediaGroup::VIDEO,
@@ -77,7 +92,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"years", NONE, Facet::YEAR},
         {"actors", PERSON, Facet::PERSON, ROLE::ACTOR},
         {"studios", STUDIO},
-        {"tags", TAG}},
+        {"tags", TAG},
+        {VARIANT, NONE, Facet::VARIANT}},
        {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"musicvideos",
        MediaGroup::VIDEO,
@@ -88,7 +104,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"artists", PERSON, Facet::PERSON, ROLE::ARTIST},
         {"directors", PERSON, Facet::PERSON, ROLE::DIRECTOR},
         {"studios", STUDIO},
-        {"tags", TAG}},
+        {"tags", TAG},
+        {VARIANT, NONE, Facet::VARIANT}},
        {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"music",
        MediaGroup::AUDIO,
@@ -98,7 +115,8 @@ const std::vector<SectionInfo>& SectionTable()
         {"songs", SONG},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"roles", NONE, Facet::ROLE, {}, ARTIST}},
+        {"roles", NONE, Facet::ROLE, {}, ARTIST},
+        {VARIANT, NONE, Facet::VARIANT}},
        {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
   };
   return sections;
@@ -130,11 +148,13 @@ std::string NameOf(const Kind& kind)
   switch (kind.facet)
   {
     case Facet::PERSON:
-      return kind.role;
+      return kind.subtype;
     case Facet::YEAR:
       return std::string{LISTING_KIND::YEAR};
     case Facet::ROLE:
       return std::string{LISTING_KIND::ROLE};
+    case Facet::VARIANT:
+      return std::string{LISTING_KIND::VARIANT};
     case Facet::NONE:
       break;
   }
@@ -254,6 +274,19 @@ bool CMediaPath::ParseSection(const std::vector<std::string>& segments, size_t f
   m_level = Level::NODE;
   if (segments.size() == first + 2)
     return true;
+
+  // Below the node of variant labels its types, as the section declares them, and their labels
+  if (node->facet == Facet::VARIANT)
+  {
+    if (segments.size() > first + 4 ||
+        std::ranges::find(section->variantLabels, segments[first + 2]) ==
+            section->variantLabels.end())
+      return false;
+    m_subtype = segments[first + 2];
+    if (segments.size() == first + 4)
+      m_id = segments[first + 3];
+    return true;
+  }
 
   // Nodes with an identity are reached by their identity path, not below their listing; the values
   // of a facet (a genre, a year, a person in a role) narrow the section's items below it. Combined,
@@ -433,6 +466,8 @@ std::string CMediaPath::ToString() const
     if (m_level == Level::NODE)
     {
       path += Encoded(m_node) + "/";
+      if (!m_subtype.empty())
+        path += Encoded(m_subtype) + "/";
       if (!m_id.empty())
         path += Encoded(m_id) + "/";
     }
@@ -481,6 +516,8 @@ std::string CMediaPath::ToString() const
       if (m_level == Level::SECTION)
         break;
       path += Encoded(m_node) + "/";
+      if (!m_subtype.empty())
+        path += Encoded(m_subtype) + "/";
       if (!m_id.empty())
         path += Encoded(m_id) + "/";
       break;
@@ -546,7 +583,14 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
     return std::nullopt;
 
   ListRequest request;
-  const Kind nodeKind{KindOf(*node)};
+  Kind nodeKind{KindOf(*node)};
+  if (node->facet == Facet::VARIANT)
+  {
+    // Kodi lists the types of variant labels itself, from the declaration
+    if (m_subtype.empty())
+      return std::nullopt;
+    nodeKind.subtype = m_subtype;
+  }
   const MEDIA::TYPE items{node->of != NONE ? node->of : section->itemType};
   if (m_id.empty())
   {
@@ -559,6 +603,9 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
   request.kind = Kind{items};
   request.of = items;
   request.parent = Node{{m_backend, node->type, m_id}, nodeKind};
+  // The variants with a label, each in place of its item
+  if (node->facet == Facet::VARIANT)
+    request.details = {Detail::VARIANTS};
   return request;
 }
 
@@ -575,6 +622,9 @@ std::optional<ListingContext> CMediaPath::ToListingContext() const
   context.kind = NameOf(request->kind);
   if (request->parent)
     context.parent = NameOf(request->parent->kind);
+  // The variants of an item are below it, of its type
+  else if (IsVariants())
+    context.parent = context.kind;
   return context;
 }
 
@@ -594,6 +644,25 @@ std::optional<MediaGroup> CMediaPath::GroupOf(std::string_view section)
 {
   const SectionInfo* info{FindSection(section)};
   return info ? std::optional{info->group} : std::nullopt;
+}
+
+int CMediaPath::LabelOfVariantLabelType(std::string_view type)
+{
+  const auto it{std::ranges::find(VARIANT_LABEL_TYPES, type, &VariantLabelInfo::type)};
+  return it != VARIANT_LABEL_TYPES.end() ? it->label : 0;
+}
+
+bool CMediaPath::ListsVariantLabelTypes() const
+{
+  return m_level == Level::NODE && m_node == VARIANT && m_subtype.empty();
+}
+
+std::string CMediaPath::VariantLabelTypePath(std::string_view type) const
+{
+  CMediaPath path{*this};
+  path.m_subtype = type;
+  path.m_id.clear();
+  return path.ToString();
 }
 
 const std::vector<std::string_view>& CMediaPath::VariantLabelTypesOf(std::string_view section)
@@ -636,14 +705,28 @@ std::string_view CMediaPath::SectionOf(MEDIA::TYPE type)
   }
 }
 
-std::string_view CMediaPath::NodeOf(std::string_view section, const Kind& kind)
+std::optional<CMediaPath> CMediaPath::OfKind(std::string_view backend,
+                                             std::string_view section,
+                                             const Kind& kind)
 {
   const SectionInfo* info{FindSection(section)};
   if (!info)
-    return {};
-  const auto it{std::ranges::find_if(info->nodes, [&kind](const NodeInfo& node)
-                                     { return KindOf(node) == kind; })};
-  return it != info->nodes.end() ? it->name : std::string_view{};
+    return std::nullopt;
+  for (const NodeInfo& node : info->nodes)
+  {
+    // The node of variant labels lists every type the section declares, each below it
+    const bool variants{node.facet == Facet::VARIANT && kind.facet == Facet::VARIANT &&
+                        std::ranges::find(info->variantLabels, kind.subtype) !=
+                            info->variantLabels.end()};
+    if (!variants && KindOf(node) != kind)
+      continue;
+    CMediaPath path{backend.empty() ? Combined(section, node.name)
+                                    : OfBackend(backend, section, node.name)};
+    if (variants)
+      path.m_subtype = kind.subtype;
+    return path;
+  }
+  return std::nullopt;
 }
 
 } // namespace KODI::LIBRARIES

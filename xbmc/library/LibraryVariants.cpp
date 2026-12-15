@@ -28,6 +28,23 @@ constexpr char PROPERTY_HAS_VARIANTS[] = "library.hasvariants";
 constexpr char PROPERTY_VARIANT_OF[] = "library.variantof";
 constexpr char PROPERTY_LABELS[] = "library.variantlabels";
 constexpr char PROPERTY_DEFAULT[] = "library.defaultvariant";
+//! The labels as shown, where a listing shows other than all of them
+constexpr char PROPERTY_SHOWN[] = "library.variantlabelsshown";
+
+//! The labels of the types the variant's content type declares, in its order, but \p except
+std::string JoinedLabels(const CFileItem& variant, std::string_view except)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(variant)};
+  const VariantLabels labels{LabelsOf(variant)};
+  std::vector<std::string> shown;
+  for (const std::string_view type :
+       CMediaPath::VariantLabelTypesOf(reference ? CMediaPath::SectionOf(reference->type) : ""))
+  {
+    if (const auto label{labels.find(type)}; type != except && label != labels.end())
+      shown.push_back(label->second);
+  }
+  return StringUtils::Join(shown, " · ");
+}
 
 /*!
  * \brief What a video keeps per variant. Media types keep play state and streams in their own
@@ -154,18 +171,33 @@ void ListVariantsInPlace(CFileItemList& items)
     items.Add(item);
 }
 
+void KeepVariantsLabelled(CFileItemList& items, std::string_view type, std::string_view label)
+{
+  std::vector<std::shared_ptr<CFileItem>> kept;
+  for (const auto& item : items)
+  {
+    if (!VariantOf(*item))
+      continue;
+    const VariantLabels labels{LabelsOf(*item)};
+    if (const auto it{labels.find(type)}; it != labels.end() && it->second == label)
+      kept.push_back(item);
+  }
+  items.ClearItems();
+  for (const auto& item : kept)
+    items.Add(item);
+}
+
 std::string ShownLabelsOf(const CFileItem& variant)
 {
-  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(variant)};
-  const VariantLabels labels{LabelsOf(variant)};
-  std::vector<std::string> shown;
-  for (const std::string_view type :
-       CMediaPath::VariantLabelTypesOf(reference ? CMediaPath::SectionOf(reference->type) : ""))
-  {
-    if (const auto label{labels.find(type)}; label != labels.end())
-      shown.push_back(label->second);
-  }
-  return StringUtils::Join(shown, " · ");
+  if (variant.HasProperty(PROPERTY_SHOWN))
+    return variant.GetProperty(PROPERTY_SHOWN).asString();
+  return JoinedLabels(variant, {});
+}
+
+void ShowLabelsWithout(CFileItem& variant, std::string_view type)
+{
+  variant.SetProperty(PROPERTY_SHOWN, JoinedLabels(variant, type));
+  ShowVariantData(variant);
 }
 
 void ShowVariantData(CFileItem& item)

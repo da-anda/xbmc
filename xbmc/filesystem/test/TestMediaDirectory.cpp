@@ -666,16 +666,16 @@ protected:
     const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
     LIBRARIES::SetHasVariants(*movie, true);
     MEDIA::SetSource(*movie, {"src-m1", MEDIA::SourceKind::FILE, ""});
-    LIBRARIES::SetDefaultVariant(AddVariant("m1-th", "Theatrical"), true);
-    AddVariant("m1-dc", "Director's Cut");
+    LIBRARIES::SetDefaultVariant(AddVariant("m1-th", {{"edition", "Theatrical"}}), true);
+    AddVariant("m1-dc", {{"edition", "Director's Cut"}, {"release", "Blu-ray Remux"}});
   }
 
-  CFileItem& AddVariant(const std::string& id, const std::string& edition)
+  CFileItem& AddVariant(const std::string& id, const LIBRARIES::VariantLabels& labels)
   {
     const auto variant{Listed(MEDIA::TYPE::MOVIE, id)};
     LIBRARIES::SetVariantOf(*variant, "m1");
     MEDIA::SetSource(*variant, {"src-" + id, MEDIA::SourceKind::FILE, ""});
-    LIBRARIES::SetLabels(*variant, {{"edition", edition}});
+    LIBRARIES::SetLabels(*variant, labels);
     return *variant;
   }
 };
@@ -709,8 +709,10 @@ TEST_F(TestMediaDirectoryVariants, TheFolderListsTheVariantsByEdition)
                 "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-th",
                 "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc"}),
             Paths(items));
-  EXPECT_EQ((std::vector<std::string>{"Theatrical", "Director's Cut"}), Labels(items));
+  EXPECT_EQ((std::vector<std::string>{"Theatrical", "Director's Cut · Blu-ray Remux"}),
+            Labels(items));
   EXPECT_FALSE(items[0]->IsFolder());
+  EXPECT_EQ("videoversions", items.GetContent()) << "as the local library lists a movie's versions";
   EXPECT_EQ("m1", items.GetLabel()) << "named after the item";
   EXPECT_EQ((std::vector<bool>{true, false}),
             (std::vector<bool>{items[0]->IsSelected(), items[1]->IsSelected()}))
@@ -732,7 +734,8 @@ TEST_F(TestMediaDirectoryVariants, AFlattenedListingListsTheVariantsInPlaceOfThe
                 "media://backends/library.backend.fake/srv1/items/movie/m2"}),
             Paths(items));
   EXPECT_EQ("m1", items[1]->GetLabel()) << "labelled as their item";
-  EXPECT_EQ("Director's Cut", items[1]->GetVideoInfoTag()->GetAssetInfo().GetTitle());
+  EXPECT_EQ("Director's Cut · Blu-ray Remux",
+            items[1]->GetVideoInfoTag()->GetAssetInfo().GetTitle());
 
   items.Clear();
   ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/genres/", items));
@@ -753,4 +756,60 @@ TEST_F(TestMediaDirectoryVariants, AVariantKnownOnlyByItsPathIsAskedForByItsOwnI
             m_backend->itemsAsked.at(0).first);
   EXPECT_EQ("src-m1-dc", m_backend->sourcesResolved.at(0).second);
   EXPECT_EQ("http://server/m1-dc.mkv", favourite.GetDynPath());
+}
+
+TEST_F(TestMediaDirectoryVariants, TheVariantNodeListsTheDeclaredLabelTypes)
+{
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/variant/", items));
+  EXPECT_EQ((std::vector<std::string>{
+                "media://backends/library.backend.fake/srv1/content/movies/variant/edition/",
+                "media://backends/library.backend.fake/srv1/content/movies/variant/release/"}),
+            Paths(items));
+  EXPECT_TRUE(m_backend->requests.empty()) << "the declaration, not the backend, names them";
+}
+
+TEST_F(TestMediaDirectoryVariants, ALabelListsTheVariantsWithItInPlaceOfTheirItem)
+{
+  ListMovieWithVariants();
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/variant/edition/"
+                   "Director%27s%20Cut/",
+                   items));
+  const LIBRARIES::ListRequest& request{m_backend->requests.back()};
+  EXPECT_EQ((LIBRARIES::Kind{LIBRARIES::Facet::VARIANT, "edition"}), request.parent->kind);
+  EXPECT_EQ("Director's Cut", request.parent->reference.id);
+  EXPECT_TRUE(request.details.contains(LIBRARIES::Detail::VARIANTS));
+  EXPECT_EQ((std::vector<std::string>{
+                "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc"}),
+            Paths(items))
+      << "the other variants and the items are left out";
+  EXPECT_EQ("movies", items.GetContent());
+  EXPECT_EQ("Blu-ray Remux", LIBRARIES::ShownLabelsOf(*items[0]))
+      << "without the edition, which every variant listed has";
+  EXPECT_EQ("Blu-ray Remux", items[0]->GetVideoInfoTag()->GetAssetInfo().GetTitle());
+
+  m_backend->listed.clear();
+  Listed(MEDIA::TYPE::NONE, "Director's Cut");
+  CFileItemList labels;
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/movies/variant/edition/", labels));
+  EXPECT_EQ("videoversions", labels.GetContent()) << "as the local library lists its versions";
+  ASSERT_EQ(1, labels.Size());
+  EXPECT_EQ(MEDIA::TYPE::VIDEO_VERSION, labels[0]->GetVideoInfoTag()->GetMediaType())
+      << "typed as the local library types its versions";
+}
+
+TEST_F(TestMediaDirectoryVariants, ACombinedLabelListsTheVariantsWithIt)
+{
+  ListMovieWithVariants();
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://movies/variant/edition/Director%27s%20Cut/", items));
+  EXPECT_TRUE(m_backend->requests.back().details.contains(LIBRARIES::Detail::VARIANTS))
+      << "the path's detail, not only those its caller wants";
+  EXPECT_EQ((std::vector<std::string>{
+                "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc"}),
+            Paths(items));
 }

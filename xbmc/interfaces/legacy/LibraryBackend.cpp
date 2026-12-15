@@ -703,7 +703,7 @@ String ListRequest::getKind() const
 
 String ListRequest::getRole() const
 {
-  return m_request.kind.role;
+  return m_request.kind.subtype;
 }
 
 String ListRequest::getMediaType() const

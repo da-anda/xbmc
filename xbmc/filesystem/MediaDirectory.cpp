@@ -29,6 +29,7 @@
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/ArtTypes.h"
+#include "utils/ContentNames.h"
 #include "utils/DefaultArt.h"
 #include "utils/ItemProperties.h"
 #include "utils/URIUtils.h"
@@ -64,17 +65,55 @@ void AddFolder(CFileItemList& items, const std::string& path, const std::string&
   items.Add(item);
 }
 
-//! The content name of a listing of a kind
-std::string ContentOf(const LIBRARIES::Kind& kind)
+/*!
+ * \brief The content name of a listing of variants or their labels, of items of a type.
+ * \todo "variants" for every type once skins know it; until then videos are listed as the local
+ * library lists its version types and the versions of a movie.
+ */
+std::string VariantsContentOf(MEDIA::TYPE type)
+{
+  return CMediaPath::GroupOf(CMediaPath::SectionOf(type)) == LIBRARIES::MediaGroup::VIDEO
+             ? MEDIA::CONTENT::VIDEOVERSIONS
+             : "variants";
+}
+
+/*!
+ * \brief Shows a label of variants of a section's items as the local library shows its version
+ * types: for videos, typed as versions (ListItem.DBType), which skins and the thumb loader go by.
+ * \todo Typeless once skins know variants, with VariantsContentOf().
+ */
+void ShowAsVariantLabel(CFileItem& item, const LIBRARIES::Kind& listed, std::string_view section)
+{
+  if (listed.facet == LIBRARIES::Facet::VARIANT &&
+      CMediaPath::GroupOf(section) == LIBRARIES::MediaGroup::VIDEO)
+    item.GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::VIDEO_VERSION);
+}
+
+//! Shows the variants a label lists without that label, which all of them have
+void ShowVariantsOfLabel(CFileItemList& items, const LIBRARIES::ListRequest& request)
+{
+  if (!request.parent || request.parent->kind.facet != LIBRARIES::Facet::VARIANT)
+    return;
+  for (const auto& item : items)
+  {
+    if (LIBRARIES::VariantOf(*item))
+      LIBRARIES::ShowLabelsWithout(*item, request.parent->kind.subtype);
+  }
+}
+
+//! The content name of a listing of a kind, of items of a type
+std::string ContentOf(const LIBRARIES::Kind& kind, MEDIA::TYPE of)
 {
   switch (kind.facet)
   {
     case LIBRARIES::Facet::PERSON:
-      return kind.role == LIBRARIES::ROLE::ARTIST ? "artists" : kind.role + "s";
+      return kind.subtype == LIBRARIES::ROLE::ARTIST ? "artists" : kind.subtype + "s";
     case LIBRARIES::Facet::YEAR:
       return "years";
     case LIBRARIES::Facet::ROLE:
       return "roles";
+    case LIBRARIES::Facet::VARIANT:
+      return VariantsContentOf(of);
     default:
       return MEDIA::PluralNameOf(kind.type);
   }
@@ -153,6 +192,7 @@ bool SetPath(CFileItem& item,
     return false;
   item.SetFolder(true);
   item = CFileItem{item, path.ValuePath(reference->id)};
+  ShowAsVariantLabel(item, listed, path.GetSection());
   return true;
 }
 
@@ -261,7 +301,8 @@ bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFile
       CLog::LogF(LOGDEBUG, "{} listed {} without a reference of its own, left out", backend.GetId(),
                  item->GetLabel());
   }
-  items.SetContent(ContentOf(request->kind));
+  items.SetContent(ContentOf(request->kind, request->of));
+  ShowVariantsOfLabel(items, *request);
   return true;
 }
 
@@ -279,6 +320,7 @@ bool SetCombinedPath(CFileItem& item, const CMediaPath& path, const LIBRARIES::K
     item.SetDynPath({});
     item.SetFolder(true);
     item = CFileItem{item, path.ValuePath(item.GetLabel())};
+    ShowAsVariantLabel(item, listed, path.GetSection());
     return true;
   }
 
@@ -355,7 +397,7 @@ bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
   std::optional<LIBRARIES::ListRequest> request{RequestOf(path, query)};
   if (!request)
     return false;
-  request->details = DetailsWantedBy(items);
+  request->details.merge(DetailsWantedBy(items));
   if (ListsVariants(*request))
     request->details.insert(LIBRARIES::Detail::VARIANTS);
 
@@ -370,7 +412,8 @@ bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
     else
       CLog::LogF(LOGDEBUG, "{} was listed without a reference, left out", item->GetLabel());
   }
-  items.SetContent(ContentOf(request->kind));
+  items.SetContent(ContentOf(request->kind, request->of));
+  ShowVariantsOfLabel(items, *request);
   NameAfterNode(path, items);
   return true;
 }
@@ -466,6 +509,18 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
   if (!path)
     return false;
 
+  // The types of variant labels are the section's declaration, combined and per backend alike
+  if (path->ListsVariantLabelTypes())
+  {
+    for (const std::string_view type : CMediaPath::VariantLabelTypesOf(path->GetSection()))
+    {
+      const int label{CMediaPath::LabelOfVariantLabelType(type)};
+      AddFolder(items, path->VariantLabelTypePath(type),
+                label ? Localized(label) : std::string{type});
+    }
+    return true;
+  }
+
   auto& manager{CServiceBroker::GetLibraryManager()};
   switch (path->GetLevel())
   {
@@ -547,13 +602,14 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
       NameAfterNode(*path, items);
       if (path->IsVariants())
       {
-        // As the local library labels the versions of a movie and marks the default one
+        // As the local library labels and lists the versions of a movie and marks the default one
         for (const auto& item : items)
         {
           if (const std::string labels{LIBRARIES::ShownLabelsOf(*item)}; !labels.empty())
             item->SetLabel(labels);
           item->Select(LIBRARIES::IsDefaultVariant(*item));
         }
+        items.SetContent(VariantsContentOf(MEDIA::MediaType::Of(path->GetType())));
       }
       return true;
     }
