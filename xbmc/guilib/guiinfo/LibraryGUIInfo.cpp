@@ -288,7 +288,7 @@ bool CLibraryGUIInfo::GetBool(bool& value,
       if (artistcount < 0)
       {
         if (const std::optional<bool> has{
-                CServiceBroker::GetLibraryManager().HasArtistsInRole(strRole)})
+                CServiceBroker::GetLibraryManager().HasPeopleInRole(strRole, MEDIA::TYPE::SONG)})
         {
           artistcount = *has ? 1 : 0;
           m_libraryRoleCounts.emplace_back(strRole, artistcount);

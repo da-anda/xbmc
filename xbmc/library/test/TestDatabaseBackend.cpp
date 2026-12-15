@@ -125,7 +125,7 @@ TEST(TestDatabaseBackend, ListsTheMoviesOfAnEditionByItsVersionType)
   EXPECT_FALSE(backend.List(request, none)) << "the database keeps no releases";
 }
 
-TEST(TestDatabaseBackend, ListsTheArtistsInARoleAndTheRoles)
+TEST(TestDatabaseBackend, ListsThePeopleOfMusicInARoleAndTheRoles)
 {
   CTestLibrary library{"TestDatabaseBackendRoles"};
   const int song{library.AddSong("Song", "Album", "Band")};
@@ -134,11 +134,20 @@ TEST(TestDatabaseBackend, ListsTheArtistsInARoleAndTheRoles)
 
   CLibraryManager manager;
   manager.Register(std::make_shared<CDatabaseBackend>(CDatabaseBackend::Database::MUSIC));
-  EXPECT_EQ(true, manager.HasArtistsInRole("Composer"));
-  EXPECT_EQ(false, manager.HasArtistsInRole("Conductor"));
+  EXPECT_EQ(true, manager.HasPeopleInRole("Composer", SONG)) << "its artists in that role";
+  EXPECT_EQ(false, manager.HasPeopleInRole("conductor", SONG));
+  EXPECT_EQ(true, manager.HasPeopleInRole("albumartist", ALBUM));
+
+  CFileItemList everyone;
+  ASSERT_TRUE(manager.List(Request(Kind{Facet::PERSON}, ALBUM), everyone));
+  std::vector<std::string> names;
+  for (const auto& item : everyone)
+    names.push_back(item->GetLabel());
+  std::ranges::sort(names);
+  EXPECT_EQ((std::vector<std::string>{"Band", "Clara Composer"}), names) << "any role";
 
   CFileItemList roles;
-  ASSERT_TRUE(manager.List(Request(Kind{Facet::ROLE}, ARTIST), roles));
+  ASSERT_TRUE(manager.List(Request(Kind{Facet::ROLE}, ALBUM), roles));
   std::vector<std::string> labels;
   for (const auto& item : roles)
     labels.push_back(item->GetLabel());

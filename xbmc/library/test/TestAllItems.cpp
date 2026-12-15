@@ -42,12 +42,12 @@ TEST(TestAllItems, AShowsSeasonsListAllItsEpisodes)
   EXPECT_EQ(MEDIA::MediaSection::VIDEO, all->section);
 }
 
-TEST(TestAllItems, AnArtistsAlbumsListAllItsSongs)
+TEST(TestAllItems, APersonsAlbumsListAllItsSongs)
 {
   const std::optional<AllItem> all{
-      AllItemOfChildren({"p/i", MEDIA::TYPE::ARTIST, "a1"}, MEDIA::CONTENT::ALBUMS)};
+      AllItemOfChildren({"p/i", MEDIA::TYPE::PERSON, "a1"}, MEDIA::CONTENT::ALBUMS)};
   ASSERT_TRUE(all);
-  EXPECT_EQ("media://backends/p/i/items/artist/a1/within/song/", all->path);
+  EXPECT_EQ("media://backends/p/i/items/person/a1/within/song/", all->path);
   EXPECT_EQ(15102, all->label);
   EXPECT_EQ(MEDIA::MediaSection::MUSIC, all->section);
 }

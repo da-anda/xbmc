@@ -296,10 +296,52 @@ std::optional<std::string> VersionTypePathOf(const std::string& name)
 }
 } // namespace
 
+namespace
+{
+//! Whether a request lists the people of music or their roles, which the music database keeps as
+//! its artists
+bool ListsMusicPeople(const ListRequest& request)
+{
+  using enum MEDIA::TYPE;
+  return (request.kind.facet == Facet::PERSON || request.kind.facet == Facet::ROLE) &&
+         (request.of == ARTIST || request.of == ALBUM || request.of == SONG);
+}
+
+/*!
+ * \brief Whether the music database knows a role of songs: one it doesn't know it would take as
+ * none, listing every artist.
+ */
+bool KnowsRole(std::string_view role)
+{
+  if (role.empty() || role == ROLE::ALBUM_ARTIST)
+    return true;
+  CMusicDatabase database;
+  return database.Open() && database.GetRoleByName(std::string{role}) > 0;
+}
+
+/*!
+ * \brief The music database's options for its artists in a role: album artists are the artists of
+ * albums, the other roles those of songs, by name; any role is every role.
+ */
+void AddRoleOptions(CDbUrl& url, std::string_view role)
+{
+  if (role == ROLE::ALBUM_ARTIST)
+  {
+    url.AddOption("albumartistsonly", true);
+    return;
+  }
+  url.AddOption("albumartistsonly", false);
+  url.AddOption("role", role.empty() ? std::string{"all"} : std::string{role});
+}
+} // namespace
+
 std::optional<std::string> CDatabaseBackend::PathOf(const ListRequest& request)
 {
-  const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
-  if (!type)
+  // The people of music are the music database's artists
+  const bool musicPeople{ListsMusicPeople(request)};
+  const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(
+      musicPeople ? MEDIA::MediaType{MEDIA::TYPE::ARTIST} : request.of)};
+  if (!type || (musicPeople && request.query && request.query->GetType() != *type))
     return std::nullopt;
   const MEDIA::LIBRARY_QUERY::Source source{MEDIA::LIBRARY_QUERY::SourcesOf(*type).front()};
 
@@ -315,7 +357,9 @@ std::optional<std::string> CDatabaseBackend::PathOf(const ListRequest& request)
     listing = VersionTypePathOf(request.parent->reference.id);
   }
   else if (const std::optional<MEDIA::LIBRARY_QUERY::GROUP> group{
-               GroupOf(request.kind, request.of)})
+               musicPeople ? (request.kind.facet == Facet::ROLE ? MEDIA::LIBRARY_QUERY::GROUP::ROLE
+                                                                : MEDIA::LIBRARY_QUERY::GROUP::NONE)
+                           : GroupOf(request.kind, request.of)})
   {
     if (const std::optional<std::string_view> path{
             MEDIA::LIBRARY_QUERY::ListingPath(source, *group)})
@@ -327,6 +371,8 @@ std::optional<std::string> CDatabaseBackend::PathOf(const ListRequest& request)
   const std::unique_ptr<CDbUrl> url{MEDIA::LIBRARY_QUERY::UrlOf(source.section)};
   if (!url || !url->FromString(*listing))
     return std::nullopt;
+  if (musicPeople && request.kind.facet == Facet::PERSON)
+    AddRoleOptions(*url, request.kind.subtype);
   if (request.query && !request.query->IsEmpty(false))
   {
     std::string json;
@@ -361,12 +407,19 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
 
   if (const std::optional<bool> listed{ListAddedLast(request, items)})
     return *listed;
+  // A role without artists in the database is answered with none
+  if (ListsMusicPeople(request) && request.kind.facet == Facet::PERSON &&
+      !KnowsRole(request.kind.subtype))
+    return true;
 
   const std::optional<std::string> path{PathOf(request)};
   if (!path)
     return false;
   const MEDIA::LIBRARY_QUERY::Source source{
-      MEDIA::LIBRARY_QUERY::SourcesOf(*MEDIA::LIBRARY_QUERY::TypeOf(request.of)).front()};
+      MEDIA::LIBRARY_QUERY::SourcesOf(
+          *MEDIA::LIBRARY_QUERY::TypeOf(
+              ListsMusicPeople(request) ? MEDIA::MediaType{MEDIA::TYPE::ARTIST} : request.of))
+          .front()};
   return MEDIA::LIBRARY_QUERY::ListItems(source, *path, request.sorting, items);
 }
 

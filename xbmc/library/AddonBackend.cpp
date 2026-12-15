@@ -68,7 +68,7 @@ bool HasChoosableArt(const CFileItem& item)
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
   using enum MEDIA::TYPE;
   return reference &&
-         (reference->type == ARTIST || reference->type == ALBUM || reference->type == SONG);
+         (reference->type == PERSON || reference->type == ALBUM || reference->type == SONG);
 }
 
 //! Whether items of an item's type have a user rating
