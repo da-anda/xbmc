@@ -14,6 +14,7 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "filesystem/SpecialProtocol.h"
+#include "interfaces/legacy/InfoTagMusic.h"
 #include "interfaces/legacy/LanguageHook.h"
 #include "interfaces/legacy/LibraryBackend.h"
 #include "interfaces/legacy/Monitor.h"
@@ -21,6 +22,7 @@
 #include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
+#include "music/tags/MusicInfoTag.h"
 
 #include <string>
 
@@ -804,4 +806,11 @@ TEST(TestLibraryBackendBinding, ABackendDescribesHowItsServerIsReached)
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Backend> plain(
       new XBMCAddon::kodilibrary::Backend);
   EXPECT_FALSE(DescribedBy(*plain));
+}
+
+TEST(TestInfoTagMusicBinding, AMusicItemTakesTheDateItWasAdded)
+{
+  MUSIC_INFO::CMusicInfoTag tag;
+  XBMCAddon::xbmc::InfoTagMusic::setDateAddedRaw(&tag, "2026-12-01 20:15:00");
+  EXPECT_EQ("2026-12-01 20:15:00", tag.GetDateAdded().GetAsDBDateTime());
 }
