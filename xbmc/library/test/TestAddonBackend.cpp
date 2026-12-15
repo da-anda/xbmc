@@ -418,8 +418,8 @@ TEST(TestAddonBackend, RefreshesAndRemovesItsItemsIfItDeclaresIt)
   // Any item of the backend, whatever shows a way to refresh it
   CFileItem album{"media://backends/library.backend.test/srv1/items/album/a1/", true};
   MEDIA::SetReference(album, {"library.backend.test/srv1", MEDIA::TYPE::ALBUM, "a1"});
-  CFileItem artist{"media://backends/library.backend.test/srv1/items/artist/ar1/", true};
-  MEDIA::SetReference(artist, {"library.backend.test/srv1", MEDIA::TYPE::ARTIST, "ar1"});
+  CFileItem artist{"media://backends/library.backend.test/srv1/items/person/p1/", true};
+  MEDIA::SetReference(artist, {"library.backend.test/srv1", MEDIA::TYPE::PERSON, "p1"});
   EXPECT_TRUE(managing.Can(album, MEDIA::Capability::REFRESH));
   EXPECT_TRUE(managing.Can(artist, MEDIA::Capability::REFRESH));
   EXPECT_FALSE(managing.Can(album, MEDIA::Capability::DELETE)) << "only the video menu removes";

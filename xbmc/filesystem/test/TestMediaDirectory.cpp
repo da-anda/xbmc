@@ -243,6 +243,52 @@ TEST_F(TestMediaDirectory, ASeasonsChildrenHaveItsShowsTitleOtherNodesNone)
   EXPECT_FALSE(movies.HasProperty("showtitle")) << "a set is no show, nor held by one";
 }
 
+TEST_F(TestMediaDirectory, AlbumsShowTheAlbumCoverAsTheMusicLibrarysDo)
+{
+  const auto music{std::make_shared<CFakeLibraryBackend>("library.backend.fake/music",
+                                                         std::vector<std::string>{"music"})};
+  auto album{std::make_shared<CFileItem>("Album")};
+  MEDIA::SetReference(*album, {"library.backend.fake/music", MEDIA::TYPE::ALBUM, "al1"});
+  music->listed = {album};
+  CServiceBroker::GetLibraryManager().Register(music);
+  CFileItemList items;
+  const bool listed{
+      List("media://backends/library.backend.fake/music/content/music/albums/", items)};
+  CServiceBroker::GetLibraryManager().Unregister("library.backend.fake/music");
+  ASSERT_TRUE(listed);
+  ASSERT_EQ(1, items.Size());
+  EXPECT_EQ("DefaultAlbumCover.png", items[0]->GetArt("icon"));
+}
+
+TEST_F(TestMediaDirectory, PeopleOfVideosShowAsTheVideoLibrarysPeopleOfTheirRole)
+{
+  const auto person{Listed(MEDIA::TYPE::PERSON, "p1")};
+  person->GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::PERSON);
+
+  CFileItemList directors;
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/movies/role/director/", directors));
+  ASSERT_EQ(1, directors.Size());
+  EXPECT_EQ(MEDIA::TYPE::DIRECTOR, directors[0]->GetVideoInfoTag()->GetMediaType());
+  EXPECT_EQ(MEDIA::TYPE::PERSON, MEDIA::ReferenceOf(*directors[0])->type) << "still the person";
+  EXPECT_EQ("DefaultDirector.png", directors[0]->GetArt("icon")) << "not a folder's icon";
+
+  CFileItemList everyone;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/person/", everyone));
+  ASSERT_EQ(1, everyone.Size());
+  EXPECT_EQ(MEDIA::TYPE::ACTOR, everyone[0]->GetVideoInfoTag()->GetMediaType())
+      << "any role, as the video library lists its cast";
+
+  CFileItemList artists;
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/musicvideos/role/artist/", artists));
+  ASSERT_EQ(1, artists.Size());
+  EXPECT_EQ(MEDIA::TYPE::ACTOR, artists[0]->GetVideoInfoTag()->GetMediaType())
+      << "the actors of music videos, as the video library lists their artists";
+  EXPECT_EQ("artist", artists[0]->GetProperty("musicvideomediatype").asString());
+  EXPECT_EQ("DefaultArtist.png", artists[0]->GetArt("icon"));
+}
+
 TEST_F(TestMediaDirectory, AnItemTheBackendCantFindLeavesTheBackendsName)
 {
   Listed(MEDIA::TYPE::SEASON, "se1");

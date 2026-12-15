@@ -21,14 +21,14 @@
 
 using namespace KODI;
 
-TEST(TestMusicFileItemListModifier, TheAlbumsOfABackendsArtistGetAnAllAlbumsItem)
+TEST(TestMusicFileItemListModifier, TheAlbumsOfABackendsPersonGetAnAllAlbumsItem)
 {
   const auto settings{CServiceBroker::GetSettingsComponent()->GetSettings()};
   const bool showAllItems{settings->GetBool(CSettings::SETTING_MUSICLIBRARY_SHOWALLITEMS)};
   settings->SetBool(CSettings::SETTING_MUSICLIBRARY_SHOWALLITEMS, true);
 
-  CFileItemList items{"media://backends/p/i/items/artist/a1/"};
-  MEDIA::SetReference(items, {"p/i", MEDIA::TYPE::ARTIST, "a1"});
+  CFileItemList items{"media://backends/p/i/content/music/person/a1/"};
+  MEDIA::SetReference(items, {"p/i", MEDIA::TYPE::PERSON, "a1"});
   items.SetContent(MEDIA::CONTENT::ALBUMS);
   items.Add(std::make_shared<CFileItem>("Album 1"));
   items.Add(std::make_shared<CFileItem>("Album 2"));
@@ -41,7 +41,7 @@ TEST(TestMusicFileItemListModifier, TheAlbumsOfABackendsArtistGetAnAllAlbumsItem
   bool found{false};
   for (const auto& item : items)
   {
-    if (item->GetPath() == "media://backends/p/i/items/artist/a1/within/song/")
+    if (item->GetPath() == "media://backends/p/i/items/person/a1/within/song/")
     {
       found = true;
       EXPECT_TRUE(item->IsFolder());

@@ -83,24 +83,22 @@ TEST(TestLibraryManager, HasContentIfAnyBackendHas)
   EXPECT_EQ(true, manager.HasContent(Content::MOVIES));
 }
 
-TEST(TestLibraryManager, AsksForTheArtistsOfARoleByListingOne)
+TEST(TestLibraryManager, AsksForThePeopleOfARoleByListingOne)
 {
   CLibraryManager manager;
-  EXPECT_FALSE(manager.HasArtistsInRole("Composer"));
+  EXPECT_FALSE(manager.HasPeopleInRole("Composer", MEDIA::TYPE::SONG));
 
   const auto backend{
       std::make_shared<CFakeLibraryBackend>("provider/1", std::vector<std::string>{"music"})};
   backend->labels = {"Clara Composer"};
   manager.Register(backend);
-  EXPECT_EQ(true, manager.HasArtistsInRole("Composer"));
+  EXPECT_EQ(true, manager.HasPeopleInRole("Composer", MEDIA::TYPE::SONG));
   ASSERT_EQ(1u, backend->requests.size());
   const ListRequest& request{backend->requests[0]};
-  EXPECT_EQ(Kind{MEDIA::TYPE::ARTIST}, request.kind);
+  EXPECT_EQ((Kind{Facet::PERSON, "composer"}), request.kind) << "a role as Kodi names it";
+  EXPECT_EQ(MEDIA::MediaType{MEDIA::TYPE::SONG}, request.of);
   EXPECT_FALSE(request.parent);
   EXPECT_EQ(1, request.sorting.limitEnd);
-  ASSERT_TRUE(backend->queries[0]);
-  ASSERT_EQ(1u, backend->queries[0]->GetRules().size());
-  EXPECT_EQ(std::vector<std::string>{"Composer"}, backend->queries[0]->GetRules()[0]->m_parameter);
 }
 
 TEST(TestLibraryManager, ListsFromEveryBackendThatAnswers)

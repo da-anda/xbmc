@@ -18,6 +18,7 @@
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
+#include "music/tags/MusicInfoTag.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "test/TestLibrary.h"
@@ -456,6 +457,42 @@ TEST_F(TestSmartPlaylistDirectoryBackends, VersionsAreTheEditionsOfVariants)
   EXPECT_EQ("media://movies/variant/edition/Director%27s%20Cut/", cut->GetPath());
   EXPECT_EQ(MEDIA::TYPE::VIDEO_VERSION, cut->GetVideoInfoTag()->GetMediaType())
       << "typed as the local library types its versions";
+}
+
+TEST(TestSmartPlaylistDirectoryPeople, AnArtistQueryAsksBackendsForPeopleShownAsArtists)
+{
+  const auto music{std::make_shared<LIBRARIES::TEST::CFakeLibraryBackend>(
+      "library.backend.fake/music", std::vector<std::string>{"music"})};
+  auto band{std::make_shared<CFileItem>("Band")};
+  MEDIA::SetReference(*band, {"library.backend.fake/music", MEDIA::TYPE::PERSON, "a1"});
+  band->GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::PERSON);
+  music->listed = {band};
+  CServiceBroker::GetLibraryManager().Register(music);
+
+  MEDIA::CLibraryQuery artists;
+  ASSERT_TRUE(artists.LoadFromJson(
+      R"({"type":"artists","rules":{"and":[{"field":"role","operator":"is","value":["AlbumArtist"]}]}})"));
+  CFileItemList items;
+  const bool listed{XFILE::CSmartPlaylistDirectory::GetDirectory(artists, items)};
+  CServiceBroker::GetLibraryManager().Unregister("library.backend.fake/music");
+  ASSERT_TRUE(listed);
+  ASSERT_FALSE(music->requests.empty());
+  EXPECT_EQ(LIBRARIES::Kind{LIBRARIES::Facet::PERSON}, music->requests.back().kind)
+      << "people in the roles the query names";
+  ASSERT_TRUE(music->queries.back());
+  EXPECT_EQ(1u, music->queries.back()->GetRules().size());
+
+  const auto it{
+      std::ranges::find_if(items, [](const auto& item) { return item->GetLabel() == "Band"; })};
+  ASSERT_NE(it, items.end());
+  const CFileItem& artist{**it};
+  EXPECT_EQ("media://backends/library.backend.fake/music/content/music/person/a1/",
+            artist.GetPath())
+      << "no artist rules below the person";
+  EXPECT_EQ(MEDIA::TYPE::ARTIST, artist.GetMusicInfoTag()->GetMediaType()) << "shown as an artist";
+  EXPECT_FALSE(artist.HasVideoInfoTag());
+  EXPECT_EQ(MEDIA::TYPE::PERSON, MEDIA::ReferenceOf(artist)->type) << "still the person";
+  EXPECT_EQ("DefaultArtist.png", artist.GetArt("icon")) << "as the music library's artists";
 }
 
 TEST_F(TestSmartPlaylistDirectoryBackends, AGroupKeepsThePlaylistsRules)

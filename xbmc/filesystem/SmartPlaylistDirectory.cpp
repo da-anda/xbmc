@@ -122,6 +122,9 @@ std::optional<LIBRARIES::Kind> KindOf(LIBRARY_QUERY::GROUP group, MEDIA::TYPE it
   {
     case GROUP::DEFAULT:
     case GROUP::NONE:
+      // Music artists are people, in the roles the query's rules name
+      if (itemType == MEDIA::TYPE::ARTIST)
+        return Kind{Facet::PERSON};
       return Kind{itemType};
     case GROUP::GENRE:
       return Kind{MEDIA::TYPE::GENRE};
@@ -147,9 +150,9 @@ std::optional<LIBRARIES::Kind> KindOf(LIBRARY_QUERY::GROUP group, MEDIA::TYPE it
     case GROUP::WRITER:
       return Kind{Facet::PERSON, std::string{ROLE::WRITER}};
     case GROUP::PERFORMER:
-      // The music library's artists are nodes of their own; the people of videos are linked
+      // The artists of music in any role its rules name; the cast or the artists of videos
       if (LIBRARIES::CMediaPath::SectionOf(itemType) == "music")
-        return Kind{MEDIA::TYPE::ARTIST};
+        return Kind{Facet::PERSON};
       return Kind{Facet::PERSON,
                   std::string{itemType == MEDIA::TYPE::MUSIC_VIDEO ? ROLE::ARTIST : ROLE::ACTOR}};
     default:
@@ -186,7 +189,8 @@ std::optional<LIBRARIES::CMediaPath> NodeOf(const std::string& backend,
   const std::string_view section{CMediaPath::SectionOf(source.itemType)};
   if (section.empty())
     return std::nullopt;
-  if (!query.IsGrouped())
+  // Items are reached by their identity paths below the section; people by the node of people
+  if (!query.IsGrouped() && kind.facet == LIBRARIES::Facet::NONE)
     return backend.empty() ? CMediaPath::Combined(section)
                            : CMediaPath::OfBackend(backend, section);
 
@@ -195,10 +199,11 @@ std::optional<LIBRARIES::CMediaPath> NodeOf(const std::string& backend,
     return std::nullopt;
   CMediaPath& path{*node};
 
-  // What is listed below a group is narrowed by the query's rules
+  // What is listed below a group is narrowed by the query's rules; those of a query of people are
+  // about the people, not about their items
   const MEDIA::CLibraryQuery rules{RulesOf(query)};
   std::string json;
-  if (!rules.IsEmpty() && rules.SaveAsJson(json, false))
+  if (query.IsGrouped() && !rules.IsEmpty() && rules.SaveAsJson(json, false))
     path.SetFilter(json);
   return node;
 }
@@ -244,9 +249,11 @@ bool ListFromBackend(LIBRARIES::ILibraryBackend& backend,
     return false;
 
   const MEDIA::CLibraryQuery rules{RulesOf(query)};
+  // What the node lists, of the items its section has; below the section, the query's items
+  const std::optional<LIBRARIES::ListRequest> nodeRequest{node->ToRequest()};
   LIBRARIES::ListRequest request;
-  request.kind = *kind;
-  request.of = source.itemType;
+  request.kind = nodeRequest ? nodeRequest->kind : *kind;
+  request.of = nodeRequest ? nodeRequest->of : MEDIA::MediaType{source.itemType};
   request.query = rules.IsEmpty(false) ? nullptr : &rules;
   request.sorting = sorting;
   CFileItemList listed;

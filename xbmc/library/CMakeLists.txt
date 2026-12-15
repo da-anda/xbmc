@@ -4,6 +4,7 @@ set(SOURCES AddonBackend.cpp
             DatabaseBackend.cpp
             LibraryChanges.cpp
             LibraryManager.cpp
+            LibraryPresentation.cpp
             LibrarySortOptions.cpp
             LibraryVariants.cpp
             ListingCache.cpp
@@ -17,6 +18,7 @@ set(HEADERS AddonBackend.h
             LibraryChanges.h
             LibraryManager.h
             LibraryNode.h
+            LibraryPresentation.h
             LibrarySortOptions.h
             LibraryVariants.h
             ListingCache.h
