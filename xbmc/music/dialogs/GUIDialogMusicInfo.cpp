@@ -32,6 +32,7 @@
 #include "jobs/JobManager.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryNode.h"
 #include "library/LibraryPresentation.h"
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
@@ -218,7 +219,11 @@ private:
                                : LIBRARIES::CLibraryManager::ChildrenPathOf(item)};
     if (!path.empty())
       CDirectory::GetDirectory(path, children, "", DIR_FLAG_DEFAULTS);
-    dialog.SetBackendItem(children);
+    CFileItemList albumArtists;
+    if (reference && reference->type == MEDIA::TYPE::ALBUM)
+      CServiceBroker::GetLibraryManager().ListPeopleOf(*reference, LIBRARIES::ROLE::ALBUM_ARTIST,
+                                                       albumArtists);
+    dialog.SetBackendItem(children, albumArtists.IsEmpty() ? nullptr : albumArtists[0]);
 
     CFileItemList artlist;
     MUSIC_UTILS::FillArtTypesList(item, artlist);
@@ -456,8 +461,16 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
       }
       else if (iControl == CONTROL_ARTISTINFO)
       {
-        if (!m_bArtistInfo)
+        if (m_bArtistInfo)
+          return true;
+        if (!m_album.artistCredits.empty())
           OnArtistInfo(m_album.artistCredits[0].GetArtistId());
+        else if (m_backendArtist)
+        {
+          CFileItem artist{*m_backendArtist};
+          Close(true);
+          ShowFor(&artist);
+        }
         return true;
       }
       else if (iControl == CONTROL_LIST)
@@ -570,6 +583,7 @@ void CGUIDialogMusicInfo::SetAlbum(const CAlbum& album, const std::string &path)
   m_startUserrating = m_album.iUserrating;
   m_fallbackartpath.clear();
   m_bArtistInfo = false;
+  m_backendArtist.reset();
   m_hasUpdatedUserrating = false;
   m_hasRefreshed = false;
 }
@@ -579,13 +593,16 @@ void CGUIDialogMusicInfo::SetArtist(const CArtist& artist, const std::string &pa
   m_artist = artist;
   m_fallbackartpath = path;
   m_bArtistInfo = true;
+  m_backendArtist.reset();
   m_hasRefreshed = false;
 }
 
-void CGUIDialogMusicInfo::SetBackendItem(const CFileItemList& children)
+void CGUIDialogMusicInfo::SetBackendItem(const CFileItemList& children,
+                                         const std::shared_ptr<CFileItem>& albumArtist)
 {
   m_album = CAlbum{};
   m_artist = CArtist{};
+  m_backendArtist = albumArtist;
   m_bArtistInfo = m_item->GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ARTIST;
   m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
   m_fallbackartpath.clear();
@@ -636,8 +653,7 @@ void CGUIDialogMusicInfo::Update()
   }
   else
   {
-    // A backend's album doesn't carry its artists' references
-    if (m_album.artistCredits.empty())
+    if (m_album.artistCredits.empty() && !m_backendArtist)
       SET_CONTROL_HIDDEN(CONTROL_ARTISTINFO);
     else
       SET_CONTROL_VISIBLE(CONTROL_ARTISTINFO);

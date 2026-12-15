@@ -532,6 +532,31 @@ std::optional<bool> CLibraryManager::HasPeopleInRole(const std::string& role, ME
   return !items.IsEmpty();
 }
 
+bool CLibraryManager::ListPeopleOf(const MEDIA::ItemReference& item,
+                                   std::string_view role,
+                                   CFileItemList& people) const
+{
+  const std::shared_ptr<ILibraryBackend> backend{GetBackend(item.backend)};
+  if (!backend)
+    return false;
+  ListRequest request;
+  request.kind = Kind{Facet::PERSON, CMediaPath::RoleOf(role)};
+  request.of = item.type;
+  request.parent = Node{item, Kind{item.type}};
+  if (!ListFrom(*backend, request, people))
+    return false;
+  // Listed outside a directory, a person gets the path a directory gives it
+  for (const auto& person : people)
+  {
+    if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*person)})
+    {
+      person->SetPath(CMediaPath::IdentityPath(*reference, true));
+      person->SetFolder(true);
+    }
+  }
+  return true;
+}
+
 namespace
 {
 //! What a change changes, by the capability that changes it

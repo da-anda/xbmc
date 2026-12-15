@@ -9,6 +9,7 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryPresentation.h"
 #include "library/MediaPath.h"
 #include "library/test/CachedListings.h"
 #include "library/test/FakeLibraryBackend.h"
@@ -99,6 +100,37 @@ TEST(TestLibraryManager, AsksForThePeopleOfARoleByListingOne)
   EXPECT_EQ(MEDIA::MediaType{MEDIA::TYPE::SONG}, request.of);
   EXPECT_FALSE(request.parent);
   EXPECT_EQ(1, request.sorting.limitEnd);
+}
+
+TEST(TestLibraryManager, ListsThePeopleOfAnItemShownAsItsSectionShowsThem)
+{
+  CLibraryManager manager;
+  const auto backend{
+      std::make_shared<CFakeLibraryBackend>("provider/1", std::vector<std::string>{"music"})};
+  auto band{std::make_shared<CFileItem>("The Backends")};
+  MEDIA::SetReference(*band, {"provider/1", MEDIA::TYPE::PERSON, "a1"});
+  backend->listed = {band};
+  const auto other{
+      std::make_shared<CFakeLibraryBackend>("provider/2", std::vector<std::string>{"music"})};
+  manager.Register(backend);
+  manager.Register(other);
+
+  CFileItemList people;
+  ASSERT_TRUE(
+      manager.ListPeopleOf({"provider/1", MEDIA::TYPE::ALBUM, "al1"}, "AlbumArtist", people));
+  ASSERT_EQ(1u, backend->requests.size());
+  EXPECT_TRUE(other->requests.empty()) << "only the item's backend is asked";
+  const ListRequest& request{backend->requests[0]};
+  EXPECT_EQ((Kind{Facet::PERSON, "albumartist"}), request.kind);
+  EXPECT_EQ(MEDIA::MediaType{MEDIA::TYPE::ALBUM}, request.of);
+  ASSERT_TRUE(request.parent);
+  EXPECT_EQ((Node{{"provider/1", MEDIA::TYPE::ALBUM, "al1"}, Kind{MEDIA::TYPE::ALBUM}}),
+            *request.parent);
+  ASSERT_EQ(1, people.Size());
+  EXPECT_TRUE(IsShownAsArtist(*people[0])) << "a person of music shows as an artist";
+  EXPECT_TRUE(people[0]->IsFolder()) << "opened, it is the person, not a file";
+  EXPECT_EQ(CMediaPath::IdentityPath({"provider/1", MEDIA::TYPE::PERSON, "a1"}, true),
+            people[0]->GetPath());
 }
 
 TEST(TestLibraryManager, ListsFromEveryBackendThatAnswers)
