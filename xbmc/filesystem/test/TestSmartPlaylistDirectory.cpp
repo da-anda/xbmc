@@ -26,6 +26,7 @@
 #include "utils/ItemProperties.h"
 #include "utils/SortUtils.h"
 #include "utils/URIUtils.h"
+#include "video/VideoInfoTag.h"
 
 #include <algorithm>
 #include <ostream>
@@ -438,6 +439,23 @@ TEST_F(TestSmartPlaylistDirectoryBackends, GroupsAreMergedByNameAndLeadToTheirCo
   EXPECT_EQ((std::vector<std::string>{"Drama"}), SortedLabels(items));
   EXPECT_EQ("media://movies/genres/Drama/", items[0]->GetPath());
   EXPECT_EQ(MEDIA::TYPE::GENRE, m_remote->requests[0].kind.type);
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, VersionsAreTheEditionsOfVariants)
+{
+  m_remote->listed = {Remote(MEDIA::TYPE::NONE, "Director's Cut", "Director's Cut")};
+
+  CFileItemList items;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+      Playlist("movies", R"(,"group":{"type":"videoversions"})"), items));
+  ASSERT_FALSE(m_remote->requests.empty());
+  EXPECT_EQ((LIBRARIES::Kind{LIBRARIES::Facet::VARIANT, "edition"}),
+            m_remote->requests.back().kind);
+  const auto cut{Labelled(items, "Director's Cut")};
+  ASSERT_TRUE(cut);
+  EXPECT_EQ("media://movies/variant/edition/Director%27s%20Cut/", cut->GetPath());
+  EXPECT_EQ(MEDIA::TYPE::VIDEO_VERSION, cut->GetVideoInfoTag()->GetMediaType())
+      << "typed as the local library types its versions";
 }
 
 TEST_F(TestSmartPlaylistDirectoryBackends, AGroupKeepsThePlaylistsRules)

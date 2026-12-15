@@ -28,6 +28,9 @@ namespace KODI::LIBRARIES
  *                                               (a genre, a year, a person) are keyed by name
  * - media://backends/                           every backend instance
  * - media://backends/<provider>/<instance>/     the ways to browse an instance
+ * - media://backends/<provider>/<instance>/content/<section>/variant/[<label type>/[<label>/]]
+ *                                               the types of labels of a section's variants, the
+ *                                               labels of a type, and the variants with a label
  * - media://backends/<provider>/<instance>/content/<section>/<node>/[<value>/]
  *                                               browse paths: nodes without an identity of their
  *                                               own, such as a section's titles or genres, and
@@ -151,6 +154,8 @@ public:
   const std::string& GetNode() const { return m_node; }
   //! The value of a node, or the id of an item
   const std::string& GetId() const { return m_id; }
+  //! The name below a node's facet: the type of variant label its values are of
+  const std::string& GetSubtype() const { return m_subtype; }
   //! The type name of an item, also one Kodi doesn't know
   const std::string& GetType() const { return m_type; }
   //! The art type of art choices
@@ -196,11 +201,25 @@ public:
    */
   static const std::vector<std::string_view>& VariantLabelTypesOf(std::string_view section);
 
+  //! \brief The label naming a type of variant label, such as "Editions"; 0 for a type Kodi doesn't know.
+  static int LabelOfVariantLabelType(std::string_view type);
+
+  //! \brief Whether the path lists the types of variant labels of its section, which Kodi knows.
+  bool ListsVariantLabelTypes() const;
+
+  //! \brief The path of a type of variant label below this node of variant labels.
+  std::string VariantLabelTypePath(std::string_view type) const;
+
   //! \brief The section items of a type are browsed in, such as "tvshows" for episodes; empty if none.
   static std::string_view SectionOf(MEDIA::TYPE type);
 
-  //! \brief The node of a section that lists a kind, such as "genres"; empty if the section has none.
-  static std::string_view NodeOf(std::string_view section, const Kind& kind);
+  /*!
+   * \brief The path listing a kind in a section, of a backend or, without one, combined, such as
+   * the genres of movies or the editions of their variants; nullopt if the section has no node of it.
+   */
+  static std::optional<CMediaPath> OfKind(std::string_view backend,
+                                          std::string_view section,
+                                          const Kind& kind);
 
   bool operator==(const CMediaPath&) const = default;
 
@@ -219,6 +238,7 @@ private:
   std::string m_within;
   bool m_variants{false};
   std::string m_variant;
+  std::string m_subtype;
 };
 
 } // namespace KODI::LIBRARIES

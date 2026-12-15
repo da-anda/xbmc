@@ -76,21 +76,24 @@ enum class Facet
   YEAR,
   //! The role of a music artist: composer, conductor, ...
   ROLE,
+  //! A label of variants of a type, such as the edition "Director's Cut"
+  VARIANT,
 };
 
-//! \brief What a node is: a media type, or a facet; for a person the role it is listed in.
+//! \brief What a node is: a media type, or a facet, with the name below the facet.
 struct Kind
 {
   Kind() = default;
   Kind(MEDIA::TYPE type) : type(type) {}
   Kind(MEDIA::MediaType type) : type(std::move(type)) {}
-  Kind(Facet facet, std::string role = {}) : facet(facet), role(std::move(role)) {}
+  Kind(Facet facet, std::string subtype = {}) : facet(facet), subtype(std::move(subtype)) {}
 
   //! NONE for a facet
   MEDIA::MediaType type{MEDIA::TYPE::NONE};
   Facet facet{Facet::NONE};
-  //! Only for a person; empty for any role
-  std::string role;
+  //! The name below the facet, of an open vocabulary: the role of a person (empty for any role),
+  //! the type of a variant label
+  std::string subtype;
 
   bool operator==(const Kind&) const = default;
 };

@@ -170,6 +170,17 @@ const Options MOVIES{
     {SortBy::LAST_PLAYED, 568, {"%T", "%p", "%T", "%p"}},
     {SortBy::PLAYCOUNT, 567, {"%T", "%V", "%T", "%V"}},
 };
+// The variants of a video, as the local library offers for the versions of a movie
+const Options VIDEO_VARIANTS{
+    {SortBy::LABEL, 551, {"%L", "", "%L", ""}},
+    {SortBy::TIME, 180, {"%L", "%D", "%L", ""}},
+    {SortBy::VIDEO_RESOLUTION, 21443, {"%L", "", "%L", ""}},
+    {SortBy::VIDEO_CODEC, 21445, {"%L", "", "%L", ""}},
+    {SortBy::AUDIO_CODEC, 21446, {"%L", "", "%L", ""}},
+    {SortBy::DATE_ADDED, 570, {"%L", "%a", "%L", ""}},
+    {SortBy::LAST_PLAYED, 568, {"%L", "%p", "%L", ""}},
+    {SortBy::PLAYCOUNT, 567, {"%L", "%V", "%L", ""}},
+};
 const Options SET_MOVIES{
     {SortBy::YEAR, 562, {"%T", "%Y"}},
     {SortBy::SORT_TITLE, 556, {"%T", "%R"}, ARTICLES},
@@ -225,6 +236,9 @@ const Options MUSIC_GENRES{
 };
 const Options MUSIC_ROLES{
     {SortBy::NONE, 576, {"%F", "", "%G", ""}},
+};
+const Options MUSIC_VARIANT_LABELS{
+    {SortBy::LABEL, 551, {"%F", "", "%L", ""}},
 };
 const Options MUSIC_YEARS{
     {SortBy::LABEL, 562, {"%F", "", "%Y", ""}},
@@ -350,6 +364,8 @@ const std::vector<Entry>& Entries()
        STATE::VIDEO_NAV_YEARS, STATE::VIDEO_NAV_YEARS, STATE::VIDEO_NAV_YEARS, SortBy::LABEL},
     {VIDEO, genre, NO_PARENT, NODE, VIDEO_GROUPS,
        STATE::VIDEO_NAV_GENRES, STATE::VIDEO_NAV_GENRES, STATE::VIDEO_NAV_GENRES, SortBy::LABEL},
+    {VIDEO, LISTING_KIND::VARIANT, NO_PARENT, NODE, VIDEO_GROUPS,
+       STATE::VIDEO_NAV_GENRES, STATE::VIDEO_NAV_GENRES, NO_STATE, SortBy::LABEL},
     {VIDEO, MEDIA::NameOf(TYPE::COUNTRY), NO_PARENT, NODE, VIDEO_GROUPS,
        STATE::VIDEO_NAV_GENRES, STATE::VIDEO_NAV_GENRES, NO_STATE, SortBy::LABEL},
     {VIDEO, MEDIA::NameOf(TYPE::STUDIO), NO_PARENT, NODE, VIDEO_GROUPS,
@@ -366,6 +382,14 @@ const std::vector<Entry>& Entries()
        STATE::VIDEO_NAV_TITLES, STATE::VIDEO_NAV_TITLES, STATE::VIDEO_NAV_TITLES},
     {VIDEO, movie, set, NODE, SET_MOVIES,
        STATE::VIDEO_NAV_TITLES, NO_STATE, NO_STATE, SortBy::YEAR, SortOrder::ASCENDING},
+    // A video's variants, below it, viewed as a movie's versions; the variants of other media
+    // types take their type's entry
+    {VIDEO, movie, movie, NODE, VIDEO_VARIANTS,
+       STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, SortBy::LABEL},
+    {VIDEO, episode, episode, NODE, VIDEO_VARIANTS,
+       STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, SortBy::LABEL},
+    {VIDEO, musicvideo, musicvideo, NODE, VIDEO_VARIANTS,
+       STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, SortBy::LABEL},
     {VIDEO, movie, NO_PARENT, ADDED_LAST, MOVIES_ADDED_LAST,
        STATE::VIDEO_NAV_TITLES, NO_STATE, NO_STATE, SortBy::NONE, SortOrder::NONE},
     {VIDEO, movie, NO_PARENT, CONTENT, CONTENT_MOVIES,
@@ -404,6 +428,8 @@ const std::vector<Entry>& Entries()
     {MUSIC_SECTION, LISTING_KIND::ROLE, NO_PARENT, NODE, MUSIC_ROLES,
        NO_STATE, NO_STATE, NO_STATE, SortBy::NONE, SortOrder::NONE},
     {MUSIC_SECTION, LISTING_KIND::YEAR, NO_PARENT, NODE, MUSIC_YEARS,
+       NO_STATE, NO_STATE, NO_STATE, SortBy::LABEL, SortOrder::ASCENDING},
+    {MUSIC_SECTION, LISTING_KIND::VARIANT, NO_PARENT, NODE, MUSIC_VARIANT_LABELS,
        NO_STATE, NO_STATE, NO_STATE, SortBy::LABEL, SortOrder::ASCENDING},
     {MUSIC_SECTION, artist, NO_PARENT, NODE, ARTISTS,
        STATE::MUSIC_NAV_ARTISTS, STATE::MUSIC_NAV_ARTISTS, STATE::MUSIC_NAV_ARTISTS,

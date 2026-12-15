@@ -265,7 +265,11 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
 {
   ListRequest each{request};
   std::optional<MEDIA::CLibraryQuery> narrowed;
-  if (request.parent && request.parent->reference.backend.empty())
+  // A value merged across backends is asked of each as a rule of the query where a field names it,
+  // such as a genre; other values, such as a variant label, by themselves as the parent: merged by
+  // value, they are the same in every backend
+  if (request.parent && request.parent->reference.backend.empty() &&
+      !FieldOf(request.parent->kind).empty())
   {
     narrowed = QueryWithValue(request);
     if (!narrowed)
@@ -479,8 +483,11 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
   }
   if (request.details.contains(Detail::VARIANTS))
     ListVariantsInPlace(items);
+  // The local library lists its items of a version type itself
   if (!MEDIA::IsLocalLibrary(backend.GetId()))
   {
+    if (request.parent && request.parent->kind.facet == Facet::VARIANT)
+      KeepVariantsLabelled(items, request.parent->kind.subtype, request.parent->reference.id);
     for (const auto& item : items)
       ShowVariantData(*item);
   }

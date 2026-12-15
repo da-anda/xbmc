@@ -202,6 +202,29 @@ TEST(TestMediaPath, TheVariantsOfAnItemAreBelowIt)
   EXPECT_EQ("", Parsed("media://backends/p/i/items/movie/m1").GetVariant());
 
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/variants/dc/more/"));
+
+  const std::optional<ListingContext> context{variants.ToListingContext()};
+  ASSERT_TRUE(context);
+  EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "movie", "movie"}), *context)
+      << "the variants of an item are below it, of its type";
+  const std::optional<LibraryListing> listing{CLibrarySortOptions::Get(*context)};
+  ASSERT_TRUE(listing);
+  EXPECT_EQ("videonavversions", listing->viewState) << "viewed as a movie's versions";
+  EXPECT_EQ(SortBy::LABEL, listing->sortBy);
+
+  EXPECT_EQ("videonavversions",
+            CLibrarySortOptions::Get(
+                *Parsed("media://backends/p/i/items/episode/e1/variants/").ToListingContext())
+                ->viewState)
+      << "any video's variants";
+
+  const std::optional<ListingContext> songs{
+      Parsed("media://backends/p/i/items/song/s1/variants/").ToListingContext()};
+  ASSERT_TRUE(songs);
+  EXPECT_EQ("song", songs->parent);
+  EXPECT_EQ(CLibrarySortOptions::Get({MEDIA::MediaSection::MUSIC, "song"})->sortOptions.size(),
+            CLibrarySortOptions::Get(*songs)->sortOptions.size())
+      << "a type without an entry for its variants takes its own";
 }
 
 TEST(TestMediaPath, ValuePath)
@@ -281,7 +304,8 @@ TEST(TestMediaPath, TheRolesOfMusicArtistsLeadToTheirArtists)
   EXPECT_EQ(Kind{ARTIST}, composers->kind);
   EXPECT_EQ(MEDIA::MediaType{ARTIST}, composers->of);
   EXPECT_EQ((Node{{"p/i", NONE, "Composer"}, Kind{Facet::ROLE}}), composers->parent);
-  EXPECT_EQ("roles", CMediaPath::NodeOf("music", Kind{Facet::ROLE}));
+  EXPECT_EQ("media://backends/p/i/content/music/roles/",
+            CMediaPath::OfKind("p/i", "music", Kind{Facet::ROLE})->ToString());
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::MUSIC, "role"}),
             Parsed("media://backends/p/i/content/music/roles/").ToListingContext());
 }
@@ -390,4 +414,41 @@ TEST(TestMediaPath, AnArtPathSurvivesBeingParsedAsAURL)
   const std::string relative{"image/image%3A%2F%2Fsmb%253a%252f%252fnas%252fposter.jpg%2F"};
   const std::string path{CMediaPath::ArtPath("library.backend.kodi/host-8080.kodi", relative)};
   EXPECT_EQ(relative, CMediaPath::SplitArtPath(CURL{path}.Get())->second);
+}
+
+TEST(TestMediaPath, TheLabelsOfVariantsAreBelowTheirType)
+{
+  const CMediaPath types{Parsed("media://backends/p/i/content/movies/variant/")};
+  EXPECT_EQ(Level::NODE, types.GetLevel());
+  EXPECT_TRUE(types.ListsVariantLabelTypes());
+  EXPECT_FALSE(types.ToRequest()) << "Kodi lists the declared types itself";
+  EXPECT_EQ("media://backends/p/i/content/movies/variant/edition/",
+            types.VariantLabelTypePath("edition"));
+  EXPECT_EQ((std::vector<std::string_view>{"edition", "release"}),
+            CMediaPath::VariantLabelTypesOf("movies"));
+
+  const CMediaPath editions{Parsed("media://backends/p/i/content/movies/variant/edition/")};
+  EXPECT_FALSE(editions.ListsVariantLabelTypes());
+  EXPECT_EQ("edition", editions.GetSubtype());
+  const std::optional<ListRequest> labels{editions.ToRequest()};
+  ASSERT_TRUE(labels);
+  EXPECT_EQ((Kind{Facet::VARIANT, "edition"}), labels->kind);
+  EXPECT_EQ(MEDIA::MediaType{MOVIE}, labels->of);
+  EXPECT_EQ("media://backends/p/i/content/movies/variant/edition/Director%27s%20Cut/",
+            editions.ValuePath("Director's Cut"));
+
+  const std::optional<ListRequest> cuts{
+      Parsed("media://backends/p/i/content/movies/variant/edition/Director%27s%20Cut/")
+          .ToRequest()};
+  ASSERT_TRUE(cuts);
+  EXPECT_EQ(Kind{MOVIE}, cuts->kind);
+  EXPECT_EQ((Node{{"p/i", NONE, "Director's Cut"}, Kind{Facet::VARIANT, "edition"}}), cuts->parent);
+  EXPECT_EQ(std::set<Detail>{Detail::VARIANTS}, cuts->details) << "the variants, in place";
+
+  EXPECT_EQ("media://movies/variant/release/",
+            CMediaPath::OfKind("", "movies", Kind{Facet::VARIANT, "release"})->ToString());
+  EXPECT_FALSE(CMediaPath::OfKind("", "movies", Kind{Facet::VARIANT, "region"}))
+      << "a type movies don't declare";
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/movies/variant/region/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/movies/variant/edition/a/b/"));
 }

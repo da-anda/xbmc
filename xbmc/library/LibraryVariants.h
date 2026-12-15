@@ -12,6 +12,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 class CFileItem;
 class CFileItemList;
@@ -50,10 +51,23 @@ void SetDefaultVariant(CFileItem& variant, bool isDefault);
 void ListVariantsInPlace(CFileItemList& items);
 
 /*!
+ * \brief Keeps of a listing the variants with a label of a type, such as the edition
+ * "Director's Cut"; the items and other variants are left out.
+ */
+void KeepVariantsLabelled(CFileItemList& items, std::string_view type, std::string_view label);
+
+/*!
  * \brief A variant's labels of the types its content type declares, joined in declared order, such
- * as "Director's Cut · Blu-ray Remux"; empty if it has none.
+ * as "Director's Cut · Blu-ray Remux", as it is shown; empty if it has none.
  */
 std::string ShownLabelsOf(const CFileItem& variant);
+
+/*!
+ * \brief Shows a variant's labels without the label of a type, such as in the listing of an
+ * edition, which every variant listed there has: "Blu-ray Remux" for "Director's Cut · Blu-ray
+ * Remux".
+ */
+void ShowLabelsWithout(CFileItem& variant, std::string_view type);
 
 /*!
  * \brief Shows an item's variant data where skins read it: for videos, whether it has variants,
