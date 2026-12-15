@@ -139,6 +139,9 @@ std::optional<LIBRARIES::Kind> KindOf(LIBRARY_QUERY::GROUP group, MEDIA::TYPE it
       return Kind{Facet::YEAR};
     case GROUP::ROLE:
       return Kind{Facet::ROLE};
+    case GROUP::VIDEO_VERSION:
+      // The local library's versions are named by their edition
+      return Kind{Facet::VARIANT, std::string{LIBRARIES::VARIANT_LABEL::EDITION}};
     case GROUP::DIRECTOR:
       return Kind{Facet::PERSON, std::string{ROLE::DIRECTOR}};
     case GROUP::WRITER:
@@ -187,18 +190,17 @@ std::optional<LIBRARIES::CMediaPath> NodeOf(const std::string& backend,
     return backend.empty() ? CMediaPath::Combined(section)
                            : CMediaPath::OfBackend(backend, section);
 
-  const std::string_view node{CMediaPath::NodeOf(section, kind)};
-  if (node.empty())
+  std::optional<CMediaPath> node{CMediaPath::OfKind(backend, section, kind)};
+  if (!node)
     return std::nullopt;
-  CMediaPath path{backend.empty() ? CMediaPath::Combined(section, node)
-                                  : CMediaPath::OfBackend(backend, section, node)};
+  CMediaPath& path{*node};
 
   // What is listed below a group is narrowed by the query's rules
   const MEDIA::CLibraryQuery rules{RulesOf(query)};
   std::string json;
   if (!rules.IsEmpty() && rules.SaveAsJson(json, false))
     path.SetFilter(json);
-  return path;
+  return node;
 }
 
 //! The library backends besides the local library that list what a query matches of its sources

@@ -29,6 +29,7 @@
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
 #include "video/VideoDatabase.h"
+#include "video/VideoDbPaths.h"
 #include "video/VideoInfoTag.h"
 
 #include <charconv>
@@ -84,11 +85,11 @@ std::optional<MEDIA::LIBRARY_QUERY::GROUP> GroupOf(const Kind& kind, MEDIA::TYPE
     case Facet::ROLE:
       return GROUP::ROLE;
     case Facet::PERSON:
-      if (kind.role == ROLE::DIRECTOR)
+      if (kind.subtype == ROLE::DIRECTOR)
         return GROUP::DIRECTOR;
-      if (kind.role == ROLE::WRITER)
+      if (kind.subtype == ROLE::WRITER)
         return GROUP::WRITER;
-      if (kind.role == ROLE::ACTOR || kind.role == ROLE::ARTIST)
+      if (kind.subtype == ROLE::ACTOR || kind.subtype == ROLE::ARTIST)
         return GROUP::PERFORMER;
       return std::nullopt;
     default:
@@ -273,23 +274,58 @@ std::vector<std::string> CDatabaseBackend::GetContentTypes() const
   return types;
 }
 
+namespace
+{
+/*!
+ * \brief The video database's path of the movies with a version type of a name: the database keeps
+ * the edition of a version as its version type, and lists them by its id.
+ */
+std::optional<std::string> VersionTypePathOf(const std::string& name)
+{
+  CVideoDatabase database;
+  CFileItemList types;
+  if (!database.Open() || !database.GetVideoVersionsNav(VIDEO::DB_PATH::MOVIE_VIDEO_VERSIONS, types,
+                                                        VideoDbContentType::MOVIES))
+    return std::nullopt;
+  for (const auto& type : types)
+  {
+    if (StringUtils::EqualsNoCase(type->GetLabel(), name))
+      return type->GetPath();
+  }
+  return std::nullopt;
+}
+} // namespace
+
 std::optional<std::string> CDatabaseBackend::PathOf(const ListRequest& request)
 {
-  // The children of a local item are reached by its own path
-  if (request.parent)
-    return std::nullopt;
-
-  const std::optional<MEDIA::LIBRARY_QUERY::GROUP> group{GroupOf(request.kind, request.of)};
   const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
-  if (!group || !type)
+  if (!type)
     return std::nullopt;
   const MEDIA::LIBRARY_QUERY::Source source{MEDIA::LIBRARY_QUERY::SourcesOf(*type).front()};
-  const std::optional<std::string_view> listing{MEDIA::LIBRARY_QUERY::ListingPath(source, *group)};
+
+  std::optional<std::string> listing;
+  if (request.parent)
+  {
+    // The children of a local item are reached by its own path; an edition of movies' variants
+    // is a version type
+    const Kind& parent{request.parent->kind};
+    if (parent.facet != Facet::VARIANT || parent.subtype != VARIANT_LABEL::EDITION ||
+        request.of != MEDIA::TYPE::MOVIE || request.kind.type != request.of)
+      return std::nullopt;
+    listing = VersionTypePathOf(request.parent->reference.id);
+  }
+  else if (const std::optional<MEDIA::LIBRARY_QUERY::GROUP> group{
+               GroupOf(request.kind, request.of)})
+  {
+    if (const std::optional<std::string_view> path{
+            MEDIA::LIBRARY_QUERY::ListingPath(source, *group)})
+      listing = std::string{*path};
+  }
   if (!listing)
     return std::nullopt;
 
   const std::unique_ptr<CDbUrl> url{MEDIA::LIBRARY_QUERY::UrlOf(source.section)};
-  if (!url || !url->FromString(std::string{*listing}))
+  if (!url || !url->FromString(*listing))
     return std::nullopt;
   if (request.query && !request.query->IsEmpty(false))
   {

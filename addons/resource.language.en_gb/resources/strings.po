@@ -26775,3 +26775,15 @@ msgstr ""
 msgctxt "#40871"
 msgid "Go to album"
 msgstr ""
+
+#. The node of a type of variant label: the editions of movies, such as theatrical or director's cut
+#: xbmc/library/MediaPath.cpp
+msgctxt "#40872"
+msgid "Editions"
+msgstr ""
+
+#. The node of a type of variant label: how copies were made, such as a Blu-ray rip or a web download
+#: xbmc/library/MediaPath.cpp
+msgctxt "#40873"
+msgid "Releases"
+msgstr ""

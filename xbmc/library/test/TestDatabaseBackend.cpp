@@ -17,6 +17,8 @@
 #include "media/LibraryQuery.h"
 #include "test/TestLibrary.h"
 #include "utils/Variant.h"
+#include "video/VideoDatabase.h"
+#include "video/VideoManagerTypes.h"
 
 #include <algorithm>
 #include <chrono>
@@ -93,6 +95,34 @@ TEST(TestDatabaseBackend, ListsTheLibrary)
     labels.push_back(item->GetLabel());
   std::ranges::sort(labels);
   EXPECT_EQ((std::vector<std::string>{"Movie one", "Movie two"}), labels);
+}
+
+TEST(TestDatabaseBackend, ListsTheMoviesOfAnEditionByItsVersionType)
+{
+  CTestLibrary library{"TestDatabaseBackendEditions"};
+  const int movie{library.AddMovie("Movie one")};
+  ASSERT_GT(movie, 0);
+  ASSERT_GT(library.AddMovie("Movie two"), 0);
+  const int cut{library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
+                                                    VideoAssetType::VERSION)};
+  ASSERT_GT(cut, 0);
+  CFileItem version{"/videos/movies/Movie one DC.mkv", false};
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, movie, cut,
+                                            VideoAssetType::VERSION, version));
+
+  CDatabaseBackend backend{CDatabaseBackend::Database::VIDEO};
+  ListRequest request{Request(Kind{MOVIE}, MOVIE)};
+  request.parent = Node{{"", NONE, "director's cut"}, Kind{Facet::VARIANT, "edition"}};
+  CFileItemList items;
+  ASSERT_TRUE(backend.List(request, items)) << "an edition is a version type, by its name";
+  ASSERT_EQ(1, items.Size());
+  EXPECT_EQ("Movie one", items[0]->GetLabel());
+
+  request.parent->reference.id = "Extended";
+  CFileItemList none;
+  EXPECT_FALSE(backend.List(request, none)) << "a version type the database doesn't have";
+  request.parent = Node{{"", NONE, "Blu-ray"}, Kind{Facet::VARIANT, "release"}};
+  EXPECT_FALSE(backend.List(request, none)) << "the database keeps no releases";
 }
 
 TEST(TestDatabaseBackend, ListsTheArtistsInARoleAndTheRoles)
