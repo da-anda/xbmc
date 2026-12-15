@@ -52,6 +52,7 @@ bool IsMusic(KODI::MEDIA::TYPE type)
   return type == ARTIST || type == ALBUM || type == SONG;
 }
 
+
 String NameOf(const KODI::LIBRARIES::Kind& kind)
 {
   switch (kind.facet)
@@ -62,6 +63,8 @@ String NameOf(const KODI::LIBRARIES::Kind& kind)
       return "year";
     case KODI::LIBRARIES::Facet::ROLE:
       return "role";
+    case KODI::LIBRARIES::Facet::VARIANT:
+      return "variant";
     default:
       return KODI::MEDIA::NameOf(kind.type);
   }
@@ -399,7 +402,10 @@ private:
   Backend* m_backend;
 };
 
-Reference::Reference(const String& type, const String& id) : m_type(type), m_id(id)
+Reference::Reference(const String& type, const String& id, const String& labelType)
+  : m_type(type),
+    m_id(id),
+    m_labelType(labelType)
 {
 }
 
@@ -703,7 +709,12 @@ String ListRequest::getKind() const
 
 String ListRequest::getRole() const
 {
-  return m_request.kind.subtype;
+  return m_request.kind.facet == KODI::LIBRARIES::Facet::PERSON ? m_request.kind.subtype : "";
+}
+
+String ListRequest::getLabelType() const
+{
+  return m_request.kind.facet == KODI::LIBRARIES::Facet::VARIANT ? m_request.kind.subtype : "";
 }
 
 String ListRequest::getMediaType() const
@@ -715,7 +726,10 @@ Reference* ListRequest::getParent() const
 {
   if (!m_request.parent)
     return nullptr;
-  return new Reference(NameOf(m_request.parent->kind), m_request.parent->reference.id);
+  const KODI::LIBRARIES::Kind& kind{m_request.parent->kind};
+  return new Reference(NameOf(kind),
+                       m_request.parent->reference.id,
+                       kind.facet == KODI::LIBRARIES::Facet::VARIANT ? kind.subtype : "");
 }
 
 String ListRequest::getQuery() const

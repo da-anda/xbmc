@@ -51,15 +51,18 @@ class UpdateCall;
 class Reference : public AddonClass
 {
 public:
-  Reference(const String& type, const String& id);
+  Reference(const String& type, const String& id, const String& labelType = emptyString);
   ~Reference() override;
 
   String getType() const { return m_type; }
   String getId() const { return m_id; }
+  //! Of a variant label ("variant"), its type, such as "edition"; the id is the label
+  String getLabelType() const { return m_labelType; }
 
 private:
   String m_type;
   String m_id;
+  String m_labelType;
 };
 
 /*!
@@ -263,10 +266,16 @@ public:
 #endif
   ~ListRequest() override;
 
-  //! What is listed: a media type name, "person" or "year"
+  //! What is listed: a media type name, "person", "year", "role" or "variant" (variant labels)
   String getKind() const;
   //! For people, the role they are listed in ("actor", "director", ...); empty for any role
   String getRole() const;
+  /*!
+   * For variant labels, their type, such as "edition", as the content type declares it. A listing
+   * with a variant label as parent lists the items with variants labelled so, with only those
+   * variants, as for the detail "variants".
+   */
+  String getLabelType() const;
   //! The media type the listed items are, or for collections are of: "movie" for movie genres
   String getMediaType() const;
   //! The node whose children are listed; None for the top level

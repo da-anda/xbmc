@@ -498,6 +498,30 @@ TEST(TestLibraryBackendBinding, AnItemGivesItsVariantsWhereTheyAreAskedFor)
   EXPECT_TRUE(KODI::LIBRARIES::IsDefaultVariant(variant));
 }
 
+TEST(TestLibraryBackendBinding, ARequestOfVariantLabelsTellsTheirType)
+{
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::VARIANT, "edition"};
+  request.of = KODI::MEDIA::TYPE::MOVIE;
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> labels(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_EQ("variant", labels->getKind());
+  EXPECT_EQ("edition", labels->getLabelType());
+  EXPECT_EQ("", labels->getRole());
+
+  request.kind = KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE};
+  request.parent = KODI::LIBRARIES::Node{
+      {"library.backend.test/srv1", KODI::MEDIA::TYPE::NONE, "Director's Cut"},
+      KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::VARIANT, "edition"}};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> labelled(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Reference> parent(labelled->getParent());
+  EXPECT_EQ("variant", parent->getType());
+  EXPECT_EQ("Director's Cut", parent->getId());
+  EXPECT_EQ("edition", parent->getLabelType());
+  EXPECT_EQ("", labelled->getLabelType());
+}
+
 TEST(TestLibraryBackendBinding, ARequestTellsTheIdsOfTheItemsItAsksFor)
 {
   KODI::LIBRARIES::ListRequest request;
