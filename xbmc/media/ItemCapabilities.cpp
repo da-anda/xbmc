@@ -15,8 +15,6 @@
 #include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
-#include "profiles/ProfileManager.h"
-#include "settings/SettingsComponent.h"
 #include "utils/StringUtils.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoFileItemClassify.h"
@@ -150,28 +148,12 @@ std::optional<Capability> CapabilityFromName(std::string_view name)
 
 bool Can(const CFileItem& item, Capability capability)
 {
-  const auto profileManager{CServiceBroker::GetSettingsComponent()->GetProfileManager()};
-  return Can(item, capability, profileManager->CanWriteDatabases());
+  return CServiceBroker::GetLibraryManager().Can(item, capability);
 }
 
 bool Can(const CFileItem& item, Capability capability, bool userCanWrite)
 {
-  if (item.IsParentFolder())
-    return false;
-
-  //! @todo Play state is stored in the locked database, so a read-only profile can't keep its
-  //! own watched state or resume points.
-  if (!userCanWrite && capability != Capability::VERSIONS_LIST &&
-      capability != Capability::EXTRAS_LIST)
-    return false;
-
-  const std::optional<ItemReference> reference{ReferenceOf(item)};
-  if (!reference || reference->IsLocal())
-    return CanLocally(item, capability);
-  const auto& manager{CServiceBroker::GetLibraryManager()};
-  const auto backend{manager.GetBackend(reference->backend)};
-  // Not again while a change of it waits for the backend
-  return backend && backend->Can(item, capability) && !manager.IsUpdating(item, capability);
+  return CServiceBroker::GetLibraryManager().Can(item, capability, userCanWrite);
 }
 
 bool CanLocally(const CFileItem& item, Capability capability)

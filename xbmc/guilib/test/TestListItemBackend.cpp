@@ -131,6 +131,7 @@ TEST(TestListItemBackend, AnItemShowsItIsUpdatingOnlyOnceItTakes)
   auto& manager{CServiceBroker::GetLibraryManager()};
   const auto backend{
       std::make_shared<LIBRARIES::TEST::CFakeLibraryBackend>("library.backend.fake/3")};
+  backend->capabilities = {MEDIA::Capability::USER_RATING};
   manager.Register(backend);
   CFileItem item{"media://backends/library.backend.fake/3/items/movie/m1", false};
   MEDIA::SetReference(item, {"library.backend.fake/3", MEDIA::TYPE::MOVIE, "m1"});

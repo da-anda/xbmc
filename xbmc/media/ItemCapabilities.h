@@ -62,8 +62,8 @@ bool Can(const CFileItem& item, Capability capability);
 
 /*!
  * \brief Whether \p item supports \p capability, for a user who may or may not write to the
- * databases. An item of a library backend other than the local libraries is answered by its
- * backend, any other item by CanLocally().
+ * databases. The library manager answers, with the library's rules and then the item's backend;
+ * items without a reference and the local library's by CanLocally().
  */
 bool Can(const CFileItem& item, Capability capability, bool userCanWrite);
 
