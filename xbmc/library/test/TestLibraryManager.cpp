@@ -10,6 +10,7 @@
 #include "FileItemList.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryPresentation.h"
+#include "library/LibraryTotals.h"
 #include "library/MediaPath.h"
 #include "library/test/CachedListings.h"
 #include "library/test/FakeLibraryBackend.h"
@@ -131,6 +132,73 @@ TEST(TestLibraryManager, ListsThePeopleOfAnItemShownAsItsSectionShowsThem)
   EXPECT_TRUE(people[0]->IsFolder()) << "opened, it is the person, not a file";
   EXPECT_EQ(CMediaPath::IdentityPath({"provider/1", MEDIA::TYPE::PERSON, "a1"}, true),
             people[0]->GetPath());
+}
+
+TEST(TestLibraryManager, AsksForTheTotalsOfThePeopleOfVideosShownAsAppearances)
+{
+  CLibraryManager manager;
+  const auto backend{
+      std::make_shared<CFakeLibraryBackend>("provider/1", std::vector<std::string>{"movies"})};
+  auto director{std::make_shared<CFileItem>("Ada Director")};
+  MEDIA::SetReference(*director, {"provider/1", MEDIA::TYPE::PERSON, "p1"});
+  SetTotal(*director, 9);
+  backend->listed = {director};
+  manager.Register(backend);
+
+  ListRequest request;
+  request.kind = Kind{Facet::PERSON, "director"};
+  request.of = MEDIA::TYPE::MOVIE;
+  CFileItemList people;
+  ASSERT_TRUE(manager.List(request, people));
+  ASSERT_EQ(1u, backend->requests.size());
+  EXPECT_TRUE(backend->requests[0].details.contains(Detail::TOTAL));
+  ASSERT_EQ(1, people.Size());
+  EXPECT_EQ(9, people[0]->GetVideoInfoTag()->m_relevance) << "the video library's appearances";
+  EXPECT_EQ(1, TotalOf(people)) << "a listing without a limit: what it lists";
+
+  CFileItemList credited;
+  ASSERT_TRUE(manager.ListPeopleOf({"provider/1", MEDIA::TYPE::MOVIE, "m1"}, "", credited));
+  EXPECT_FALSE(backend->requests[1].details.contains(Detail::TOTAL))
+      << "the people of an item lead to no listing";
+}
+
+TEST(TestLibraryManager, AddsTheTotalsOfBackends)
+{
+  CLibraryManager manager;
+  std::vector<std::shared_ptr<CFakeLibraryBackend>> backends;
+  for (const auto& [id, total] : {std::pair{"provider/1", 3}, std::pair{"provider/2", 4}})
+  {
+    auto backend{std::make_shared<CFakeLibraryBackend>(id, std::vector<std::string>{"movies"})};
+    auto drama{std::make_shared<CFileItem>("Drama")};
+    SetTotal(*drama, total);
+    backend->listed = {drama};
+    backend->total = total * 10;
+    manager.Register(backend);
+    backends.push_back(backend);
+  }
+
+  ListRequest genres;
+  genres.kind = Kind{MEDIA::TYPE::GENRE};
+  genres.of = MEDIA::TYPE::MOVIE;
+  CFileItemList merged;
+  ASSERT_TRUE(manager.List(genres, merged));
+  ASSERT_EQ(1, merged.Size()) << "merged by name";
+  EXPECT_EQ(7, TotalOf(*merged[0])) << "a value merged: its members' totals";
+  EXPECT_EQ(1, TotalOf(merged)) << "values merged by name are counted once";
+
+  ListRequest movies;
+  movies.kind = Kind{MEDIA::TYPE::MOVIE};
+  movies.of = MEDIA::TYPE::MOVIE;
+  movies.sorting.limitEnd = 1;
+  CFileItemList limited;
+  ASSERT_TRUE(manager.List(movies, limited));
+  EXPECT_EQ(1, limited.Size());
+  EXPECT_EQ(70, TotalOf(limited)) << "the backends' totals of a limited listing";
+
+  backends[1]->total.reset();
+  CFileItemList unknown;
+  ASSERT_TRUE(manager.List(movies, unknown));
+  EXPECT_FALSE(TotalOf(unknown)) << "unknown once a backend doesn't know it";
 }
 
 TEST(TestLibraryManager, ListsFromEveryBackendThatAnswers)

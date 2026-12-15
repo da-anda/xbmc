@@ -15,8 +15,10 @@
 #include "filesystem/File.h"
 #include "filesystem/FileDirectoryFactory.h"
 #include "filesystem/MediaDirectory.h"
+#include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryTotals.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
@@ -230,11 +232,21 @@ std::vector<std::shared_ptr<LIBRARIES::ILibraryBackend>> BackendsOf(
  * \brief Lists what a query matches of one source from a library backend, each item with the path
  * a media:// listing of its node gives it.
  */
+//! Adds a library's total of a listing to the totals of every library, unknown once one isn't
+void AddTotal(std::optional<int>& total, std::optional<int> listed)
+{
+  if (total && listed)
+    *total += *listed;
+  else
+    total.reset();
+}
+
 bool ListFromBackend(LIBRARIES::ILibraryBackend& backend,
                      const LIBRARY_QUERY::Source& source,
                      const MEDIA::CLibraryQuery& query,
                      const SortDescription& sorting,
-                     CFileItemList& items)
+                     CFileItemList& items,
+                     std::optional<int>& total)
 {
   if (!backend.Serves(LIBRARIES::CMediaPath::SectionOf(source.itemType)))
     return false;
@@ -259,6 +271,7 @@ bool ListFromBackend(LIBRARIES::ILibraryBackend& backend,
   CFileItemList listed;
   if (!CServiceBroker::GetLibraryManager().ListFrom(backend, request, listed))
     return false;
+  AddTotal(total, LIBRARIES::TotalOf(listed));
 
   for (const auto& item : listed)
   {
@@ -385,6 +398,8 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
 
   bool success{false};
   CFileItemList merged;
+  // The number of items every library matches, without the limit
+  std::optional<int> total{0};
   for (const LIBRARY_QUERY::Source& source : sources)
   {
     if (!fromLocal)
@@ -405,6 +420,7 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
       if (LIBRARY_QUERY::ListItems(source, *path, sorting, listed))
       {
         success = true;
+        AddTotal(total, LIBRARIES::CDatabaseBackend::TotalOf(listed));
         SetCombinedPaths(source, playlist, listed);
         merged.Append(listed);
       }
@@ -412,6 +428,10 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
     else if (LIBRARY_QUERY::ListItems(source, *path, sorting, merge ? merged : items))
     {
       success = true;
+      // Several sources listed into one list leave the total of the last
+      AddTotal(total, sources.size() == 1
+                          ? LIBRARIES::CDatabaseBackend::TotalOf(merge ? merged : items)
+                          : std::nullopt);
     }
     items.SetProperty(ITEM::PROPERTY::PATH_DB, *path);
   }
@@ -420,7 +440,7 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
   {
     for (const auto& backend : backends)
     {
-      if (ListFromBackend(*backend, source, playlist, sorting, merged))
+      if (ListFromBackend(*backend, source, playlist, sorting, merged, total))
         success = true;
     }
   }
@@ -431,6 +451,8 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
                                : std::nullopt};
       combined && kind && LIBRARIES::CLibraryManager::MergesByName(*kind))
   {
+    // Shared values are counted by each library
+    total.reset();
     std::set<std::string, std::less<>> names;
     CFileItemList unique;
     for (const auto& item : merged)
@@ -509,6 +531,13 @@ bool CSmartPlaylistDirectory::GetDirectory(const MEDIA::CLibraryQuery& playlist,
   const PLAYLIST::Id playlistTypeHint{sources.back().section == MEDIA::MediaSection::MUSIC
                                           ? PLAYLIST::Id::TYPE_MUSIC
                                           : PLAYLIST::Id::TYPE_VIDEO};
+
+  // Without a limit, the total is what is listed
+  if (playlist.GetLimit() == 0)
+    total = static_cast<int>(
+        std::ranges::count_if(items, [](const auto& item) { return !item->SortsOnTop(); }));
+  if (total)
+    LIBRARIES::SetTotal(items, *total);
 
   // go through and set the playlist order
   for (int i = 0; i < items.Size(); i++)

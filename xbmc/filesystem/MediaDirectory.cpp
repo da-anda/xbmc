@@ -17,6 +17,7 @@
 #include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "library/PlaybackOption.h"
@@ -346,6 +347,8 @@ bool ListNode(LIBRARIES::ILibraryBackend& backend, const CMediaPath& path, CFile
       CLog::LogF(LOGDEBUG, "{} listed {} without a reference of its own, left out", backend.GetId(),
                  item->GetLabel());
   }
+  if (const std::optional<int> total{LIBRARIES::TotalOf(listed)})
+    LIBRARIES::SetTotal(items, *total);
   items.SetContent(ContentOf(request->kind, request->of));
   ShowVariantsOfLabel(items, *request);
   return true;
@@ -455,6 +458,8 @@ bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
     else
       CLog::LogF(LOGDEBUG, "{} was listed without a reference, left out", item->GetLabel());
   }
+  if (const std::optional<int> total{LIBRARIES::TotalOf(listed)})
+    LIBRARIES::SetTotal(items, *total);
   items.SetContent(ContentOf(request->kind, request->of));
   ShowVariantsOfLabel(items, *request);
   NameAfterNode(path, items);

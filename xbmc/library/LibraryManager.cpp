@@ -16,6 +16,7 @@
 #include "library/ILibraryBackend.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryPresentation.h"
+#include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/ListingCache.h"
 #include "library/MediaPath.h"
@@ -33,6 +34,7 @@
 #include "video/VideoUtils.h"
 
 #include <algorithm>
+#include <map>
 #include <mutex>
 #include <set>
 #include <vector>
@@ -282,9 +284,10 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
   each.sorting.limitStart = 0;
 
   const bool byName{MergesByName(request.kind)};
-  std::set<std::string, std::less<>> names;
+  std::map<std::string, std::shared_ptr<CFileItem>, std::less<>> named;
   const std::string_view contentType{ContentTypeOf(request)};
   int answered{0};
+  std::optional<int> total{0};
   CFileItemList merged;
   for (const auto& backend : GetBackends())
   {
@@ -294,14 +297,31 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
     if (!ListFrom(*backend, each, backendItems))
       continue;
     ++answered;
+    if (const std::optional<int> listed{TotalOf(backendItems)}; total && listed)
+      *total += *listed;
+    else
+      total.reset();
     for (const auto& item : backendItems)
     {
-      if (!byName || names.insert(StringUtils::ToLower(item->GetLabel())).second)
+      if (!byName)
+      {
         merged.Add(item);
+        continue;
+      }
+      const auto [found, added]{named.try_emplace(StringUtils::ToLower(item->GetLabel()), item)};
+      if (added)
+        merged.Add(item);
+      else
+        AddTotal(*found->second, *item);
     }
   }
 
+  // Values merged by name share some, so their backends' totals count those twice
+  if (byName)
+    total = IsLimited(request) ? std::nullopt : std::optional{merged.Size()};
   AddPage(merged, request.sorting, answered > 1, items);
+  if (total)
+    SetTotal(items, *total);
   return answered > 0;
 }
 
@@ -457,15 +477,19 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
 {
   if (!backend.IsAvailable())
     return false;
-  if (!backend.List(request, items))
+  ListRequest asked{request};
+  if (ShowsTotals(request))
+    asked.details.insert(Detail::TOTAL);
+  if (!backend.List(asked, items))
   {
     if (!request.recursive || !request.parent)
       return false;
     items.Clear();
     CFileItemList within;
-    if (!ListWithin(backend, request, within))
+    if (!ListWithin(backend, asked, within))
       return false;
     AddPage(within, request.sorting, true, items);
+    SetTotal(items, within.Size());
   }
   if (ShowsNoPlayState(backend))
   {
@@ -492,6 +516,8 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
     for (const auto& item : items)
       ShowAsLocalLibrary(*item, request);
   }
+  if (!TotalOf(items) && !IsLimited(request))
+    SetTotal(items, items.Size());
   return true;
 }
 

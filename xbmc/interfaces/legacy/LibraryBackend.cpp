@@ -67,6 +67,7 @@ std::vector<String> NamesOf(const std::set<KODI::LIBRARIES::Detail>& details)
       {SHOW_LINKS, "showlink"},
       {BOOKMARK, "bookmark"},
       {VARIANTS, "variants"},
+      {TOTAL, "total"},
   };
   std::vector<String> wanted;
   for (const KODI::LIBRARIES::Detail detail : details)

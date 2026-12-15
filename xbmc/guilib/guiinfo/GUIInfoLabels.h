@@ -530,7 +530,8 @@ constexpr uint32_t CONTAINER_NODE_PATH               = 689;
 constexpr uint32_t CONTAINER_BACKEND                 = 690;
 constexpr uint32_t CONTAINER_BACKEND_NAME            = 691;
 constexpr uint32_t CONTAINER_BACKEND_ICON            = 692;
-// unused id 693 to 702
+constexpr uint32_t CONTAINER_TOTAL_ITEMS             = 693;
+// unused id 694 to 702
 constexpr uint32_t SYSTEM_ADDON_IS_ENABLED           = 703;
 constexpr uint32_t SYSTEM_GET_BOOL                   = 704;
 constexpr uint32_t SYSTEM_GET_CORE_USAGE             = 705;
@@ -1124,6 +1125,7 @@ constexpr uint32_t LISTITEM_IS_UPDATING             = LISTITEM_START + 250;
 constexpr uint32_t LISTITEM_VARIANT_NAME            = LISTITEM_START + 251;
 constexpr uint32_t LISTITEM_HAS_VARIANTS            = LISTITEM_START + 252;
 constexpr uint32_t LISTITEM_IS_DEFAULT_VARIANT      = LISTITEM_START + 253;
+constexpr uint32_t LISTITEM_TOTAL_ITEMS             = LISTITEM_START + 254;
 
 constexpr int      LISTITEM_END                      = LISTITEM_START + 2500;
 

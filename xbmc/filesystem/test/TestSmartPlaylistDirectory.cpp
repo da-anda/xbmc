@@ -14,6 +14,7 @@
 #include "filesystem/LibraryDirectory.h"
 #include "filesystem/SmartPlaylistDirectory.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryTotals.h"
 #include "library/MediaPath.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
@@ -393,6 +394,21 @@ TEST_F(TestSmartPlaylistDirectoryBackends, APlaylistListsFromEveryBackend)
             Labelled(items, "Remote movie")->GetPath());
 }
 
+TEST_F(TestSmartPlaylistDirectoryBackends, ALimitedPlaylistTellsTheTotalOfEveryLibrary)
+{
+  m_remote->total = 5;
+  CFileItemList limited;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
+      Playlist("movies", R"(,"order":{"method":"title","direction":"ascending"},"limit":1)"),
+      limited));
+  EXPECT_EQ(1, limited.Size());
+  EXPECT_EQ(7, LIBRARIES::TotalOf(limited)) << "the database's two movies and the backend's five";
+
+  CFileItemList all;
+  ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(Playlist("movies"), all));
+  EXPECT_EQ(3, LIBRARIES::TotalOf(all)) << "without a limit, what it lists";
+}
+
 TEST_F(TestSmartPlaylistDirectoryBackends, ABackendOfAnotherSectionIsNotAsked)
 {
   CFileItemList items;
@@ -493,6 +509,32 @@ TEST(TestSmartPlaylistDirectoryPeople, AnArtistQueryAsksBackendsForPeopleShownAs
   EXPECT_FALSE(artist.HasVideoInfoTag());
   EXPECT_EQ(MEDIA::TYPE::PERSON, MEDIA::ReferenceOf(artist)->type) << "still the person";
   EXPECT_EQ("DefaultArtist.png", artist.GetArt("icon")) << "as the music library's artists";
+}
+
+TEST(TestSmartPlaylistDirectoryPeople, TheActorsOfMoviesShowTheirAppearancesAndIcon)
+{
+  const auto movies{std::make_shared<LIBRARIES::TEST::CFakeLibraryBackend>(
+      "library.backend.fake/movies", std::vector<std::string>{"movies"})};
+  auto actor{std::make_shared<CFileItem>("Bob Actor")};
+  MEDIA::SetReference(*actor, {"library.backend.fake/movies", MEDIA::TYPE::PERSON, "p1"});
+  LIBRARIES::SetTotal(*actor, 3);
+  movies->listed = {actor};
+  CServiceBroker::GetLibraryManager().Register(movies);
+
+  MEDIA::CLibraryQuery actors;
+  ASSERT_TRUE(actors.LoadFromJson(R"({"type":"movies","group":{"type":"actors"}})"));
+  CFileItemList items;
+  const bool listed{XFILE::CSmartPlaylistDirectory::GetDirectory(actors, items)};
+  CServiceBroker::GetLibraryManager().Unregister("library.backend.fake/movies");
+  ASSERT_TRUE(listed);
+  ASSERT_FALSE(movies->requests.empty());
+  EXPECT_TRUE(movies->requests.back().details.contains(LIBRARIES::Detail::TOTAL));
+
+  const auto it{
+      std::ranges::find_if(items, [](const auto& item) { return item->GetLabel() == "Bob Actor"; })};
+  ASSERT_NE(it, items.end());
+  EXPECT_EQ(3, (*it)->GetVideoInfoTag()->m_relevance) << "its appearances";
+  EXPECT_EQ("DefaultActor.png", (*it)->GetArt("icon")) << "as the video library's actors";
 }
 
 TEST_F(TestSmartPlaylistDirectoryBackends, AGroupKeepsThePlaylistsRules)

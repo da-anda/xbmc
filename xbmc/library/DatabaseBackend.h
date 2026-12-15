@@ -75,6 +75,12 @@ public:
    */
   static std::optional<std::string> ChildrenPathOf(const CFileItem& item);
 
+  /*!
+   * \brief The total of a listing of the databases, which count the matches of a limited one.
+   * \return nullopt if they gave none
+   */
+  static std::optional<int> TotalOf(const CFileItemList& listed);
+
   //! \brief Reports a change its database announced.
   void Report(const ANNOUNCEMENT::LibraryEvent& event);
 
