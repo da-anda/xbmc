@@ -12,10 +12,12 @@
 #include "guilib/guiinfo/GUIInfoLabels.h"
 #include "guilib/guiinfo/LibraryGUIInfo.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryVariants.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
 #include "music/tags/MusicInfoTag.h"
 #include "video/VideoInfoTag.h"
+#include "video/VideoManagerTypes.h"
 
 #include <chrono>
 #include <string>
@@ -33,6 +35,13 @@ std::string Label(const CFileItem& item, int info)
 {
   std::string value{"unset"};
   EXPECT_TRUE(CLibraryGUIInfo{}.GetLabel(value, &item, 0, CGUIInfo(info), nullptr));
+  return value;
+}
+
+bool Condition(const CFileItem& item, int info)
+{
+  bool value{false};
+  EXPECT_TRUE(CLibraryGUIInfo{}.GetBool(value, &item, 0, CGUIInfo(info)));
   return value;
 }
 } // namespace
@@ -144,4 +153,36 @@ TEST(TestListItemBackend, AnItemShowsItIsUpdatingOnlyOnceItTakes)
 
   EXPECT_TRUE(rating);
   EXPECT_FALSE(art);
+}
+
+TEST(TestListItemBackend, AVariantOfAnyTypeShowsItsLabelsAndWhetherItIsTheDefault)
+{
+  CFileItem song{"media://backends/library.backend.fake/1/items/song/s1/variants/s1-flac", false};
+  MEDIA::SetReference(song, {"library.backend.fake/1", MEDIA::TYPE::SONG, "s1-flac"});
+  LIBRARIES::SetVariantOf(song, "s1");
+  LIBRARIES::SetLabels(song, {{"release", "Vinyl"}, {"edition", "Remaster"}});
+  LIBRARIES::SetDefaultVariant(song, true);
+  EXPECT_EQ("Remaster · Vinyl", Label(song, LISTITEM_VARIANT_NAME)) << "in declared order";
+  EXPECT_TRUE(Condition(song, LISTITEM_IS_DEFAULT_VARIANT));
+  EXPECT_FALSE(Condition(song, LISTITEM_HAS_VARIANTS));
+
+  CFileItem album{"media://backends/library.backend.fake/1/items/album/a1/", true};
+  MEDIA::SetReference(album, {"library.backend.fake/1", MEDIA::TYPE::ALBUM, "a1"});
+  LIBRARIES::SetHasVariants(album, true);
+  EXPECT_TRUE(Condition(album, LISTITEM_HAS_VARIANTS));
+  EXPECT_EQ("", Label(album, LISTITEM_VARIANT_NAME));
+}
+
+TEST(TestListItemBackend, ALocalVersionShowsAsAVariant)
+{
+  CFileItem version{"videodb://movies/titles/1/1/5", false};
+  CVideoInfoTag& tag{*version.GetVideoInfoTag()};
+  tag.SetMediaType(MEDIA::TYPE::MOVIE);
+  tag.GetAssetInfo().SetTitle("Extended Edition");
+  tag.GetAssetInfo().SetType(VideoAssetType::VERSION);
+  tag.GetAssetInfo().SetId(VIDEO_VERSION_ID_DEFAULT);
+  tag.SetHasVideoVersions(true);
+  EXPECT_EQ("Extended Edition", Label(version, LISTITEM_VARIANT_NAME));
+  EXPECT_TRUE(Condition(version, LISTITEM_IS_DEFAULT_VARIANT));
+  EXPECT_TRUE(Condition(version, LISTITEM_HAS_VARIANTS));
 }
