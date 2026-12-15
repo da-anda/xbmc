@@ -16,6 +16,7 @@
 #include "interfaces/AnnouncementEvents.h"
 #include "interfaces/AnnouncementManager.h"
 #include "library/LibraryChanges.h"
+#include "library/LibraryTotals.h"
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
@@ -420,7 +421,27 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
           *MEDIA::LIBRARY_QUERY::TypeOf(
               ListsMusicPeople(request) ? MEDIA::MediaType{MEDIA::TYPE::ARTIST} : request.of))
           .front()};
-  return MEDIA::LIBRARY_QUERY::ListItems(source, *path, request.sorting, items);
+  if (!MEDIA::LIBRARY_QUERY::ListItems(source, *path, request.sorting, items))
+    return false;
+  if (const std::optional<int> total{TotalOf(items)})
+    SetTotal(items, *total);
+  // The video library counts its people's items
+  if (request.details.contains(Detail::TOTAL))
+  {
+    for (const auto& item : items)
+    {
+      if (item->HasVideoInfoTag() && item->GetVideoInfoTag()->m_relevance >= 0)
+        SetTotal(*item, item->GetVideoInfoTag()->m_relevance);
+    }
+  }
+  return true;
+}
+
+std::optional<int> CDatabaseBackend::TotalOf(const CFileItemList& listed)
+{
+  if (!listed.HasProperty("total"))
+    return std::nullopt;
+  return listed.GetProperty("total").asInteger32();
 }
 
 std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference& reference,

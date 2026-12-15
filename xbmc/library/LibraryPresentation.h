@@ -34,13 +34,19 @@ void ShowAsArtist(CFileItem& person);
 
 /*!
  * \brief Shows a person of a backend as the video library shows its people of a role: its video tag
- * of the role's type (actor, director, writer) and its icon; a person of any role as an actor, as
- * the video library lists its cast, and an artist of music videos as the actor the video library
- * lists it as, shown as an artist.
+ * of the role's type (actor, director, writer), a person of any role as an actor, as the video
+ * library lists its cast, an artist of music videos as the actor the video library lists it as,
+ * shown as an artist, its icon, and its total as its appearances.
  */
 void ShowAsVideoPerson(CFileItem& person, std::string_view role);
 
 //! \brief Whether an item of a backend is a person shown as an artist.
 bool IsShownAsArtist(const CFileItem& item);
+
+/*!
+ * \brief Whether views show the totals of the values a request lists, so it asks for them: the
+ * people of video sections, as the video library shows its people's appearances.
+ */
+bool ShowsTotals(const ListRequest& request);
 
 } // namespace KODI::LIBRARIES

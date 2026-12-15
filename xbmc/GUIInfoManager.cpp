@@ -5068,8 +5068,18 @@ constexpr std::array<InfoMap, 33> retroplayer = {{
 ///     @skinning_v23 **[New Infolabel]** \link Container_BackendIcon `Container.BackendIcon`\endlink
 ///     <p>
 ///   }
+///   \table_row3{   <b>`Container.TotalItems`</b>,
+///                  \anchor Container_TotalItems
+///                  _string_,
+///     @return The total of a library listing: the number of items it matches without its limit\,
+///     such as 300 for a widget showing 25 recently added albums. Empty where it isn't known.
+///     `Container.NumItems` is the number of items listed.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link Container_TotalItems `Container.TotalItems`\endlink
+///     <p>
+///   }
 // clang-format off
-constexpr std::array<InfoMap, 28> mediacontainer = {{
+constexpr std::array<InfoMap, 29> mediacontainer = {{
     {"hasfiles",          CONTAINER_HASFILES},
     {"hasfolders",        CONTAINER_HASFOLDERS},
     {"isstacked",         CONTAINER_STACKED},
@@ -5098,6 +5108,7 @@ constexpr std::array<InfoMap, 28> mediacontainer = {{
     {"backend",           CONTAINER_BACKEND},
     {"backendname",       CONTAINER_BACKEND_NAME},
     {"backendicon",       CONTAINER_BACKEND_ICON},
+    {"totalitems",        CONTAINER_TOTAL_ITEMS},
 }};
 // clang-format on
 
@@ -8336,6 +8347,15 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///     <p><hr>
 ///     @skinning_v23 **[New Boolean Condition]** \link ListItem_IsDefaultVariant `ListItem.IsDefaultVariant`\endlink
 ///   }
+///   \table_row3{   <b>`ListItem.TotalItems`</b>,
+///                  \anchor ListItem_TotalItems
+///                  _string_,
+///     @return Of a value\, such as a person\, a genre or a year\, the number of items it leads
+///     to: the movies a director directed\, the albums of a genre. For any type of value; for the
+///     local video library's people as `ListItem.Appearances`. Empty where it isn't known.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link ListItem_TotalItems `ListItem.TotalItems`\endlink
+///   }
 ///   \table_row3{   <b>`ListItem.IsDefaultVideoVersionName`</b>,
 ///                  \anchor ListItem_IsDefaultVideoVersionName
 ///                  _boolean_,
@@ -8399,7 +8419,7 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///
 /// -----------------------------------------------------------------------------
 // clang-format off
-constexpr std::array<InfoMap, 254> listitem_labels = {{
+constexpr std::array<InfoMap, 255> listitem_labels = {{
     {"thumb",                         LISTITEM_THUMB},
     {"icon",                          LISTITEM_ICON},
     {"actualicon",                    LISTITEM_ACTUAL_ICON},
@@ -8646,6 +8666,7 @@ constexpr std::array<InfoMap, 254> listitem_labels = {{
     {"variantname",                   LISTITEM_VARIANT_NAME},
     {"hasvariants",                   LISTITEM_HAS_VARIANTS},
     {"isdefaultvariant",              LISTITEM_IS_DEFAULT_VARIANT},
+    {"totalitems",                    LISTITEM_TOTAL_ITEMS},
     {"isdefaultvideoversionname",     LISTITEM_ISDEFAULTVIDEOVERSION_NAME},
     {"pvrclientname",                 LISTITEM_PVR_CLIENT_NAME},
     {"pvrinstancename",               LISTITEM_PVR_INSTANCE_NAME},

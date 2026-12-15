@@ -11,6 +11,7 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "library/ILibraryBackend.h"
+#include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
@@ -110,6 +111,8 @@ public:
                                   std::ranges::find(request.ids, id) != request.ids.end()))
         items.Add(std::make_shared<CFileItem>(*item));
     }
+    if (total)
+      SetTotal(items, *total);
     return !labels.empty() || !listed.empty();
   }
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
@@ -147,6 +150,8 @@ public:
   std::vector<std::string> labels;
   //! Items List() lists as they are
   std::vector<std::shared_ptr<CFileItem>> listed;
+  //! The total List() gives its listings
+  std::optional<int> total;
   //! Requests and their queries, which the requests only point to
   std::vector<ListRequest> requests;
   //! The items GetItem() was asked for, and the details

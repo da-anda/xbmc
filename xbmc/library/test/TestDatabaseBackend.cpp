@@ -13,6 +13,7 @@
 #include "library/DatabaseBackend.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryTotals.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "test/TestLibrary.h"
@@ -95,6 +96,33 @@ TEST(TestDatabaseBackend, ListsTheLibrary)
     labels.push_back(item->GetLabel());
   std::ranges::sort(labels);
   EXPECT_EQ((std::vector<std::string>{"Movie one", "Movie two"}), labels);
+}
+
+TEST(TestDatabaseBackend, GivesTheTotalsOfALimitedListingAndOfItsPeople)
+{
+  CTestLibrary library{"TestDatabaseBackendTotals"};
+  for (const std::string title : {"Movie one", "Movie two"})
+  {
+    CVideoInfoTag tag{
+        KODI::TEST::VideoTag(library.Video(), "/videos/movies/" + title + ".mkv", title)};
+    tag.m_director = {"Ada Director"};
+    ASSERT_GT(library.Video().SetDetailsForMovie(tag, ART::Artwork{}), 0);
+  }
+
+  CDatabaseBackend backend{CDatabaseBackend::Database::VIDEO};
+  ListRequest request{Request(Kind{MOVIE}, MOVIE)};
+  request.sorting.limitEnd = 1;
+  CFileItemList movies;
+  ASSERT_TRUE(backend.List(request, movies));
+  EXPECT_EQ(1, movies.Size());
+  EXPECT_EQ(2, TotalOf(movies)) << "the movies it matches, without the limit";
+
+  ListRequest people{Request(Kind{Facet::PERSON, "director"}, MOVIE)};
+  people.details = {Detail::TOTAL};
+  CFileItemList directors;
+  ASSERT_TRUE(backend.List(people, directors));
+  ASSERT_EQ(1, directors.Size());
+  EXPECT_EQ(2, TotalOf(*directors[0])) << "the movies the director directed";
 }
 
 TEST(TestDatabaseBackend, ListsTheMoviesOfAnEditionByItsVersionType)
