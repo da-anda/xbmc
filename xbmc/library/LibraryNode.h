@@ -43,6 +43,7 @@ inline constexpr std::string_view ACTOR{"actor"};
 inline constexpr std::string_view DIRECTOR{"director"};
 inline constexpr std::string_view WRITER{"writer"};
 inline constexpr std::string_view ARTIST{"artist"};
+inline constexpr std::string_view ALBUM_ARTIST{"albumartist"};
 } // namespace ROLE
 
 /*!

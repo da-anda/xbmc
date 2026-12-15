@@ -155,11 +155,11 @@ public:
   std::optional<bool> HasContent(Content content) const;
 
   /*!
-   * \brief Whether any backend has music artists in a role, asked as the listing of one artist in
-   * that role.
+   * \brief Whether any backend has people in a role on items of a type, such as composers of
+   * songs, asked as the listing of one person in that role.
    * \return nullopt if no backend answered
    */
-  std::optional<bool> HasArtistsInRole(const std::string& role) const;
+  std::optional<bool> HasPeopleInRole(const std::string& role, MEDIA::TYPE of) const;
 
   /*!
    * \brief Where backends report changes of their content: changed, added and removed items, a

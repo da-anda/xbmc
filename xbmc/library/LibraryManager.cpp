@@ -15,6 +15,7 @@
 #include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryChanges.h"
+#include "library/LibraryPresentation.h"
 #include "library/LibraryVariants.h"
 #include "library/ListingCache.h"
 #include "library/MediaPath.h"
@@ -489,7 +490,7 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
     if (request.parent && request.parent->kind.facet == Facet::VARIANT)
       KeepVariantsLabelled(items, request.parent->kind.subtype, request.parent->reference.id);
     for (const auto& item : items)
-      ShowVariantData(*item);
+      ShowAsLocalLibrary(*item, request);
   }
   return true;
 }
@@ -519,12 +520,11 @@ std::optional<bool> CLibraryManager::HasContent(Content content) const
   return result;
 }
 
-std::optional<bool> CLibraryManager::HasArtistsInRole(const std::string& role) const
+std::optional<bool> CLibraryManager::HasPeopleInRole(const std::string& role, MEDIA::TYPE of) const
 {
   ListRequest request;
-  request.kind = Kind{MEDIA::TYPE::ARTIST};
-  request.of = MEDIA::TYPE::ARTIST;
-  request.parent = Node{{std::string{}, MEDIA::TYPE::NONE, role}, Kind{Facet::ROLE}};
+  request.kind = Kind{Facet::PERSON, CMediaPath::RoleOf(role)};
+  request.of = of;
   request.sorting.limitEnd = 1;
   CFileItemList items;
   if (!List(request, items))

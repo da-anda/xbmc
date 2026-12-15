@@ -329,24 +329,34 @@ TEST(TestMediaPath, APersonHasAnIdentityPath)
   EXPECT_EQ("p 1", path.GetId());
 }
 
-TEST(TestMediaPath, TheRolesOfMusicArtistsLeadToTheirArtists)
+TEST(TestMediaPath, TheArtistsOfMusicArePeopleInRoles)
 {
   const std::optional<ListRequest> roles{
-      Parsed("media://backends/p/i/content/music/roles/").ToRequest()};
+      Parsed("media://backends/p/i/content/music/role/").ToRequest()};
   ASSERT_TRUE(roles);
   EXPECT_EQ(Kind{Facet::ROLE}, roles->kind);
-  EXPECT_EQ(MEDIA::MediaType{ARTIST}, roles->of);
+  EXPECT_EQ(MEDIA::MediaType{ALBUM}, roles->of) << "the roles people have on music";
 
   const std::optional<ListRequest> composers{
-      Parsed("media://backends/p/i/content/music/roles/Composer/").ToRequest()};
+      Parsed("media://backends/p/i/content/music/role/Composer/").ToRequest()};
   ASSERT_TRUE(composers);
-  EXPECT_EQ(Kind{ARTIST}, composers->kind);
-  EXPECT_EQ(MEDIA::MediaType{ARTIST}, composers->of);
-  EXPECT_EQ((Node{{"p/i", NONE, "Composer"}, Kind{Facet::ROLE}}), composers->parent);
-  EXPECT_EQ("media://backends/p/i/content/music/roles/",
+  EXPECT_EQ((Kind{Facet::PERSON, "composer"}), composers->kind);
+  EXPECT_FALSE(composers->parent);
+
+  const std::optional<ListRequest> albums{
+      Parsed("media://backends/p/i/content/music/person/a1/role/albumartist/").ToRequest()};
+  ASSERT_TRUE(albums);
+  EXPECT_EQ(Kind{ALBUM}, albums->kind);
+  EXPECT_EQ((Node{{"p/i", PERSON, "a1"}, Kind{Facet::PERSON, "albumartist"}}), albums->parent);
+
+  EXPECT_EQ("media://backends/p/i/content/music/role/",
             CMediaPath::OfKind("p/i", "music", Kind{Facet::ROLE})->ToString());
+  EXPECT_EQ("media://music/person/",
+            CMediaPath::OfKind("", "music", Kind{Facet::PERSON})->ToString())
+      << "the artists in any role the rules name";
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::MUSIC, "role"}),
-            Parsed("media://backends/p/i/content/music/roles/").ToListingContext());
+            Parsed("media://backends/p/i/content/music/role/").ToListingContext());
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/music/artists/"));
 }
 
 TEST(TestMediaPath, ListingContextOfNodesAndItems)

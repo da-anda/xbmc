@@ -32,6 +32,8 @@
 #include "jobs/JobManager.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryPresentation.h"
+#include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "messaging/helpers/DialogOKHelper.h"
@@ -193,7 +195,10 @@ private:
   //! The item as its backend has it now, else as listed, and its children
   static bool LoadBackendItem(CGUIDialogMusicInfo& dialog, CFileItem& item)
   {
-    if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)})
+    // A person shown as an artist stays one, with the albums it is credited on as discography
+    const bool artist{LIBRARIES::IsShownAsArtist(item)};
+    const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+    if (reference)
     {
       if (const std::shared_ptr<CFileItem> loaded{
               CServiceBroker::GetLibraryManager().GetItem(*reference)})
@@ -202,11 +207,16 @@ private:
         item = *loaded;
         item.SetPath(path);
         item.SetFolder(true);
+        if (artist)
+          LIBRARIES::ShowAsArtist(item);
       }
     }
 
     CFileItemList children;
-    if (const std::string path{LIBRARIES::CLibraryManager::ChildrenPathOf(item)}; !path.empty())
+    const std::string path{artist && reference
+                               ? LIBRARIES::CMediaPath::WithinPath(*reference, MEDIA::TYPE::ALBUM)
+                               : LIBRARIES::CLibraryManager::ChildrenPathOf(item)};
+    if (!path.empty())
       CDirectory::GetDirectory(path, children, "", DIR_FLAG_DEFAULTS);
     dialog.SetBackendItem(children);
 

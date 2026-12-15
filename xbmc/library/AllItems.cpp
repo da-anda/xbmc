@@ -34,7 +34,7 @@ struct Row
 constexpr std::array ROWS{
   Row{MEDIA::TYPE::TV_SHOW, MEDIA::CONTENT::SEASONS, MEDIA::TYPE::EPISODE, 20366, // All seasons
       MEDIA::MediaSection::VIDEO},
-  Row{MEDIA::TYPE::ARTIST, MEDIA::CONTENT::ALBUMS, MEDIA::TYPE::SONG, 15102, // All albums
+  Row{MEDIA::TYPE::PERSON, MEDIA::CONTENT::ALBUMS, MEDIA::TYPE::SONG, 15102, // All albums
       MEDIA::MediaSection::MUSIC},
 };
 // clang-format on

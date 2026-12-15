@@ -53,9 +53,6 @@ struct NodeInfo
   std::string_view name;
   MEDIA::TYPE type;
   Facet facet{Facet::NONE};
-  std::string_view role{};
-  //! The type of the items the values are of and lead to; NONE for the section's items
-  MEDIA::TYPE of{MEDIA::TYPE::NONE};
 };
 
 struct SectionInfo
@@ -114,12 +111,12 @@ const std::vector<SectionInfo>& SectionTable()
       {"music",
        MediaGroup::AUDIO,
        ALBUM,
-       {{"artists", ARTIST},
-        {"albums", ALBUM},
+       {{"albums", ALBUM},
         {"songs", SONG},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"roles", NONE, Facet::ROLE, {}, ARTIST},
+        {PERSON_NODE, PERSON, Facet::PERSON},
+        {ROLE_NODE, NONE, Facet::ROLE},
         {VARIANT, NONE, Facet::VARIANT}},
        {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
   };
@@ -142,7 +139,7 @@ const NodeInfo* FindNode(const SectionInfo& section, std::string_view name)
 Kind KindOf(const NodeInfo& node)
 {
   if (node.facet != Facet::NONE)
-    return Kind{node.facet, std::string{node.role}};
+    return Kind{node.facet};
   return Kind{node.type};
 }
 
@@ -292,8 +289,8 @@ bool CMediaPath::ParseSection(const std::vector<std::string>& segments, size_t f
     return true;
   }
 
-  // Below the node of roles of people a role, open; its people lead to the person node
-  if (node->facet == Facet::ROLE && node->of == NONE)
+  // Below the node of roles a role, open; its people lead to the person node
+  if (node->facet == Facet::ROLE)
   {
     if (segments.size() != first + 3)
       return false;
@@ -579,7 +576,7 @@ std::string CMediaPath::ValuePath(std::string_view value) const
   CMediaPath child{*this};
   const SectionInfo* section{FindSection(m_section)};
   const NodeInfo* node{section ? FindNode(*section, m_node) : nullptr};
-  if (node && node->facet == Facet::ROLE && node->of == NONE)
+  if (node && node->facet == Facet::ROLE)
   {
     // A role leads to its people, a person of a role to its items in the role
     if (m_subtype.empty())
@@ -654,7 +651,7 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
 
   ListRequest request;
   Kind nodeKind{KindOf(*node)};
-  const MEDIA::TYPE items{node->of != NONE ? node->of : section->itemType};
+  const MEDIA::TYPE items{section->itemType};
   if (node->facet == Facet::VARIANT)
   {
     // Kodi lists the types of variant labels itself, from the declaration
@@ -662,7 +659,7 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
       return std::nullopt;
     nodeKind.subtype = m_subtype;
   }
-  else if (node->facet == Facet::ROLE && node->of == NONE && !m_subtype.empty())
+  else if (node->facet == Facet::ROLE && !m_subtype.empty())
   {
     // The people in a role
     request.kind = Kind{Facet::PERSON, m_subtype};
@@ -801,7 +798,7 @@ std::optional<CMediaPath> CMediaPath::OfKind(std::string_view backend,
     const bool variants{node.facet == Facet::VARIANT && kind.facet == Facet::VARIANT &&
                         std::ranges::find(info->variantLabels, kind.subtype) !=
                             info->variantLabels.end()};
-    const bool role{node.facet == Facet::ROLE && node.of == NONE && kind.facet == Facet::PERSON &&
+    const bool role{node.facet == Facet::ROLE && kind.facet == Facet::PERSON &&
                     !kind.subtype.empty()};
     if (!variants && !role && KindOf(node) != kind)
       continue;

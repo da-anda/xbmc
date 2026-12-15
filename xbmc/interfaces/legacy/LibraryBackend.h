@@ -187,8 +187,8 @@ private:
 
 /*!
  * \brief kodilibrary.Item(id, type): an item a backend lists. The id is the backend's own; the
- * type a media type such as "movie", "tvshow", "season", "episode", "album" or "song", or a type
- * of its own, named "x-...".
+ * type a media type such as "movie", "tvshow", "season", "episode", "album" or "song", "person"
+ * for anyone credited, also where people are listed, or a type of its own, named "x-...".
  */
 class Item : public AddonClass
 {
@@ -271,7 +271,11 @@ public:
 
   //! What is listed: a media type name, "person", "year", "role" or "variant" (variant labels)
   String getKind() const;
-  //! For people, the role they are listed in ("actor", "director", ...); empty for any role
+  /*!
+   * For people, the role they are listed in, a lowercase identifier ("actor", "director",
+   * "artist", "albumartist", "composer", ...); empty for any role. The people of music are its
+   * artists, given as items of the type "person" like anyone else credited.
+   */
   String getRole() const;
   /*!
    * For variant labels, their type, such as "edition", as the content type declares it. A listing
