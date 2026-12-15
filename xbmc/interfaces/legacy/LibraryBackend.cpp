@@ -17,6 +17,7 @@
 #include "library/AddonBackend.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryVariants.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
@@ -78,6 +79,7 @@ std::vector<String> NamesOf(const std::set<KODI::LIBRARIES::Detail>& details)
       {STREAM_DETAILS, "streamdetails"},
       {SHOW_LINKS, "showlink"},
       {BOOKMARK, "bookmark"},
+      {VARIANTS, "variants"},
   };
   std::vector<String> wanted;
   for (const KODI::LIBRARIES::Detail detail : details)
@@ -621,6 +623,32 @@ void Item::setSource(const Source* source)
     KODI::MEDIA::SetSource(*m_item, source->Get());
 }
 
+void Item::setHasVariants(bool hasVariants)
+{
+  KODI::LIBRARIES::SetHasVariants(*m_item, hasVariants);
+}
+
+void Item::addVariant(Item* variant)
+{
+  if (!variant || variant == this || variant->m_id.empty())
+    return;
+  m_variants.emplace_back(variant);
+  setHasVariants(true);
+}
+
+void Item::setLabels(const Properties& labels)
+{
+  KODI::LIBRARIES::VariantLabels variantLabels;
+  for (const auto& [type, label] : labels)
+    variantLabels.emplace(type, label);
+  KODI::LIBRARIES::SetLabels(*m_item, variantLabels);
+}
+
+void Item::setDefaultVariant(bool isDefault)
+{
+  KODI::LIBRARIES::SetDefaultVariant(*m_item, isDefault);
+}
+
 xbmc::InfoTagVideo* Item::getVideoInfoTag()
 {
   return new xbmc::InfoTagVideo(m_item->GetVideoInfoTag(), true);
@@ -640,6 +668,18 @@ std::shared_ptr<CFileItem> Item::ToFileItem(const std::string& backendId) const
                               ? CGUIListItem::ICON_OVERLAY_WATCHED
                               : CGUIListItem::ICON_OVERLAY_UNWATCHED);
   return item;
+}
+
+std::vector<std::shared_ptr<CFileItem>> Item::VariantsToFileItems(
+    const std::string& backendId) const
+{
+  std::vector<std::shared_ptr<CFileItem>> variants;
+  for (const auto& variant : m_variants)
+  {
+    variants.push_back(variant->ToFileItem(backendId));
+    KODI::LIBRARIES::SetVariantOf(*variants.back(), m_id);
+  }
+  return variants;
 }
 
 ListRequest::ListRequest(const KODI::LIBRARIES::ListRequest& request, std::string backendId)
@@ -708,8 +748,15 @@ bool ListRequest::isCancelled() const
 
 void ListRequest::addItem(const Item* item)
 {
-  if (item)
-    m_items.push_back(item->ToFileItem(m_backendId));
+  if (!item)
+    return;
+  m_items.push_back(item->ToFileItem(m_backendId));
+  // Listed after their item, in its place where the listing asks for them
+  if (m_request.details.contains(KODI::LIBRARIES::Detail::VARIANTS))
+  {
+    for (auto& variant : item->VariantsToFileItems(m_backendId))
+      m_items.push_back(std::move(variant));
+  }
 }
 
 void ListRequest::refuse()

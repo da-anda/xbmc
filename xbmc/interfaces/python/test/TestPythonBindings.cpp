@@ -18,6 +18,7 @@
 #include "interfaces/legacy/LibraryBackend.h"
 #include "interfaces/legacy/Monitor.h"
 #include "interfaces/python/AddonPythonInvoker.h"
+#include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
 
@@ -458,6 +459,43 @@ TEST(TestLibraryBackendBinding, ARequestTellsTheDetailsWanted)
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> more(
       new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
   EXPECT_EQ((std::vector<std::string>{"cast", "streamdetails"}), more->getDetails());
+}
+
+TEST(TestLibraryBackendBinding, AnItemGivesItsVariantsWhereTheyAreAskedFor)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> movie(
+      new XBMCAddon::kodilibrary::Item("m1", "movie"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> cut(
+      new XBMCAddon::kodilibrary::Item("m1-dc", "movie"));
+  XBMCAddon::Properties labels;
+  labels.emplace("edition", "Director's Cut");
+  labels.emplace("release", "Blu-ray Remux");
+  cut->setLabels(labels);
+  cut->setDefaultVariant(true);
+  movie->addVariant(cut.get());
+  EXPECT_TRUE(KODI::LIBRARIES::HasVariants(*movie->ToFileItem("library.backend.test/srv1")))
+      << "an item with variants has the hint";
+
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> plain(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  plain->addItem(movie.get());
+  EXPECT_EQ(1u, plain->GetItems().size()) << "not asked for, they stay out";
+
+  request.details = {KODI::LIBRARIES::Detail::VARIANTS};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> asking(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_EQ(std::vector<std::string>{"variants"}, asking->getDetails());
+  asking->addItem(movie.get());
+  ASSERT_EQ(2u, asking->GetItems().size());
+  const CFileItem& variant{*asking->GetItems()[1]};
+  EXPECT_EQ("m1-dc", KODI::MEDIA::ReferenceOf(variant)->id);
+  EXPECT_EQ("m1", KODI::LIBRARIES::VariantOf(variant));
+  EXPECT_EQ(
+      (KODI::LIBRARIES::VariantLabels{{"edition", "Director's Cut"}, {"release", "Blu-ray Remux"}}),
+      KODI::LIBRARIES::LabelsOf(variant));
+  EXPECT_TRUE(KODI::LIBRARIES::IsDefaultVariant(variant));
 }
 
 TEST(TestLibraryBackendBinding, ARequestTellsTheIdsOfTheItemsItAsksFor)
