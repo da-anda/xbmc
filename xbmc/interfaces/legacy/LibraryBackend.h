@@ -239,6 +239,13 @@ public:
   void setLabels(const Properties& labels);
   //! Whether a variant is the one the item plays
   void setDefaultVariant(bool isDefault);
+  /*!
+   * Of a value, such as a person or a genre, the total of the listing it leads to: the number of
+   * items of the request's media type that have it, under the request's parent, query and role,
+   * such as the movies a director directed. Given when the detail "total" is asked for, and only
+   * where the backend can count exactly that.
+   */
+  void setTotal(int total);
   xbmc::InfoTagVideo* getVideoInfoTag();
   xbmc::InfoTagMusic* getMusicInfoTag();
 
@@ -307,14 +314,19 @@ public:
   /*!
    * What the items should carry beyond the base set every listing gives: "cast", "ratings",
    * "tag", "uniqueid", "streamdetails", "showlink", "bookmark" (where an episode starts in a file
-   * holding several), "variants" (Item.addVariant()). Empty for the base set only; names Kodi adds
-   * later are left out by older add-ons.
+   * holding several), "variants" (Item.addVariant()), "total" (Item.setTotal()). Empty for the
+   * base set only; names Kodi adds later are left out by older add-ons.
    */
   std::vector<String> getDetails() const;
   //! Whether Kodi gave up on the request, so the backend can stop
   bool isCancelled() const;
 
   void addItem(const Item* item);
+  /*!
+   * The total of the listing: the number of items the request matches without its page or limit,
+   * for a request with one (getStart(), getEnd(), the query's limit), where the backend knows it.
+   */
+  void setTotal(int total);
   //! The backend can't answer the request completely, so it answers nothing
   void refuse();
 
@@ -331,12 +343,14 @@ public:
   std::optional<Result> Wait(std::chrono::milliseconds timeout);
   void Cancel() { m_cancelled = true; }
   const std::vector<std::shared_ptr<CFileItem>>& GetItems() const { return m_items; }
+  std::optional<int> GetTotal() const { return m_total; }
 
 private:
   KODI::LIBRARIES::ListRequest m_request;
   std::string m_query;
   std::string m_backendId;
   std::vector<std::shared_ptr<CFileItem>> m_items;
+  std::optional<int> m_total;
   bool m_refused{false};
   std::atomic<bool> m_cancelled{false};
   CEvent m_finished{true};
