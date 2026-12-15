@@ -162,6 +162,14 @@ public:
   std::optional<bool> HasPeopleInRole(const std::string& role, MEDIA::TYPE of) const;
 
   /*!
+   * \brief Lists the people credited on an item of a backend in a role, such as the album artists
+   * of an album, or in any role for an empty one.
+   */
+  bool ListPeopleOf(const MEDIA::ItemReference& item,
+                    std::string_view role,
+                    CFileItemList& people) const;
+
+  /*!
    * \brief Where backends report changes of their content: changed, added and removed items, a
    * changed content type. The rest of Kodi learns of them from library announcements.
    */
