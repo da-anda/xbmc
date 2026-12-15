@@ -19,6 +19,7 @@
 #include "interfaces/legacy/LibraryBackend.h"
 #include "interfaces/legacy/Monitor.h"
 #include "interfaces/python/AddonPythonInvoker.h"
+#include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
@@ -498,6 +499,30 @@ TEST(TestLibraryBackendBinding, AnItemGivesItsVariantsWhereTheyAreAskedFor)
       (KODI::LIBRARIES::VariantLabels{{"edition", "Director's Cut"}, {"release", "Blu-ray Remux"}}),
       KODI::LIBRARIES::LabelsOf(variant));
   EXPECT_TRUE(KODI::LIBRARIES::IsDefaultVariant(variant));
+}
+
+TEST(TestLibraryBackendBinding, AValueAndAListingTellTheirTotals)
+{
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::PERSON};
+  request.of = KODI::MEDIA::TYPE::MOVIE;
+  request.details = {KODI::LIBRARIES::Detail::TOTAL};
+  request.sorting.limitEnd = 1;
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> call(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_EQ(std::vector<std::string>{"total"}, call->getDetails());
+
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> person(
+      new XBMCAddon::kodilibrary::Item("p1", "person"));
+  person->setTotal(9);
+  call->addItem(person.get());
+  call->setTotal(42);
+  ASSERT_EQ(1u, call->GetItems().size());
+  EXPECT_EQ(9, KODI::LIBRARIES::TotalOf(*call->GetItems()[0]));
+  EXPECT_EQ(42, call->GetTotal());
+
+  call->refuse();
+  EXPECT_FALSE(call->GetTotal()) << "a refused request answers nothing";
 }
 
 TEST(TestLibraryBackendBinding, ARequestOfVariantLabelsTellsTheirType)
