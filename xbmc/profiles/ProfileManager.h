@@ -13,6 +13,7 @@
 #include "settings/lib/ISettingsHandler.h"
 #include "threads/CriticalSection.h"
 
+#include <atomic>
 #include <memory>
 #include <stdint.h>
 #include <vector>
@@ -118,6 +119,20 @@ public:
     */
   bool IsMasterProfile() const { return m_currentProfile == MASTER_PROFILE_ID; }
 
+  /*! \brief Whether master mode is on: the master lock code was entered, and every lock is
+    lifted until master mode is turned off or the user logs off
+    */
+  bool IsMasterMode() const { return m_masterMode; }
+
+  /*! \brief Turn master mode on or off
+    */
+  void SetMasterMode(bool masterMode) { m_masterMode = masterMode; }
+
+  /*! \brief Whether the library may be changed: the current profile may write the databases,
+    or master mode is on
+    */
+  bool CanWriteDatabases() const;
+
   /*! \brief Update the date of the current profile
     */
   void UpdateCurrentProfileDate();
@@ -209,6 +224,7 @@ private:
   bool m_previousProfileLoadedForLogin = false;
   int m_autoLoginProfile{INVALID_PROFILE_ID};
   unsigned int m_lastUsedProfile{MASTER_PROFILE_ID};
+  std::atomic<bool> m_masterMode{false};
   unsigned int m_currentProfile{
       MASTER_PROFILE_ID}; // do not modify directly, use SetCurrentProfileId() function instead
   int m_nextProfileId{
