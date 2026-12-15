@@ -505,7 +505,8 @@ TEST_F(TestSmartPlaylistDirectoryBackends, PeopleLeadToTheirBackend)
       Playlist("movies", R"(,"group":{"type":"actors"})"), items));
   const auto bob{Labelled(items, "Bob Actor")};
   ASSERT_TRUE(bob);
-  EXPECT_EQ("media://backends/library.backend.fake/srv/content/movies/actors/p1/", bob->GetPath());
+  EXPECT_EQ("media://backends/library.backend.fake/srv/content/movies/person/p1/role/actor/",
+            bob->GetPath());
 }
 
 TEST_F(TestSmartPlaylistDirectoryBackends, AFilterNodeKeepsItsPathWhileAnotherBackendServesIt)

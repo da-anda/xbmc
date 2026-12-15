@@ -522,6 +522,29 @@ TEST(TestLibraryBackendBinding, ARequestOfVariantLabelsTellsTheirType)
   EXPECT_EQ("", labelled->getLabelType());
 }
 
+TEST(TestLibraryBackendBinding, APersonAsParentTellsTheRoleNarrowingItsItems)
+{
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE};
+  request.of = KODI::MEDIA::TYPE::MOVIE;
+  request.parent =
+      KODI::LIBRARIES::Node{{"library.backend.test/srv1", KODI::MEDIA::TYPE::PERSON, "p1"},
+                            KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::PERSON, "director"}};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> directed(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Reference> person(directed->getParent());
+  EXPECT_EQ("person", person->getType());
+  EXPECT_EQ("p1", person->getId());
+  EXPECT_EQ("director", person->getRole());
+  EXPECT_EQ("", person->getLabelType());
+
+  request.parent->kind.subtype.clear();
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> credited(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Reference> anyRole(credited->getParent());
+  EXPECT_EQ("", anyRole->getRole()) << "any role";
+}
+
 TEST(TestLibraryBackendBinding, ARequestTellsTheIdsOfTheItemsItAsksFor)
 {
   KODI::LIBRARIES::ListRequest request;

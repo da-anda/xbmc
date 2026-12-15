@@ -27,8 +27,12 @@ constexpr std::string_view ITEMS{"items"};
 constexpr std::string_view ART_CHOICES{"artchoices"};
 constexpr std::string_view WITHIN{"within"};
 constexpr std::string_view VARIANTS{"variants"};
-//! The node of the labels of variants; named after its kind, as nodes are to be
+//! The nodes of variant labels, people and roles; named after their kind, as nodes are to be
 constexpr std::string_view VARIANT{"variant"};
+constexpr std::string_view PERSON_NODE{"person"};
+constexpr std::string_view ROLE_NODE{"role"};
+//! Below a person, the role narrowing its items
+constexpr std::string_view ROLE_SEGMENT{"role"};
 
 //! Kodi's types of variant labels and their labels; a content type's declaration names its own
 struct VariantLabelInfo
@@ -75,9 +79,8 @@ const std::vector<SectionInfo>& SectionTable()
        {{TITLES, MOVIE},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"actors", PERSON, Facet::PERSON, ROLE::ACTOR},
-        {"directors", PERSON, Facet::PERSON, ROLE::DIRECTOR},
-        {"writers", PERSON, Facet::PERSON, ROLE::WRITER},
+        {PERSON_NODE, PERSON, Facet::PERSON},
+        {ROLE_NODE, NONE, Facet::ROLE},
         {"studios", STUDIO},
         {"countries", COUNTRY},
         {"sets", VIDEO_COLLECTION},
@@ -90,7 +93,8 @@ const std::vector<SectionInfo>& SectionTable()
        {{TITLES, TV_SHOW},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"actors", PERSON, Facet::PERSON, ROLE::ACTOR},
+        {PERSON_NODE, PERSON, Facet::PERSON},
+        {ROLE_NODE, NONE, Facet::ROLE},
         {"studios", STUDIO},
         {"tags", TAG},
         {VARIANT, NONE, Facet::VARIANT}},
@@ -101,8 +105,8 @@ const std::vector<SectionInfo>& SectionTable()
        {{TITLES, MUSIC_VIDEO},
         {"genres", GENRE},
         {"years", NONE, Facet::YEAR},
-        {"artists", PERSON, Facet::PERSON, ROLE::ARTIST},
-        {"directors", PERSON, Facet::PERSON, ROLE::DIRECTOR},
+        {PERSON_NODE, PERSON, Facet::PERSON},
+        {ROLE_NODE, NONE, Facet::ROLE},
         {"studios", STUDIO},
         {"tags", TAG},
         {VARIANT, NONE, Facet::VARIANT}},
@@ -148,7 +152,7 @@ std::string NameOf(const Kind& kind)
   switch (kind.facet)
   {
     case Facet::PERSON:
-      return kind.subtype;
+      return kind.subtype.empty() ? std::string{LISTING_KIND::PERSON} : kind.subtype;
     case Facet::YEAR:
       return std::string{LISTING_KIND::YEAR};
     case Facet::ROLE:
@@ -288,13 +292,29 @@ bool CMediaPath::ParseSection(const std::vector<std::string>& segments, size_t f
     return true;
   }
 
+  // Below the node of roles of people a role, open; its people lead to the person node
+  if (node->facet == Facet::ROLE && node->of == NONE)
+  {
+    if (segments.size() != first + 3)
+      return false;
+    m_subtype = RoleOf(segments[first + 2]);
+    return true;
+  }
+
   // Nodes with an identity are reached by their identity path, not below their listing; the values
-  // of a facet (a genre, a year, a person in a role) narrow the section's items below it. Combined,
-  // a person is reached below their backend: a name doesn't tell one person from another.
-  if (segments.size() != first + 3 || (node->facet == Facet::NONE && HasIdentityPath(node->type)) ||
+  // of a facet (a genre, a year, a person) narrow the section's items below it. Combined, a person
+  // is reached below their backend: a name doesn't tell one person from another.
+  if ((node->facet == Facet::NONE && HasIdentityPath(node->type)) ||
       (m_backend.empty() && node->facet == Facet::PERSON))
     return false;
   m_id = segments[first + 2];
+  if (segments.size() == first + 3)
+    return true;
+  // Below a person the role narrowing its items
+  if (node->facet != Facet::PERSON || segments.size() != first + 5 ||
+      segments[first + 3] != ROLE_SEGMENT)
+    return false;
+  m_subtype = RoleOf(segments[first + 4]);
   return true;
 }
 
@@ -483,11 +503,7 @@ std::string CMediaPath::ToString() const
     path += Encoded(m_section) + "/";
     if (m_level == Level::NODE)
     {
-      path += Encoded(m_node) + "/";
-      if (!m_subtype.empty())
-        path += Encoded(m_subtype) + "/";
-      if (!m_id.empty())
-        path += Encoded(m_id) + "/";
+      path += NodeSegments();
     }
     if (!m_filter.empty())
       path += "?filter=" + CURL::Encode(m_filter);
@@ -533,11 +549,7 @@ std::string CMediaPath::ToString() const
       path += Encoded(m_section) + "/";
       if (m_level == Level::SECTION)
         break;
-      path += Encoded(m_node) + "/";
-      if (!m_subtype.empty())
-        path += Encoded(m_subtype) + "/";
-      if (!m_id.empty())
-        path += Encoded(m_id) + "/";
+      path += NodeSegments();
       break;
     default:
       break;
@@ -548,11 +560,52 @@ std::string CMediaPath::ToString() const
   return path;
 }
 
+std::string CMediaPath::NodeSegments() const
+{
+  std::string segments{Encoded(m_node) + "/"};
+  // A person's role narrows its items, below it; other names below a facet come before its value
+  const bool person{m_node == PERSON_NODE};
+  if (!m_subtype.empty() && !person)
+    segments += Encoded(m_subtype) + "/";
+  if (!m_id.empty())
+    segments += Encoded(m_id) + "/";
+  if (!m_subtype.empty() && person)
+    segments += std::string{ROLE_SEGMENT} + "/" + Encoded(m_subtype) + "/";
+  return segments;
+}
+
 std::string CMediaPath::ValuePath(std::string_view value) const
 {
   CMediaPath child{*this};
+  const SectionInfo* section{FindSection(m_section)};
+  const NodeInfo* node{section ? FindNode(*section, m_node) : nullptr};
+  if (node && node->facet == Facet::ROLE && node->of == NONE)
+  {
+    // A role leads to its people, a person of a role to its items in the role
+    if (m_subtype.empty())
+    {
+      child.m_subtype = RoleOf(value);
+      return child.ToString();
+    }
+    const auto person{std::ranges::find(section->nodes, Facet::PERSON, &NodeInfo::facet)};
+    if (person == section->nodes.end())
+      return {};
+    child.m_node = person->name;
+  }
   child.m_id = value;
   return child.ToString();
+}
+
+CMediaPath CMediaPath::WithBackend(std::string_view backend) const
+{
+  CMediaPath path{*this};
+  path.m_backend = backend;
+  return path;
+}
+
+std::string CMediaPath::RoleOf(std::string_view name)
+{
+  return StringUtils::ToLower(std::string{name});
 }
 
 std::optional<ListRequest> CMediaPath::ToRequest() const
@@ -601,6 +654,7 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
 
   ListRequest request;
   Kind nodeKind{KindOf(*node)};
+  const MEDIA::TYPE items{node->of != NONE ? node->of : section->itemType};
   if (node->facet == Facet::VARIANT)
   {
     // Kodi lists the types of variant labels itself, from the declaration
@@ -608,7 +662,18 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
       return std::nullopt;
     nodeKind.subtype = m_subtype;
   }
-  const MEDIA::TYPE items{node->of != NONE ? node->of : section->itemType};
+  else if (node->facet == Facet::ROLE && node->of == NONE && !m_subtype.empty())
+  {
+    // The people in a role
+    request.kind = Kind{Facet::PERSON, m_subtype};
+    request.of = items;
+    return request;
+  }
+  else if (node->facet == Facet::PERSON)
+  {
+    // A person's items, in a role or in any
+    nodeKind.subtype = m_subtype;
+  }
   if (m_id.empty())
   {
     request.kind = nodeKind;
@@ -731,16 +796,19 @@ std::optional<CMediaPath> CMediaPath::OfKind(std::string_view backend,
     return std::nullopt;
   for (const NodeInfo& node : info->nodes)
   {
-    // The node of variant labels lists every type the section declares, each below it
+    // The node of variant labels lists every type the section declares, the node of roles every
+    // role's people, each below it
     const bool variants{node.facet == Facet::VARIANT && kind.facet == Facet::VARIANT &&
                         std::ranges::find(info->variantLabels, kind.subtype) !=
                             info->variantLabels.end()};
-    if (!variants && KindOf(node) != kind)
+    const bool role{node.facet == Facet::ROLE && node.of == NONE && kind.facet == Facet::PERSON &&
+                    !kind.subtype.empty()};
+    if (!variants && !role && KindOf(node) != kind)
       continue;
     CMediaPath path{backend.empty() ? Combined(section, node.name)
                                     : OfBackend(backend, section, node.name)};
-    if (variants)
-      path.m_subtype = kind.subtype;
+    if (variants || role)
+      path.m_subtype = role ? RoleOf(kind.subtype) : kind.subtype;
     return path;
   }
   return std::nullopt;

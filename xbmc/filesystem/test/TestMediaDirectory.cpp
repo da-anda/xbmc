@@ -353,14 +353,14 @@ TEST_F(TestMediaDirectory, ACombinedPersonLeadsToTheirBackend)
   actor->SetLabel("Bob Actor");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://movies/actors/", items));
+  ASSERT_TRUE(List("media://movies/role/actor/", items));
   EXPECT_EQ((std::vector<std::string>{
-                "media://backends/library.backend.fake/srv1/content/movies/actors/p2/"}),
+                "media://backends/library.backend.fake/srv1/content/movies/person/p2/role/actor/"}),
             Paths(items));
   EXPECT_TRUE(items[0]->IsFolder());
 
   // A filtered listing's person is narrowed the same way
-  CMediaPath filtered{CMediaPath::Combined("movies", "actors")};
+  CMediaPath filtered{*CMediaPath::Parse("media://movies/role/actor/")};
   filtered.SetFilter(
       R"({"type":"movies","rules":{"and":[{"field":"year","operator":"is","value":"2002"}]}})");
   CFileItemList narrowed;
@@ -421,8 +421,8 @@ TEST_F(TestMediaDirectory, WhatAPersonWasInIsNamedAfterThePerson)
   Listed(MEDIA::TYPE::PERSON, "p1")->SetLabel("Anna Director");
 
   CFileItemList items;
-  ASSERT_TRUE(
-      List("media://backends/library.backend.fake/srv1/content/movies/directors/p1/", items));
+  ASSERT_TRUE(List(
+      "media://backends/library.backend.fake/srv1/content/movies/person/p1/role/director/", items));
   EXPECT_EQ("Anna Director", items.GetLabel());
   ASSERT_EQ(1u, m_backend->itemsAsked.size());
   EXPECT_EQ((MEDIA::ItemReference{BACKEND, MEDIA::TYPE::PERSON, "p1"}),
@@ -434,10 +434,12 @@ TEST_F(TestMediaDirectory, ListedPeopleLeadToWhatTheyWereIn)
   Listed(MEDIA::TYPE::PERSON, "p1");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/directors/", items));
-  EXPECT_EQ((std::vector<std::string>{
-                "media://backends/library.backend.fake/srv1/content/movies/directors/p1/"}),
-            Paths(items));
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/movies/role/director/", items));
+  EXPECT_EQ(
+      (std::vector<std::string>{
+          "media://backends/library.backend.fake/srv1/content/movies/person/p1/role/director/"}),
+      Paths(items));
 }
 
 TEST_F(TestMediaDirectory, ALocalOnlySectionIsTheLocalLibrarysListing)

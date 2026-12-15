@@ -26,6 +26,8 @@ namespace LISTING_KIND
 inline constexpr std::string_view YEAR{"year"};
 //! The roles of the people of songs: artist, composer, ...
 inline constexpr std::string_view ROLE{"role"};
+//! People in any role
+inline constexpr std::string_view PERSON{"person"};
 //! The labels of variants of a type: editions, releases, ...
 inline constexpr std::string_view VARIANT{"variant"};
 } // namespace LISTING_KIND

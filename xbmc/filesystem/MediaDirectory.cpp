@@ -107,6 +107,9 @@ std::string ContentOf(const LIBRARIES::Kind& kind, MEDIA::TYPE of)
   switch (kind.facet)
   {
     case LIBRARIES::Facet::PERSON:
+      // People in any role as the local library lists its cast
+      if (kind.subtype.empty())
+        return MEDIA::CONTENT::ACTORS;
       return kind.subtype == LIBRARIES::ROLE::ARTIST ? "artists" : kind.subtype + "s";
     case LIBRARIES::Facet::YEAR:
       return "years";
@@ -372,11 +375,9 @@ bool SetCombinedPath(CFileItem& item, const CMediaPath& path, const LIBRARIES::K
     return true;
   if (person)
   {
-    CMediaPath own{CMediaPath::OfBackend(reference->backend, path.GetSection(), path.GetNode())};
-    own.SetFilter(path.GetFilter());
     item.SetDynPath({});
     item.SetFolder(true);
-    item.SetPath(own.ValuePath(reference->id));
+    item.SetPath(path.WithBackend(reference->backend).ValuePath(reference->id));
     return true;
   }
   if (!CMediaPath::HasIdentityPath(reference->type))
