@@ -57,6 +57,25 @@ namespace KODI::LIBRARIES
  * Sections are "movies", "tvshows", "musicvideos" and "music"; nodes are "titles", "genres",
  * "years", "actors", ... as the section has them. A query is the "filter" option.
  */
+/*!
+ * \brief The properties of a listing of library backends, which skins read as Container labels:
+ * the abstraction's terms for what the listing is.
+ */
+namespace LISTING_PROPERTY
+{
+//! The content type of the section the listing belongs to, such as "movies"
+inline constexpr char CONTENT_TYPE[] = "library.contenttype";
+//! The kind listed (CMediaPath::NameOfKind()), and the name below its facet
+inline constexpr char KIND[] = "library.kind";
+inline constexpr char KIND_SUBTYPE[] = "library.kindsubtype";
+//! The node the listing is about: its type or facet, its title, its identity path
+inline constexpr char NODE_TYPE[] = "library.nodetype";
+inline constexpr char NODE_TITLE[] = "library.nodetitle";
+inline constexpr char NODE_PATH[] = "library.nodepath";
+//! The backend of the listing; empty for a combined listing
+inline constexpr char BACKEND[] = "library.backend";
+} // namespace LISTING_PROPERTY
+
 class CMediaPath
 {
 public:
@@ -114,6 +133,9 @@ public:
    * \return nullopt for any other path
    */
   static std::optional<std::pair<std::string, std::string>> SplitArtPath(std::string_view path);
+
+  //! \brief The name of a kind: of its media type, or of its facet ("person", "year", "role", "variant").
+  static std::string NameOfKind(const Kind& kind);
 
   //! \brief Whether nodes of a type have an identity path: those that have an id of their own.
   static bool HasIdentityPath(MEDIA::TYPE type);

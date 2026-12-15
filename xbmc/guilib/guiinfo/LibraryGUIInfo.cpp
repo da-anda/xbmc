@@ -14,9 +14,11 @@
 #include "URL.h"
 #include "filesystem/Directory.h"
 #include "guilib/guiinfo/GUIInfo.h"
+#include "guilib/guiinfo/GUIInfoHelper.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryVariants.h"
+#include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "music/MusicLibraryQueue.h"
@@ -28,11 +30,13 @@
 #include "video/VideoInfoTag.h"
 #include "video/VideoLibraryQueue.h"
 #include "video/VideoManagerTypes.h"
+#include "windows/GUIMediaWindow.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -68,6 +72,32 @@ std::optional<std::size_t> KindOf(int condition)
   return static_cast<std::size_t>(std::distance(CONTENTS.begin(), found));
 }
 
+//! What the media window's listing is, in the abstraction's terms, as the media:// directory tells
+bool ListingLabel(std::string& value, int contextWindow, uint32_t info)
+{
+  namespace PROPERTY = KODI::LIBRARIES::LISTING_PROPERTY;
+  const CGUIMediaWindow* window{GetMediaWindow(contextWindow)};
+  if (!window)
+    return false;
+  const CFileItemList& listing{window->CurrentDirectory()};
+  static const std::map<uint32_t, const char*> properties{
+      {CONTAINER_CONTENT_TYPE, PROPERTY::CONTENT_TYPE}, {CONTAINER_KIND, PROPERTY::KIND},
+      {CONTAINER_KIND_SUBTYPE, PROPERTY::KIND_SUBTYPE}, {CONTAINER_NODE_TYPE, PROPERTY::NODE_TYPE},
+      {CONTAINER_NODE_TITLE, PROPERTY::NODE_TITLE},     {CONTAINER_NODE_PATH, PROPERTY::NODE_PATH},
+      {CONTAINER_BACKEND, PROPERTY::BACKEND},
+  };
+  if (const auto property{properties.find(info)}; property != properties.end())
+  {
+    value = listing.GetProperty(property->second).asString();
+    return true;
+  }
+  value.clear();
+  const std::string backendId{listing.GetProperty(PROPERTY::BACKEND).asString()};
+  if (const auto backend{
+          backendId.empty() ? nullptr : CServiceBroker::GetLibraryManager().GetBackend(backendId)})
+    value = info == CONTAINER_BACKEND_NAME ? backend->GetName() : backend->GetIcon();
+  return true;
+}
 } // namespace
 
 CLibraryGUIInfo::CLibraryGUIInfo()
@@ -133,6 +163,16 @@ bool CLibraryGUIInfo::GetLabel(std::string& value,
 {
   switch (info.GetInfo())
   {
+    case CONTAINER_CONTENT_TYPE:
+    case CONTAINER_KIND:
+    case CONTAINER_KIND_SUBTYPE:
+    case CONTAINER_NODE_TYPE:
+    case CONTAINER_NODE_TITLE:
+    case CONTAINER_NODE_PATH:
+    case CONTAINER_BACKEND:
+    case CONTAINER_BACKEND_NAME:
+    case CONTAINER_BACKEND_ICON:
+      return ListingLabel(value, contextWindow, info.GetInfo());
     case LISTITEM_BACKEND:
     case LISTITEM_BACKEND_PROVIDER:
     case LISTITEM_BACKEND_NAME:
