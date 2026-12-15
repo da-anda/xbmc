@@ -18,6 +18,7 @@
 #include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryVariants.h"
+#include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
@@ -52,23 +53,6 @@ bool IsMusic(KODI::MEDIA::TYPE type)
   return type == ARTIST || type == ALBUM || type == SONG;
 }
 
-
-String NameOf(const KODI::LIBRARIES::Kind& kind)
-{
-  switch (kind.facet)
-  {
-    case KODI::LIBRARIES::Facet::PERSON:
-      return "person";
-    case KODI::LIBRARIES::Facet::YEAR:
-      return "year";
-    case KODI::LIBRARIES::Facet::ROLE:
-      return "role";
-    case KODI::LIBRARIES::Facet::VARIANT:
-      return "variant";
-    default:
-      return KODI::MEDIA::NameOf(kind.type);
-  }
-}
 
 //! As JSON-RPC names these properties
 std::vector<String> NamesOf(const std::set<KODI::LIBRARIES::Detail>& details)
@@ -704,7 +688,7 @@ std::vector<String> ListRequest::getDetails() const
 
 String ListRequest::getKind() const
 {
-  return NameOf(m_request.kind);
+  return KODI::LIBRARIES::CMediaPath::NameOfKind(m_request.kind);
 }
 
 String ListRequest::getRole() const
@@ -727,7 +711,7 @@ Reference* ListRequest::getParent() const
   if (!m_request.parent)
     return nullptr;
   const KODI::LIBRARIES::Kind& kind{m_request.parent->kind};
-  return new Reference(NameOf(kind),
+  return new Reference(KODI::LIBRARIES::CMediaPath::NameOfKind(kind),
                        m_request.parent->reference.id,
                        kind.facet == KODI::LIBRARIES::Facet::VARIANT ? kind.subtype : "");
 }

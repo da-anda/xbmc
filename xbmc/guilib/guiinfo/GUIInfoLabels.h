@@ -521,7 +521,16 @@ constexpr uint32_t SYSTEM_USED_SPACE                 = 680;
 constexpr uint32_t SYSTEM_TOTAL_SPACE                = 681;
 constexpr uint32_t SYSTEM_USED_SPACE_PERCENT         = 682;
 constexpr uint32_t SYSTEM_FREE_SPACE_PERCENT         = 683;
-// unused id 684 to 702
+constexpr uint32_t CONTAINER_CONTENT_TYPE            = 684;
+constexpr uint32_t CONTAINER_KIND                    = 685;
+constexpr uint32_t CONTAINER_KIND_SUBTYPE            = 686;
+constexpr uint32_t CONTAINER_NODE_TYPE               = 687;
+constexpr uint32_t CONTAINER_NODE_TITLE              = 688;
+constexpr uint32_t CONTAINER_NODE_PATH               = 689;
+constexpr uint32_t CONTAINER_BACKEND                 = 690;
+constexpr uint32_t CONTAINER_BACKEND_NAME            = 691;
+constexpr uint32_t CONTAINER_BACKEND_ICON            = 692;
+// unused id 693 to 702
 constexpr uint32_t SYSTEM_ADDON_IS_ENABLED           = 703;
 constexpr uint32_t SYSTEM_GET_BOOL                   = 704;
 constexpr uint32_t SYSTEM_GET_CORE_USAGE             = 705;
