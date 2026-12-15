@@ -212,17 +212,41 @@ public:
    * options (SourceRequest.addPlaybackOption()).
    */
   void setSource(const Source* source);
+  /*!
+   * Whether the item has variants, such as the editions of a movie, with every listing; Kodi then
+   * shows it as a folder of them, and asks for them with the detail "variants".
+   */
+  void setHasVariants(bool hasVariants);
+  /*!
+   * A variant of the item, of its type and with an id of its own, given when the detail "variants"
+   * is asked for. What the variant doesn't set it takes from the item, such as the plot and the
+   * cast; it sets what differs, such as its source, stream details, runtime, art and play state.
+   * Kodi asks getItem() and update() for a variant by its id.
+   */
+  void addVariant(Item* variant);
+  /*!
+   * The labels of a variant by type, for what its streams don't tell, such as
+   * {"edition": "Director's Cut", "release": "Blu-ray Remux"}: the types its content type declares
+   * (movies, TV shows, music videos and music: "edition", "release"); others are left out. Shown
+   * joined as its version name.
+   */
+  void setLabels(const Properties& labels);
+  //! Whether a variant is the one the item plays
+  void setDefaultVariant(bool isDefault);
   xbmc::InfoTagVideo* getVideoInfoTag();
   xbmc::InfoTagMusic* getMusicInfoTag();
 
 #ifndef SWIG
   //! \brief The list item, marked as the library item of \p backendId it is.
   std::shared_ptr<CFileItem> ToFileItem(const std::string& backendId) const;
+  //! \brief The list items of its variants, each marked as a variant of it.
+  std::vector<std::shared_ptr<CFileItem>> VariantsToFileItems(const std::string& backendId) const;
 
 private:
   std::shared_ptr<CFileItem> m_item;
   String m_id;
   KODI::MEDIA::MediaType m_type;
+  std::vector<AddonClass::Ref<Item>> m_variants;
 #endif
 };
 
@@ -264,8 +288,8 @@ public:
   /*!
    * What the items should carry beyond the base set every listing gives: "cast", "ratings",
    * "tag", "uniqueid", "streamdetails", "showlink", "bookmark" (where an episode starts in a file
-   * holding several). Empty for the base set only; names Kodi adds later are left out by older
-   * add-ons.
+   * holding several), "variants" (Item.addVariant()). Empty for the base set only; names Kodi adds
+   * later are left out by older add-ons.
    */
   std::vector<String> getDetails() const;
   //! Whether Kodi gave up on the request, so the backend can stop
