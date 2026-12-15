@@ -10,7 +10,6 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
-#include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "utils/StringUtils.h"
@@ -37,61 +36,6 @@ bool Applies(const CFileItem& item, MEDIA::Capability capability)
       StringUtils::Split(item.GetProperty(CAPABILITIES_PROPERTY).asString(), ' ')};
   return std::ranges::any_of(names, [capability](const std::string& name)
                              { return MEDIA::CapabilityFromName(name) == capability; });
-}
-
-//! Whether the video info dialog and "Manage" menu handle items of an item's type
-bool IsManagedAsVideo(const CFileItem& item)
-{
-  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
-  if (!reference)
-    return false;
-  using enum MEDIA::TYPE;
-  switch (reference->type)
-  {
-    case MOVIE:
-    case TV_SHOW:
-    case SEASON:
-    case EPISODE:
-    case MUSIC_VIDEO:
-    case VIDEO_COLLECTION:
-      return true;
-    default:
-      return false;
-  }
-}
-
-//! Whether the info dialogs let the user choose the art of items of an item's type
-bool HasChoosableArt(const CFileItem& item)
-{
-  if (IsManagedAsVideo(item))
-    return true;
-  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
-  using enum MEDIA::TYPE;
-  return reference &&
-         (reference->type == PERSON || reference->type == ALBUM || reference->type == SONG);
-}
-
-//! Whether items of an item's type have a user rating
-bool IsRated(const CFileItem& item)
-{
-  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
-  if (!reference)
-    return false;
-  using enum MEDIA::TYPE;
-  switch (reference->type)
-  {
-    case MOVIE:
-    case TV_SHOW:
-    case SEASON:
-    case EPISODE:
-    case MUSIC_VIDEO:
-    case ALBUM:
-    case SONG:
-    case CUSTOM:
-      return true;
-    default:
-      return false;
-  }
 }
 
 //! How a backend is asked whether it has a kind of content: for one item of it
@@ -137,27 +81,10 @@ bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) con
 {
   if (item.IsDeleted())
     return false;
-  // A folder is marked through its items
-  switch (capability)
-  {
-    case MEDIA::Capability::PLAY_STATE:
-      return Stores(capability) && Applies(item, capability);
-    case MEDIA::Capability::RESUME:
-      return Stores(capability) && !item.IsFolder() && Applies(item, capability);
-    case MEDIA::Capability::USER_RATING:
-      return Stores(capability) && IsRated(item) && Applies(item, capability);
-    case MEDIA::Capability::CHOOSE_ART:
-      return Stores(capability) && HasChoosableArt(item) && Applies(item, capability);
-    case MEDIA::Capability::REFRESH:
-      return Stores(capability) && Applies(item, capability);
-    case MEDIA::Capability::EDIT_DETAILS:
-    case MEDIA::Capability::DELETE:
-      return Stores(capability) && IsManagedAsVideo(item) && Applies(item, capability);
-    case MEDIA::Capability::VERSIONS_LIST:
-      return HasVariants(item);
-    default:
-      return false;
-  }
+  // Only items that play resume
+  if (capability == MEDIA::Capability::RESUME && item.IsFolder())
+    return false;
+  return Stores(capability) && Applies(item, capability);
 }
 
 bool CAddonBackend::Stores(MEDIA::Capability capability) const
