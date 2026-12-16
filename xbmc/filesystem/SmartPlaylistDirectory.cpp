@@ -129,13 +129,13 @@ std::optional<LIBRARIES::Kind> KindOf(LIBRARY_QUERY::GROUP group, MEDIA::TYPE it
         return Kind{Facet::PERSON};
       return Kind{itemType};
     case GROUP::GENRE:
-      return Kind{MEDIA::TYPE::GENRE};
+      return Kind{Facet::CATEGORY, std::string{LIBRARIES::CATEGORY::GENRE}};
     case GROUP::STUDIO:
-      return Kind{MEDIA::TYPE::STUDIO};
+      return Kind{Facet::CATEGORY, std::string{LIBRARIES::CATEGORY::STUDIO}};
     case GROUP::COUNTRY:
-      return Kind{MEDIA::TYPE::COUNTRY};
+      return Kind{Facet::CATEGORY, std::string{LIBRARIES::CATEGORY::COUNTRY}};
     case GROUP::TAG:
-      return Kind{MEDIA::TYPE::TAG};
+      return Kind{Facet::TAG};
     case GROUP::SET:
       return Kind{MEDIA::TYPE::VIDEO_COLLECTION};
     case GROUP::ALBUM:

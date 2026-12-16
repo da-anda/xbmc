@@ -84,7 +84,7 @@
 							<param name="list_id" value="5400"/>
 						</include>
 						<include content="WidgetListCategories" condition="Library.HasContent(movies) + !Skin.HasSetting(home_no_movies_genres_widget)">
-							<param name="content_path" value="media://movies/genres/"/>
+							<param name="content_path" value="media://movies/category/genre/"/>
 							<param name="widget_header" value="$LOCALIZE[135]"/>
 							<param name="widget_target" value="videos"/>
 							<param name="list_id" value="5500"/>
@@ -152,7 +152,7 @@
 							<param name="onclick_action" value="$VAR[TVShowOnClickActionVar]"/>
 						</include>
 						<include content="WidgetListCategories" condition="Library.HasContent(tvshows) + !Skin.HasSetting(home_no_tvshows_genres_widget)">
-							<param name="content_path" value="media://tvshows/genres/"/>
+							<param name="content_path" value="media://tvshows/category/genre/"/>
 							<param name="widget_header" value="$LOCALIZE[135]"/>
 							<param name="widget_target" value="videos"/>
 							<param name="list_id" value="6400"/>
@@ -160,7 +160,7 @@
 							<param name="icon_height" value="70"/>
 						</include>
 						<include content="WidgetListCategories" condition="Library.HasContent(tvshows) + !Skin.HasSetting(home_no_tvshows_studios_widget)">
-							<param name="content_path" value="media://tvshows/studios/"/>
+							<param name="content_path" value="media://tvshows/category/studio/"/>
 							<param name="widget_header" value="$LOCALIZE[20388]"/>
 							<param name="widget_target" value="videos"/>
 							<param name="list_id" value="6500"/>
@@ -805,7 +805,7 @@
 							<param name="list_id" value="16500"/>
 						</include>
 						<include content="WidgetListCategories" condition="Library.HasContent(musicvideos) + !Skin.HasSetting(home_no_musicvideos_studios_widget)">
-							<param name="content_path" value="media://musicvideos/studios/"/>
+							<param name="content_path" value="media://musicvideos/category/studio/"/>
 							<param name="widget_header" value="$LOCALIZE[20388]"/>
 							<param name="widget_target" value="music"/>
 							<param name="list_id" value="16600"/>

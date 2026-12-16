@@ -85,6 +85,16 @@ std::optional<MEDIA::LIBRARY_QUERY::GROUP> GroupOf(const Kind& kind, MEDIA::TYPE
       return GROUP::YEAR;
     case Facet::ROLE:
       return GROUP::ROLE;
+    case Facet::TAG:
+      return GROUP::TAG;
+    case Facet::CATEGORY:
+      if (kind.subtype == CATEGORY::GENRE)
+        return GROUP::GENRE;
+      if (kind.subtype == CATEGORY::STUDIO)
+        return GROUP::STUDIO;
+      if (kind.subtype == CATEGORY::COUNTRY)
+        return GROUP::COUNTRY;
+      return std::nullopt;
     case Facet::PERSON:
       if (kind.subtype == ROLE::DIRECTOR)
         return GROUP::DIRECTOR;
@@ -100,14 +110,6 @@ std::optional<MEDIA::LIBRARY_QUERY::GROUP> GroupOf(const Kind& kind, MEDIA::TYPE
     return GROUP::NONE;
   switch (kind.type)
   {
-    case GENRE:
-      return GROUP::GENRE;
-    case STUDIO:
-      return GROUP::STUDIO;
-    case COUNTRY:
-      return GROUP::COUNTRY;
-    case TAG:
-      return GROUP::TAG;
     case VIDEO_COLLECTION:
       return GROUP::SET;
     case ALBUM:

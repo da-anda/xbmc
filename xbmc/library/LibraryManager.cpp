@@ -55,21 +55,15 @@ std::string_view ContentTypeOf(const ListRequest& request)
 //! The field of a library query a value of a kind is given in; empty if there is none
 std::string FieldOf(const Kind& kind)
 {
-  using enum MEDIA::TYPE;
   if (kind.facet == Facet::YEAR)
     return "year";
   if (kind.facet == Facet::ROLE)
     return "role";
-  switch (kind.type)
-  {
-    case GENRE:
-    case STUDIO:
-    case COUNTRY:
-    case TAG:
-      return std::string{MEDIA::NameOf(kind.type)};
-    default:
-      return {};
-  }
+  if (kind.facet == Facet::TAG)
+    return "tag";
+  if (kind.facet == Facet::CATEGORY)
+    return std::string{CMediaPath::QueryFieldOfCategory(kind.subtype)};
+  return {};
 }
 
 //! Adds the page \p sorting asks for of \p listed to \p items, sorting \p listed first if \p sort
