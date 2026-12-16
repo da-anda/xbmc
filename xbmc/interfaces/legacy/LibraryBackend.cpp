@@ -564,6 +564,42 @@ void PlaybackOption::setPlayMethod(const String& method)
               method, KODI::LIBRARIES::NameOf(m_option.method));
 }
 
+Category::Category(const String& type, const String& value)
+{
+  m_category.type = type;
+  m_category.value = value;
+}
+
+Category::~Category() = default;
+
+void Category::setId(const String& id)
+{
+  m_category.id = id;
+}
+
+void Category::setExternalIds(const Properties& ids)
+{
+  m_category.externalIds.clear();
+  for (const auto& [name, id] : ids)
+  {
+    if (!name.empty() && !id.empty())
+      m_category.externalIds.emplace(name, id);
+  }
+}
+
+void Category::setArt(const Properties& art)
+{
+  m_category.art.clear();
+  for (const auto& [type, url] : art)
+    m_category.art.emplace(type, url);
+}
+
+void Category::setTotal(int total)
+{
+  if (total >= 0)
+    m_total = total;
+}
+
 Item::Item(const String& id, const String& type)
   : m_item(std::make_shared<CFileItem>()),
     m_id(id),
@@ -647,6 +683,12 @@ void Item::setTotal(int total)
     KODI::LIBRARIES::SetTotal(*m_item, total);
 }
 
+void Item::addCategory(const Category* category)
+{
+  if (category)
+    m_categories.push_back(category->Get());
+}
+
 xbmc::InfoTagVideo* Item::getVideoInfoTag()
 {
   return new xbmc::InfoTagVideo(m_item->GetVideoInfoTag(), true);
@@ -661,6 +703,8 @@ std::shared_ptr<CFileItem> Item::ToFileItem(const std::string& backendId) const
 {
   auto item{std::make_shared<CFileItem>(*m_item)};
   KODI::MEDIA::SetReference(*item, {backendId, m_type, m_id});
+  if (!m_categories.empty())
+    KODI::LIBRARIES::SetCategories(*item, m_categories);
   if (item->HasVideoInfoTag())
     item->SetOverlayImage(item->GetVideoInfoTag()->GetPlayCount() > 0
                               ? CGUIListItem::ICON_OVERLAY_WATCHED
@@ -709,6 +753,11 @@ String ListRequest::getRole() const
 String ListRequest::getLabelType() const
 {
   return m_request.kind.facet == KODI::LIBRARIES::Facet::VARIANT ? m_request.kind.subtype : "";
+}
+
+String ListRequest::getCategoryType() const
+{
+  return m_request.kind.facet == KODI::LIBRARIES::Facet::CATEGORY ? m_request.kind.subtype : "";
 }
 
 String ListRequest::getMediaType() const
@@ -762,6 +811,31 @@ void ListRequest::addItem(const Item* item)
     for (auto& variant : item->VariantsToFileItems(m_backendId))
       m_items.push_back(std::move(variant));
   }
+}
+
+void ListRequest::addCategory(const Category* category)
+{
+  if (!category)
+    return;
+  const KODI::LIBRARIES::Category& value{category->Get()};
+  if (m_request.kind.facet != KODI::LIBRARIES::Facet::CATEGORY ||
+      value.type != m_request.kind.subtype || value.value.empty())
+  {
+    CLog::Log(LOGDEBUG, "kodilibrary: {} gave the {} \"{}\" for a listing of {}, left out",
+              m_backendId, value.type, value.value,
+              KODI::LIBRARIES::CMediaPath::NameOfKind(m_request.kind));
+    return;
+  }
+  auto item{std::make_shared<CFileItem>(value.value)};
+  // A value is asked for by the backend's id, or by its text if it has none
+  KODI::MEDIA::SetReference(
+      *item, {m_backendId, KODI::MEDIA::TYPE::NONE, value.id.empty() ? value.value : value.id});
+  KODI::MEDIA::SetExternalIds(*item, value.externalIds);
+  for (const auto& [type, url] : value.art)
+    item->SetArt(type, url);
+  if (const std::optional<int> total{category->GetTotal()})
+    KODI::LIBRARIES::SetTotal(*item, *total);
+  m_items.push_back(std::move(item));
 }
 
 void ListRequest::setTotal(int total)

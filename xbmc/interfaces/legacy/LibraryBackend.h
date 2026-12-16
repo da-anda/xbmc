@@ -17,6 +17,7 @@
 
 #ifndef SWIG
 #include "library/ILibraryBackend.h"
+#include "library/LibraryCategories.h"
 #include "library/LibraryNode.h"
 #include "library/PlaybackOption.h"
 #include "media/LibraryItemSource.h"
@@ -61,6 +62,9 @@ public:
   //! Of a person as parent ("person"), the role narrowing its items, such as "director"; empty
   //! for any role
   String getRole() const { return m_type == "person" ? m_subtype : String{}; }
+  //! Of a category value ("category"), its type, such as "genre"; the id is the backend's id of
+  //! the value, or its text if it gave none
+  String getCategoryType() const { return m_type == "category" ? m_subtype : String{}; }
 
 private:
   String m_type;
@@ -186,6 +190,40 @@ private:
 };
 
 /*!
+ * \brief kodilibrary.Category(type, value): a category, such as the genre "Drama", of an item
+ * (Item.addCategory()) or listed as a value (ListRequest.addCategory()). The type is one the item's
+ * content type carries: "genre", "studio", "country", "recordlabel", "mood", "style", or one a type
+ * add-on declares ("x-..."); the value is the text as the backend has it, never translated.
+ */
+class Category : public AddonClass
+{
+public:
+  Category(const String& type, const String& value);
+  ~Category() override;
+
+  String getType() const { return m_category.type; }
+  String getValue() const { return m_category.value; }
+  //! The backend's id of the value, if it keeps values as items of their own; Kodi asks the
+  //! backend for the value by it
+  void setId(const String& id);
+  //! The ids of the value in external databases, such as {"tmdb": "878"}
+  void setExternalIds(const Properties& ids);
+  //! Art of the value, such as {"icon": ...} for a studio's logo
+  void setArt(const Properties& art);
+  //! Of a listed value, the total of the listing it leads to, as Item.setTotal()
+  void setTotal(int total);
+
+#ifndef SWIG
+  const KODI::LIBRARIES::Category& Get() const { return m_category; }
+  std::optional<int> GetTotal() const { return m_total; }
+
+private:
+  KODI::LIBRARIES::Category m_category;
+  std::optional<int> m_total;
+#endif
+};
+
+/*!
  * \brief kodilibrary.Item(id, type): an item a backend lists. The id is the backend's own; the
  * type a media type such as "movie", "tvshow", "season", "episode", "album" or "song", "person"
  * for anyone credited, also where people are listed, or a type of its own, named "x-...".
@@ -246,6 +284,12 @@ public:
    * where the backend can count exactly that.
    */
   void setTotal(int total);
+  /*!
+   * A category of the item, once per value, such as Category("genre", "Drama"). Categories of a
+   * type replace what the item's tag holds of it (InfoTagVideo.setGenres(), ...); a type the item's
+   * content type doesn't carry is left out.
+   */
+  void addCategory(const Category* category);
   xbmc::InfoTagVideo* getVideoInfoTag();
   xbmc::InfoTagMusic* getMusicInfoTag();
 
@@ -260,6 +304,7 @@ private:
   String m_id;
   KODI::MEDIA::MediaType m_type;
   std::vector<AddonClass::Ref<Item>> m_variants;
+  KODI::LIBRARIES::Categories m_categories;
 #endif
 };
 
@@ -276,7 +321,10 @@ public:
 #endif
   ~ListRequest() override;
 
-  //! What is listed: a media type name, "person", "year", "role" or "variant" (variant labels)
+  /*!
+   * What is listed: a media type name, "person", "year", "role", "variant" (variant labels),
+   * "category" (the values of a category type, getCategoryType()) or "tag"
+   */
   String getKind() const;
   /*!
    * For people, the role they are listed in, a lowercase identifier ("actor", "director",
@@ -290,6 +338,8 @@ public:
    * variants, as for the detail "variants".
    */
   String getLabelType() const;
+  //! For categories, their type, such as "genre"; the values are given with addCategory()
+  String getCategoryType() const;
   //! The media type the listed items are, or for collections are of: "movie" for movie genres
   String getMediaType() const;
   /*!
@@ -322,6 +372,8 @@ public:
   bool isCancelled() const;
 
   void addItem(const Item* item);
+  //! A value of a category listing, of the type getCategoryType() names
+  void addCategory(const Category* category);
   /*!
    * The total of the listing: the number of items the request matches without its page or limit,
    * for a request with one (getStart(), getEnd(), the query's limit), where the backend knows it.

@@ -249,6 +249,9 @@ public:
    */
   static int LabelOfSubtype(Facet facet, std::string_view type);
 
+  //! \brief Whether a section's items carry a category type, browsed or not.
+  static bool Carries(std::string_view section, std::string_view categoryType);
+
   //! \brief The field of a library query a value of a category type is given in; empty if none.
   static std::string_view QueryFieldOfCategory(std::string_view type);
 

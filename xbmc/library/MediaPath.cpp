@@ -824,6 +824,14 @@ std::vector<std::string_view> CMediaPath::SubtypesOf(std::string_view section, F
   return info ? DeclaredSubtypes(*info, facet) : std::vector<std::string_view>{};
 }
 
+bool CMediaPath::Carries(std::string_view section, std::string_view categoryType)
+{
+  const SectionInfo* info{FindSection(section)};
+  return info &&
+         std::ranges::find(info->categories, categoryType,
+                           &std::pair<std::string_view, bool>::first) != info->categories.end();
+}
+
 std::string_view CMediaPath::QueryFieldOfCategory(std::string_view type)
 {
   const auto it{std::ranges::find(CATEGORY_TYPES, type, &CategoryTypeInfo::type)};

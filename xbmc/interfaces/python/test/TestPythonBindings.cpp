@@ -19,6 +19,7 @@
 #include "interfaces/legacy/LibraryBackend.h"
 #include "interfaces/legacy/Monitor.h"
 #include "interfaces/python/AddonPythonInvoker.h"
+#include "library/LibraryCategories.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
@@ -365,6 +366,12 @@ assert item.getVideoInfoTag().getMediaType() == 'movie'
 item.setCapabilities(['playstate'])
 item.setSource(kodilibrary.Source('s1', 'file', 'video/mp4'))
 item.setExternalIds({'imdb': 'tt0117731', 'tmdb': '199'})
+genre = kodilibrary.Category('genre', 'Drama')
+genre.setId('g18')
+genre.setExternalIds({'tmdb': '18'})
+genre.setArt({'icon': 'http://server/drama.png'})
+item.addCategory(genre)
+assert genre.getType() == 'genre' and genre.getValue() == 'Drama'
 assert kodilibrary.Source('s2').getKind() == 'file'
 assert kodilibrary.Source('s3', 'discimage').getKind() == 'discimage'
 
@@ -838,4 +845,70 @@ TEST(TestInfoTagMusicBinding, AMusicItemTakesTheDateItWasAdded)
   MUSIC_INFO::CMusicInfoTag tag;
   XBMCAddon::xbmc::InfoTagMusic::setDateAddedRaw(&tag, "2026-12-01 20:15:00");
   EXPECT_EQ("2026-12-01 20:15:00", tag.GetDateAdded().GetAsDBDateTime());
+}
+
+TEST(TestLibraryBackendBinding, AnItemsCategoriesFillItsTagAndKeepTheirIds)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> movie(
+      new XBMCAddon::kodilibrary::Item("m1", "movie"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::xbmc::InfoTagVideo>(movie->getVideoInfoTag())
+      ->setGenres({"Comedy"});
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Category> genre(
+      new XBMCAddon::kodilibrary::Category("genre", "Science Fiction"));
+  genre->setId("g878");
+  XBMCAddon::Properties ids;
+  ids.emplace("tmdb", "878");
+  genre->setExternalIds(ids);
+  movie->addCategory(genre.get());
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Category> mood(
+      new XBMCAddon::kodilibrary::Category("mood", "Calm"));
+  movie->addCategory(mood.get());
+
+  const auto item{movie->ToFileItem("library.backend.test/srv1")};
+  EXPECT_EQ(std::vector<std::string>{"Science Fiction"}, item->GetVideoInfoTag()->m_genre)
+      << "categories of a type replace the tag's";
+  const KODI::LIBRARIES::Categories categories{KODI::LIBRARIES::CategoriesOf(*item)};
+  ASSERT_EQ(1u, categories.size()) << "movies carry no moods";
+  EXPECT_EQ((KODI::LIBRARIES::Category{"genre", "Science Fiction", "g878", {{"tmdb", "878"}}, {}}),
+            categories[0]);
+}
+
+TEST(TestLibraryBackendBinding, ACategoryListingIsAnsweredWithValues)
+{
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::CATEGORY, "genre"};
+  request.of = KODI::MEDIA::TYPE::MOVIE;
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> call(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_EQ("category", call->getKind());
+  EXPECT_EQ("genre", call->getCategoryType());
+
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Category> drama(
+      new XBMCAddon::kodilibrary::Category("genre", "Drama"));
+  drama->setId("g18");
+  drama->setTotal(3);
+  call->addCategory(drama.get());
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Category> noId(
+      new XBMCAddon::kodilibrary::Category("genre", "Comedy"));
+  call->addCategory(noId.get());
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Category> studio(
+      new XBMCAddon::kodilibrary::Category("studio", "Paramount"));
+  call->addCategory(studio.get());
+
+  ASSERT_EQ(2u, call->GetItems().size()) << "a studio isn't a genre";
+  EXPECT_EQ("Drama", call->GetItems()[0]->GetLabel());
+  EXPECT_EQ("g18", KODI::MEDIA::ReferenceOf(*call->GetItems()[0])->id);
+  EXPECT_EQ(3, KODI::LIBRARIES::TotalOf(*call->GetItems()[0]));
+  EXPECT_EQ("Comedy", KODI::MEDIA::ReferenceOf(*call->GetItems()[1])->id) << "by its text";
+
+  request.kind = KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE};
+  request.parent =
+      KODI::LIBRARIES::Node{{"library.backend.test/srv1", KODI::MEDIA::TYPE::NONE, "g18"},
+                            KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::CATEGORY, "genre"}};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> ofDrama(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Reference> parent(ofDrama->getParent());
+  EXPECT_EQ("category", parent->getType());
+  EXPECT_EQ("genre", parent->getCategoryType());
+  EXPECT_EQ("g18", parent->getId());
 }

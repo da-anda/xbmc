@@ -30,6 +30,7 @@ using namespace kodilibrary;
 
 // construction in tp_new; see kodi_construct.i
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Backend)
+KODI_CONSTRUCT(XBMCAddon::kodilibrary, Category)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Item)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, PlaybackOption)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Reference)
