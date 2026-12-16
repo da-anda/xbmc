@@ -2,6 +2,7 @@ set(SOURCES AddonBackend.cpp
             AddonBackends.cpp
             AllItems.cpp
             DatabaseBackend.cpp
+            LibraryCategories.cpp
             LibraryChanges.cpp
             LibraryManager.cpp
             LibraryPresentation.cpp
@@ -16,6 +17,7 @@ set(HEADERS AddonBackend.h
             AllItems.h
             DatabaseBackend.h
             ILibraryBackend.h
+            LibraryCategories.h
             LibraryChanges.h
             LibraryManager.h
             LibraryNode.h
