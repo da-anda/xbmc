@@ -56,5 +56,5 @@ TEST(TestAllItems, OtherListingsHaveNone)
 {
   EXPECT_FALSE(AllItemOfChildren({"p/i", MEDIA::TYPE::SEASON, "se1"}, MEDIA::CONTENT::EPISODES));
   EXPECT_FALSE(AllItemOfChildren({"p/i", MEDIA::TYPE::TV_SHOW, "s1"}, MEDIA::CONTENT::EPISODES));
-  EXPECT_FALSE(AllItemOf(CFileItemList{"media://backends/p/i/content/tvshows/titles/"}));
+  EXPECT_FALSE(AllItemOf(CFileItemList{"media://backends/p/i/content/tvshows/tvshow/"}));
 }

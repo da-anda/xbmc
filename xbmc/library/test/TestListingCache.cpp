@@ -51,10 +51,10 @@ TEST(TestListingCachePrefix, NamesLibraryListingsByGroup)
 {
   EXPECT_EQ("lib-video-", LISTING_CACHE::PrefixOf("library://video/movies/titles.xml/"));
   EXPECT_EQ("lib-audio-", LISTING_CACHE::PrefixOf("library://music/albums.xml/"));
-  EXPECT_EQ("lib-video-", LISTING_CACHE::PrefixOf("media://movies/titles/"));
-  EXPECT_EQ("lib-audio-", LISTING_CACHE::PrefixOf("media://music/albums/"));
+  EXPECT_EQ("lib-video-", LISTING_CACHE::PrefixOf("media://movies/movie/"));
+  EXPECT_EQ("lib-audio-", LISTING_CACHE::PrefixOf("media://music/album/"));
   EXPECT_EQ("lib-video-",
-            LISTING_CACHE::PrefixOf("media://backends/provider/1/content/tvshows/titles/"));
+            LISTING_CACHE::PrefixOf("media://backends/provider/1/content/tvshows/tvshow/"));
   // An item's children are in the group of its type
   EXPECT_EQ("lib-video-", LISTING_CACHE::PrefixOf("media://backends/provider/1/items/tvshow/5/"));
   EXPECT_EQ("lib-audio-", LISTING_CACHE::PrefixOf("media://backends/provider/1/items/album/7/"));
