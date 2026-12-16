@@ -88,5 +88,5 @@ TEST(TestVideoFileItemListModifier, OnlyTheSeasonsOfABackendsShowGetAnAllSeasons
   allEpisodes.SetContent(MEDIA::CONTENT::EPISODES);
   EXPECT_FALSE(modifier.CanModify(allEpisodes));
 
-  EXPECT_FALSE(modifier.CanModify(CFileItemList{"media://backends/p/i/content/tvshows/titles/"}));
+  EXPECT_FALSE(modifier.CanModify(CFileItemList{"media://backends/p/i/content/tvshows/tvshow/"}));
 }

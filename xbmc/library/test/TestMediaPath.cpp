@@ -46,7 +46,7 @@ TEST(TestMediaPath, Invalid)
   EXPECT_FALSE(CMediaPath::Parse("videodb://movies/"));
   EXPECT_FALSE(CMediaPath::Parse("media://nosuchsection/"));
   // As below an instance, a node with an identity isn't reached below its combined listing
-  EXPECT_FALSE(CMediaPath::Parse("media://tvshows/titles/s1/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://tvshows/tvshow/s1/"));
   // A name doesn't tell one person from another
   EXPECT_FALSE(CMediaPath::Parse("media://movies/actors/Bob%20Actor/"));
   EXPECT_FALSE(CMediaPath::Parse("media://backends/provider/"));
@@ -56,7 +56,7 @@ TEST(TestMediaPath, Invalid)
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/"));
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/tvshow/s1/se1/"));
   // A node with an identity isn't reached below its listing
-  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/tvshows/titles/s1/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/tvshows/tvshow/s1/"));
 }
 
 TEST(TestMediaPath, Parts)
@@ -77,7 +77,7 @@ TEST(TestMediaPath, RoundTrip)
 {
   for (const char* path :
        {"media://", "media://backends/", "media://backends/p/i/", "media://backends/p/i/content/",
-        "media://backends/p/i/content/movies/titles/",
+        "media://backends/p/i/content/movies/movie/",
         "media://backends/p/i/content/movies/genres/Science%20Fiction/",
         "media://backends/p/i/items/tvshow/s1/", "media://backends/p/i/views/"})
   {
@@ -87,11 +87,11 @@ TEST(TestMediaPath, RoundTrip)
 
 TEST(TestMediaPath, Filter)
 {
-  CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "titles")};
+  CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "movie")};
   path.SetFilter(R"({"type":"movies"})");
   const CMediaPath parsed{Parsed(path.ToString())};
   EXPECT_EQ(R"({"type":"movies"})", parsed.GetFilter());
-  EXPECT_EQ("titles", parsed.GetNode());
+  EXPECT_EQ("movie", parsed.GetNode());
 }
 
 TEST(TestMediaPath, IdentityPathsDontDependOnTheListing)
@@ -178,11 +178,11 @@ TEST(TestMediaPath, TheNodesOfATypeWithinANodeAreListedRecursively)
 TEST(TestMediaPath, TheVariantsOfAnItemAreBelowIt)
 {
   const MEDIA::ItemReference movie{"p/i", MOVIE, "m 1"};
-  EXPECT_EQ("media://backends/p/i/items/movie/m%201/variants/", CMediaPath::VariantsPath(movie));
-  EXPECT_EQ("media://backends/p/i/items/movie/m%201/variants/dc",
+  EXPECT_EQ("media://backends/p/i/items/movie/m%201/variant/", CMediaPath::VariantsPath(movie));
+  EXPECT_EQ("media://backends/p/i/items/movie/m%201/variant/dc",
             CMediaPath::VariantPath(movie, "dc"));
 
-  const CMediaPath variants{Parsed("media://backends/p/i/items/movie/m%201/variants/")};
+  const CMediaPath variants{Parsed("media://backends/p/i/items/movie/m%201/variant/")};
   EXPECT_EQ(Level::ITEM, variants.GetLevel());
   EXPECT_TRUE(variants.IsVariants());
   EXPECT_EQ("m 1", variants.GetId());
@@ -193,7 +193,7 @@ TEST(TestMediaPath, TheVariantsOfAnItemAreBelowIt)
   EXPECT_EQ(std::set<Detail>{Detail::VARIANTS}, request->details);
   EXPECT_FALSE(request->parent);
 
-  const CMediaPath variant{Parsed("media://backends/p/i/items/movie/m%201/variants/dc")};
+  const CMediaPath variant{Parsed("media://backends/p/i/items/movie/m%201/variant/dc")};
   EXPECT_EQ(Level::ITEM, variant.GetLevel());
   EXPECT_FALSE(variant.IsVariants());
   EXPECT_EQ("dc", variant.GetVariant());
@@ -201,7 +201,7 @@ TEST(TestMediaPath, TheVariantsOfAnItemAreBelowIt)
   EXPECT_FALSE(variant.ToRequest()) << "a variant has no children";
   EXPECT_EQ("", Parsed("media://backends/p/i/items/movie/m1").GetVariant());
 
-  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/variants/dc/more/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/variant/dc/more/"));
 
   const std::optional<ListingContext> context{variants.ToListingContext()};
   ASSERT_TRUE(context);
@@ -214,12 +214,12 @@ TEST(TestMediaPath, TheVariantsOfAnItemAreBelowIt)
 
   EXPECT_EQ("videonavversions",
             CLibrarySortOptions::Get(
-                *Parsed("media://backends/p/i/items/episode/e1/variants/").ToListingContext())
+                *Parsed("media://backends/p/i/items/episode/e1/variant/").ToListingContext())
                 ->viewState)
       << "any video's variants";
 
   const std::optional<ListingContext> songs{
-      Parsed("media://backends/p/i/items/song/s1/variants/").ToListingContext()};
+      Parsed("media://backends/p/i/items/song/s1/variant/").ToListingContext()};
   ASSERT_TRUE(songs);
   EXPECT_EQ("song", songs->parent);
   EXPECT_EQ(CLibrarySortOptions::Get({MEDIA::MediaSection::MUSIC, "song"})->sortOptions.size(),
@@ -242,7 +242,7 @@ TEST(TestMediaPath, ValuePath)
 TEST(TestMediaPath, RequestOfTitles)
 {
   const std::optional<ListRequest> request{
-      Parsed("media://backends/p/i/content/movies/titles/").ToRequest()};
+      Parsed("media://backends/p/i/content/movies/movie/").ToRequest()};
   ASSERT_TRUE(request);
   EXPECT_EQ(Kind{MOVIE}, request->kind);
   EXPECT_EQ(MOVIE, request->of);
@@ -267,7 +267,7 @@ TEST(TestMediaPath, RequestOfValues)
   EXPECT_EQ((Node{{"p/i", GENRE, "g1"}, Kind{GENRE}}), ofGenre->parent);
 
   const std::optional<ListRequest> ofYear{
-      Parsed("media://backends/p/i/content/tvshows/years/1999/").ToRequest()};
+      Parsed("media://backends/p/i/content/tvshows/year/1999/").ToRequest()};
   ASSERT_TRUE(ofYear);
   EXPECT_EQ(Kind{TV_SHOW}, ofYear->kind);
   EXPECT_EQ((Node{{"p/i", NONE, "1999"}, Kind{Facet::YEAR}}), ofYear->parent);
@@ -365,13 +365,13 @@ TEST(TestMediaPath, ListingContextOfNodesAndItems)
   { return Parsed(path).ToListingContext().value_or(ListingContext{}); };
 
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "movie"}),
-            contextOf("media://backends/p/i/content/movies/titles/"));
+            contextOf("media://backends/p/i/content/movies/movie/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "actor"}),
             contextOf("media://backends/p/i/content/movies/role/actor/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "person"}),
             contextOf("media://backends/p/i/content/movies/person/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "movie", "year"}),
-            contextOf("media://backends/p/i/content/movies/years/1999/"));
+            contextOf("media://backends/p/i/content/movies/year/1999/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "episode", "season"}),
             contextOf("media://backends/p/i/items/season/s1/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::MUSIC, "genre"}),
@@ -428,9 +428,8 @@ TEST(TestMediaPath, Combined)
   EXPECT_EQ("media://movies/genres/Science%20Fiction/", value.ToString());
 
   EXPECT_FALSE(Parsed("media://backends/p/i/content/movies/").IsCombined());
-  EXPECT_EQ("media://tvshows/titles/", CMediaPath::Combined("tvshows", "titles").ToString());
-  EXPECT_EQ("media://movies/years/2002/",
-            CMediaPath::Combined("movies", "years").ValuePath("2002"));
+  EXPECT_EQ("media://tvshows/tvshow/", CMediaPath::Combined("tvshows", "tvshow").ToString());
+  EXPECT_EQ("media://movies/year/2002/", CMediaPath::Combined("movies", "year").ValuePath("2002"));
 }
 
 TEST(TestMediaPath, RequestOfACombinedValue)
