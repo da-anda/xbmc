@@ -527,11 +527,11 @@ std::optional<std::string> PlayUrlOf(const LIBRARIES::PlaybackOption& option)
 std::string CMediaDirectory::LabelOf(std::string_view name)
 {
   static const std::map<std::string_view, int, std::less<>> labels{
-      {"movies", 342},      {"tvshows", 20343}, {"musicvideos", 20389}, {"music", 2},
-      {"titles", 10024},    {"genres", 135},    {"years", 652},         {"actors", 344},
-      {"directors", 20348}, {"writers", 20418}, {"studios", 20388},     {"countries", 20451},
-      {"sets", 20434},      {"tags", 20459},    {"artists", 133},       {"albums", 132},
-      {"songs", 134},       {"content", 14022},
+      {"movies", 342},    {"tvshows", 20343},   {"musicvideos", 20389}, {"music", 2},
+      {"movie", 10024},   {"tvshow", 10024},    {"musicvideo", 10024},  {"genres", 135},
+      {"year", 652},      {"actors", 344},      {"directors", 20348},   {"writers", 20418},
+      {"studios", 20388}, {"countries", 20451}, {"set", 20434},         {"tag", 20459},
+      {"artists", 133},   {"album", 132},       {"song", 134},          {"content", 14022},
   };
   const auto it{labels.find(name)};
   return it != labels.end() ? Localized(it->second) : std::string{name};

@@ -26,8 +26,7 @@ constexpr std::string_view CONTENT{"content"};
 constexpr std::string_view ITEMS{"items"};
 constexpr std::string_view ART_CHOICES{"artchoices"};
 constexpr std::string_view WITHIN{"within"};
-constexpr std::string_view VARIANTS{"variants"};
-//! The nodes of variant labels, people and roles; named after their kind, as nodes are to be
+//! The nodes of variant labels, people and roles, and an item's variants; named after their kind
 constexpr std::string_view VARIANT{"variant"};
 constexpr std::string_view PERSON_NODE{"person"};
 constexpr std::string_view ROLE_NODE{"role"};
@@ -46,7 +45,6 @@ constexpr std::array<VariantLabelInfo, 2> VARIANT_LABEL_TYPES{{
 }};
 constexpr std::string_view VIEWS{"views"};
 constexpr std::string_view ART{"art"};
-constexpr std::string_view TITLES{"titles"};
 
 struct NodeInfo
 {
@@ -73,48 +71,48 @@ const std::vector<SectionInfo>& SectionTable()
       {"movies",
        MediaGroup::VIDEO,
        MOVIE,
-       {{TITLES, MOVIE},
+       {{"movie", MOVIE},
         {"genres", GENRE},
-        {"years", NONE, Facet::YEAR},
+        {"year", NONE, Facet::YEAR},
         {PERSON_NODE, PERSON, Facet::PERSON},
         {ROLE_NODE, NONE, Facet::ROLE},
         {"studios", STUDIO},
         {"countries", COUNTRY},
-        {"sets", VIDEO_COLLECTION},
-        {"tags", TAG},
+        {"set", VIDEO_COLLECTION},
+        {"tag", TAG},
         {VARIANT, NONE, Facet::VARIANT}},
        {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"tvshows",
        MediaGroup::VIDEO,
        TV_SHOW,
-       {{TITLES, TV_SHOW},
+       {{"tvshow", TV_SHOW},
         {"genres", GENRE},
-        {"years", NONE, Facet::YEAR},
+        {"year", NONE, Facet::YEAR},
         {PERSON_NODE, PERSON, Facet::PERSON},
         {ROLE_NODE, NONE, Facet::ROLE},
         {"studios", STUDIO},
-        {"tags", TAG},
+        {"tag", TAG},
         {VARIANT, NONE, Facet::VARIANT}},
        {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"musicvideos",
        MediaGroup::VIDEO,
        MUSIC_VIDEO,
-       {{TITLES, MUSIC_VIDEO},
+       {{"musicvideo", MUSIC_VIDEO},
         {"genres", GENRE},
-        {"years", NONE, Facet::YEAR},
+        {"year", NONE, Facet::YEAR},
         {PERSON_NODE, PERSON, Facet::PERSON},
         {ROLE_NODE, NONE, Facet::ROLE},
         {"studios", STUDIO},
-        {"tags", TAG},
+        {"tag", TAG},
         {VARIANT, NONE, Facet::VARIANT}},
        {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
       {"music",
        MediaGroup::AUDIO,
        ALBUM,
-       {{"albums", ALBUM},
-        {"songs", SONG},
+       {{"album", ALBUM},
+        {"song", SONG},
         {"genres", GENRE},
-        {"years", NONE, Facet::YEAR},
+        {"year", NONE, Facet::YEAR},
         {PERSON_NODE, PERSON, Facet::PERSON},
         {ROLE_NODE, NONE, Facet::ROLE},
         {VARIANT, NONE, Facet::VARIANT}},
@@ -234,7 +232,7 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
       result.m_within = segments[7];
       return result;
     }
-    if (segments.size() <= 8 && segments[6] == VARIANTS)
+    if (segments.size() <= 8 && segments[6] == VARIANT)
     {
       result.m_variants = true;
       if (segments.size() == 8)
@@ -527,7 +525,7 @@ std::string CMediaPath::ToString() const
         path += std::string{WITHIN} + "/" + Encoded(m_within) + "/";
       if (m_variants)
       {
-        path += std::string{VARIANTS} + "/";
+        path += std::string{VARIANT} + "/";
         if (!m_variant.empty())
           path += Encoded(m_variant) + "/";
       }

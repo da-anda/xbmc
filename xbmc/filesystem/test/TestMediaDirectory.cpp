@@ -98,7 +98,7 @@ TEST_F(TestMediaDirectory, TheDatabasesItemsKeepTheirPaths)
   ASSERT_GT(idMovie, 0);
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/database/video/content/movies/titles/", items));
+  ASSERT_TRUE(List("media://backends/database/video/content/movies/movie/", items));
   ASSERT_EQ(1, items.Size());
   EXPECT_EQ(idMovie, items[0]->GetVideoInfoTag()->m_iDbId);
   EXPECT_FALSE(items[0]->GetPath().starts_with("media://"));
@@ -154,7 +154,7 @@ TEST_F(TestMediaDirectory, NodesWithAnIdentityGetTheirIdentityPath)
   Listed(MEDIA::TYPE::TV_SHOW, "s1", "http://server/shows/s1?token=secret");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/tvshows/titles/", items));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/tvshows/tvshow/", items));
 
   ASSERT_EQ(1u, m_backend->requests.size());
   EXPECT_EQ(MEDIA::TYPE::TV_SHOW, m_backend->requests[0].kind.type);
@@ -253,7 +253,7 @@ TEST_F(TestMediaDirectory, AlbumsShowTheAlbumCoverAsTheMusicLibrarysDo)
   CServiceBroker::GetLibraryManager().Register(music);
   CFileItemList items;
   const bool listed{
-      List("media://backends/library.backend.fake/music/content/music/albums/", items)};
+      List("media://backends/library.backend.fake/music/content/music/album/", items)};
   CServiceBroker::GetLibraryManager().Unregister("library.backend.fake/music");
   ASSERT_TRUE(listed);
   ASSERT_EQ(1, items.Size());
@@ -303,7 +303,7 @@ TEST_F(TestMediaDirectory, PlayableItemsAreFiles)
   Listed(MEDIA::TYPE::MOVIE, "m1");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/movie/", items));
   EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/movie/m1"}),
             Paths(items));
   EXPECT_FALSE(items[0]->IsFolder());
@@ -329,7 +329,7 @@ TEST_F(TestMediaDirectory, ItemsWithoutAReferenceAreLeftOut)
   m_backend->listed.push_back(foreign);
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/movie/", items));
   EXPECT_EQ(0, items.Size());
 }
 
@@ -339,7 +339,7 @@ TEST_F(TestMediaDirectory, PassesTheQuery)
 
   CFileItemList items;
   ASSERT_TRUE(
-      List("media://backends/library.backend.fake/srv1/content/movies/titles/"
+      List("media://backends/library.backend.fake/srv1/content/movies/movie/"
            "?filter=%7B%22type%22%3A%22movies%22%2C%22rules%22%3A%7B%22and%22%3A%5B%7B%22field%22%"
            "3A%22title%22%2C%22operator%22%3A%22is%22%2C%22value%22%3A%22A%22%7D%5D%7D%7D",
            items));
@@ -354,7 +354,7 @@ TEST_F(TestMediaDirectory, PassesTheDetailsTheCallerWants)
 
   CFileItemList items;
   items.SetProperty(ITEM::PROPERTY::SET_VIDEODB_DETAILS, VideoDbDetailsCast | VideoDbDetailsStream);
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/movie/", items));
   ASSERT_EQ(1u, m_backend->requests.size());
   EXPECT_EQ((std::set{LIBRARIES::Detail::CAST, LIBRARIES::Detail::STREAM_DETAILS}),
             m_backend->requests[0].details);
@@ -362,7 +362,7 @@ TEST_F(TestMediaDirectory, PassesTheDetailsTheCallerWants)
   // and in a combined listing
   CFileItemList combined;
   combined.SetProperty(ITEM::PROPERTY::SET_VIDEODB_DETAILS, VideoDbDetailsUniqueID);
-  ASSERT_TRUE(List("media://movies/titles/", combined));
+  ASSERT_TRUE(List("media://movies/movie/", combined));
   ASSERT_EQ(2u, m_backend->requests.size());
   EXPECT_EQ((std::set{LIBRARIES::Detail::UNIQUE_IDS}), m_backend->requests[1].details);
 }
@@ -427,7 +427,7 @@ TEST_F(TestMediaDirectory, CombinedItemsKeepTheirBackendsPaths)
   Listed(MEDIA::TYPE::TV_SHOW, "s1");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://movies/titles/", items));
+  ASSERT_TRUE(List("media://movies/movie/", items));
   ASSERT_EQ(3, items.Size());
   EXPECT_EQ(idMovie, items[0]->GetVideoInfoTag()->m_iDbId);
   EXPECT_FALSE(items[0]->GetPath().starts_with("media://"));
@@ -456,7 +456,7 @@ TEST_F(TestMediaDirectory, AValueNamesItsListing)
   ASSERT_TRUE(List("media://movies/genres/Drama/", combined));
   EXPECT_EQ("Drama", combined.GetLabel());
   CFileItemList own;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/years/1999/", own));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/year/1999/", own));
   EXPECT_EQ("1999", own.GetLabel());
   EXPECT_TRUE(m_backend->itemsAsked.empty());
 }
@@ -495,12 +495,12 @@ TEST_F(TestMediaDirectory, ALocalOnlySectionIsTheLocalLibrarysListing)
 
   // The fake backend serves video only
   CFileItemList music;
-  ASSERT_TRUE(List("media://music/songs/", music));
+  ASSERT_TRUE(List("media://music/song/", music));
   EXPECT_EQ("musicdb://songs/", music.GetPath());
 
   CServiceBroker::GetLibraryManager().Unregister(BACKEND);
   CFileItemList movies;
-  const bool listed{List("media://movies/titles/", movies)};
+  const bool listed{List("media://movies/movie/", movies)};
   CServiceBroker::GetLibraryManager().Register(m_backend);
   ASSERT_TRUE(listed);
   EXPECT_EQ("videodb://movies/titles/", movies.GetPath());
@@ -526,7 +526,7 @@ TEST_F(TestMediaDirectory, AnUnavailableBackendStaysListedMarkedUnavailable)
   EXPECT_FALSE(sections.IsEmpty());
 
   CFileItemList movies;
-  EXPECT_FALSE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", movies));
+  EXPECT_FALSE(List("media://backends/library.backend.fake/srv1/content/movies/movie/", movies));
   EXPECT_TRUE(m_backend->requests.empty()) << "an unavailable backend isn't asked";
 }
 
@@ -559,7 +559,7 @@ TEST_F(TestMediaDirectory, AnItemPlaysFromTheSourceItsBackendResolves)
   m_backend->resolved = {{"http://server/m1.mkv", {{"X-Token", "abc"}}}};
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/movie/", items));
   ASSERT_EQ(1, items.Size());
   CFileItem item{*items[0]};
   EXPECT_EQ("video/x-matroska", item.GetMimeType()) << "known before it is resolved";
@@ -733,13 +733,13 @@ TEST_F(TestMediaDirectoryVariants, AnItemWithVariantsIsAFolderOfThemThatPlaysIts
   ListMovieWithVariants();
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/movie/", items));
   ASSERT_EQ(1, items.Size()) << "its variants aren't asked for";
   EXPECT_FALSE(m_backend->requests.back().details.contains(LIBRARIES::Detail::VARIANTS));
   const CFileItem& movie{*items[0]};
   EXPECT_TRUE(movie.IsFolder());
   EXPECT_TRUE(movie.GetProperty(ITEM::PROPERTY::IS_HYBRID_FOLDER).asBoolean());
-  EXPECT_EQ("media://backends/library.backend.fake/srv1/items/movie/m1/variants/", movie.GetPath());
+  EXPECT_EQ("media://backends/library.backend.fake/srv1/items/movie/m1/variant/", movie.GetPath());
   EXPECT_EQ("media://backends/library.backend.fake/srv1/items/movie/m1", movie.GetDynPath())
       << "played, it plays its own source, its default variant's";
 }
@@ -749,13 +749,13 @@ TEST_F(TestMediaDirectoryVariants, TheFolderListsTheVariantsByEdition)
   ListMovieWithVariants();
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/movie/m1/variants/", items));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/movie/m1/variant/", items));
   const LIBRARIES::ListRequest& request{m_backend->requests.back()};
   EXPECT_EQ(std::vector<std::string>{"m1"}, request.ids);
   EXPECT_TRUE(request.details.contains(LIBRARIES::Detail::VARIANTS));
   EXPECT_EQ((std::vector<std::string>{
-                "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-th",
-                "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc"}),
+                "media://backends/library.backend.fake/srv1/items/movie/m1/variant/m1-th",
+                "media://backends/library.backend.fake/srv1/items/movie/m1/variant/m1-dc"}),
             Paths(items));
   EXPECT_EQ((std::vector<std::string>{"Theatrical", "Director's Cut · Blu-ray Remux"}),
             Labels(items));
@@ -774,11 +774,11 @@ TEST_F(TestMediaDirectoryVariants, AFlattenedListingListsTheVariantsInPlaceOfThe
   const CScopedFlattenedVersions flattened;
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/titles/", items));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/movie/", items));
   EXPECT_TRUE(m_backend->requests.back().details.contains(LIBRARIES::Detail::VARIANTS));
   EXPECT_EQ((std::vector<std::string>{
-                "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-th",
-                "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc",
+                "media://backends/library.backend.fake/srv1/items/movie/m1/variant/m1-th",
+                "media://backends/library.backend.fake/srv1/items/movie/m1/variant/m1-dc",
                 "media://backends/library.backend.fake/srv1/items/movie/m2"}),
             Paths(items));
   EXPECT_EQ("m1", items[1]->GetLabel()) << "labelled as their item";
@@ -796,7 +796,7 @@ TEST_F(TestMediaDirectoryVariants, AVariantKnownOnlyByItsPathIsAskedForByItsOwnI
   ListMovieWithVariants();
   m_backend->resolved = {{"http://server/m1-dc.mkv", {}}};
 
-  CFileItem favourite{"media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc",
+  CFileItem favourite{"media://backends/library.backend.fake/srv1/items/movie/m1/variant/m1-dc",
                       false};
   XFILE::CMediaDirectory directory;
   ASSERT_TRUE(directory.Resolve(favourite));
@@ -830,7 +830,7 @@ TEST_F(TestMediaDirectoryVariants, ALabelListsTheVariantsWithItInPlaceOfTheirIte
   EXPECT_EQ("Director's Cut", request.parent->reference.id);
   EXPECT_TRUE(request.details.contains(LIBRARIES::Detail::VARIANTS));
   EXPECT_EQ((std::vector<std::string>{
-                "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc"}),
+                "media://backends/library.backend.fake/srv1/items/movie/m1/variant/m1-dc"}),
             Paths(items))
       << "the other variants and the items are left out";
   EXPECT_EQ("movies", items.GetContent());
@@ -858,7 +858,7 @@ TEST_F(TestMediaDirectoryVariants, ACombinedLabelListsTheVariantsWithIt)
   EXPECT_TRUE(m_backend->requests.back().details.contains(LIBRARIES::Detail::VARIANTS))
       << "the path's detail, not only those its caller wants";
   EXPECT_EQ((std::vector<std::string>{
-                "media://backends/library.backend.fake/srv1/items/movie/m1/variants/m1-dc"}),
+                "media://backends/library.backend.fake/srv1/items/movie/m1/variant/m1-dc"}),
             Paths(items));
 }
 
@@ -878,8 +878,7 @@ TEST_F(TestMediaDirectoryVariants, AListingTellsWhatItIsInTheAbstractionsTerms)
       }};
 
   CFileItemList variants;
-  ASSERT_TRUE(
-      List("media://backends/library.backend.fake/srv1/items/movie/m1/variants/", variants));
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/movie/m1/variant/", variants));
   EXPECT_EQ((std::vector<std::string>{"movies", "movie", "", "movie", "m1",
                                       "media://backends/library.backend.fake/srv1/items/movie/m1",
                                       BACKEND}),

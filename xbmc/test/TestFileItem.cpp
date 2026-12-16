@@ -1672,7 +1672,7 @@ TEST(TestFileItemList, CachesALibraryListingUnderItsGroupForALifetime)
   const std::string cache{"special://temp/archive_cache/"};
   ASSERT_TRUE(XFILE::CDirectory::Create(cache));
   CFileItemList items{"library://video/movies/titles.xml/"};
-  items.Add(std::make_shared<CFileItem>("media://movies/titles/", true));
+  items.Add(std::make_shared<CFileItem>("media://movies/movie/", true));
   ASSERT_TRUE(items.Save(10025));
 
   CFileItemList files;

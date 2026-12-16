@@ -120,7 +120,7 @@ TEST(TestListItemBackend, TheLibraryPathListsALocalItemsChildren)
 
 TEST(TestListItemBackend, TheLibraryPathOfABackendItemIsItsIdentity)
 {
-  CFileItem set{"media://movies/sets/", true};
+  CFileItem set{"media://movies/set/", true};
   MEDIA::SetReference(set, {"library.backend.fake/1", MEDIA::TYPE::VIDEO_COLLECTION, "s1"});
   EXPECT_EQ("media://backends/library.backend.fake/1/items/set/s1/",
             Label(set, LISTITEM_LIBRARY_PATH));
@@ -158,7 +158,7 @@ TEST(TestListItemBackend, AnItemShowsItIsUpdatingOnlyOnceItTakes)
 
 TEST(TestListItemBackend, AVariantOfAnyTypeShowsItsLabelsAndWhetherItIsTheDefault)
 {
-  CFileItem song{"media://backends/library.backend.fake/1/items/song/s1/variants/s1-flac", false};
+  CFileItem song{"media://backends/library.backend.fake/1/items/song/s1/variant/s1-flac", false};
   MEDIA::SetReference(song, {"library.backend.fake/1", MEDIA::TYPE::SONG, "s1-flac"});
   LIBRARIES::SetVariantOf(song, "s1");
   LIBRARIES::SetLabels(song, {{"release", "Vinyl"}, {"edition", "Remaster"}});

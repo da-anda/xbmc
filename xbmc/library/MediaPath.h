@@ -38,7 +38,7 @@ namespace KODI::LIBRARIES
  *                                               the roles people have, the people of a role
  * - media://backends/<provider>/<instance>/content/<section>/<node>/[<value>/]
  *                                               browse paths: nodes without an identity of their
- *                                               own, such as a section's titles or genres, and
+ *                                               own, such as a section's movies or genres, and
  *                                               the items of a genre, year or person
  * - media://backends/<provider>/<instance>/items/<type>/<id>[/]
  *                                               identity paths: a node of the instance that has an
@@ -47,7 +47,7 @@ namespace KODI::LIBRARIES
  * - media://backends/<provider>/<instance>/items/<type>/<id>/within/<type>/
  *                                               the nodes of a type anywhere within a node, such
  *                                               as every episode of a TV show
- * - media://backends/<provider>/<instance>/items/<type>/<id>/variants/[<variant id>]
+ * - media://backends/<provider>/<instance>/items/<type>/<id>/variant/[<variant id>]
  *                                               the variants of an item, such as the editions of
  *                                               a movie, and the identity path of one of them
  * - media://backends/<provider>/<instance>/items/<type>/<id>/artchoices/<art type>/[<folder>/]
@@ -59,8 +59,9 @@ namespace KODI::LIBRARIES
  *                                               server; read through its access description
  * - media://backends/<provider>/<instance>/views/...  reserved for the backend's own structure
  *
- * Sections are "movies", "tvshows", "musicvideos" and "music"; nodes are "titles", "genres",
- * "years", "actors", ... as the section has them. A query is the "filter" option.
+ * Sections are "movies", "tvshows", "musicvideos" and "music"; nodes are named after the kind
+ * they list, "movie", "year", "person", ... as the section has them. A query is the "filter"
+ * option.
  */
 /*!
  * \brief The properties of a listing of library backends, which skins read as Container labels:
