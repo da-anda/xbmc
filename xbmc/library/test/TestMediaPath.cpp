@@ -36,8 +36,9 @@ TEST(TestMediaPath, Levels)
             Parsed("media://backends/library.backend.test/srv1/content/").GetLevel());
   EXPECT_EQ(Level::VIEWS, Parsed("media://backends/library.backend.test/srv1/views/").GetLevel());
   EXPECT_EQ(Level::SECTION, Parsed("media://backends/p/i/content/movies/").GetLevel());
-  EXPECT_EQ(Level::NODE, Parsed("media://backends/p/i/content/movies/genres/").GetLevel());
-  EXPECT_EQ(Level::NODE, Parsed("media://backends/p/i/content/movies/genres/g1/").GetLevel());
+  EXPECT_EQ(Level::NODE, Parsed("media://backends/p/i/content/movies/category/genre/").GetLevel());
+  EXPECT_EQ(Level::NODE,
+            Parsed("media://backends/p/i/content/movies/category/genre/g1/").GetLevel());
   EXPECT_EQ(Level::ITEM, Parsed("media://backends/p/i/items/tvshow/s1/").GetLevel());
 }
 
@@ -61,11 +62,13 @@ TEST(TestMediaPath, Invalid)
 
 TEST(TestMediaPath, Parts)
 {
-  const CMediaPath value{Parsed("media://backends/library.backend.test/srv1/content/movies/genres/"
-                                "Science%20Fiction/")};
+  const CMediaPath value{
+      Parsed("media://backends/library.backend.test/srv1/content/movies/category/genre/"
+             "Science%20Fiction/")};
   EXPECT_EQ("library.backend.test/srv1", value.GetBackend());
   EXPECT_EQ("movies", value.GetSection());
-  EXPECT_EQ("genres", value.GetNode());
+  EXPECT_EQ("category", value.GetNode());
+  EXPECT_EQ("genre", value.GetSubtype());
   EXPECT_EQ("Science Fiction", value.GetId());
 
   const CMediaPath item{Parsed("media://backends/p/i/items/season/a%2Fb/")};
@@ -78,7 +81,7 @@ TEST(TestMediaPath, RoundTrip)
   for (const char* path :
        {"media://", "media://backends/", "media://backends/p/i/", "media://backends/p/i/content/",
         "media://backends/p/i/content/movies/movie/",
-        "media://backends/p/i/content/movies/genres/Science%20Fiction/",
+        "media://backends/p/i/content/movies/category/genre/Science%20Fiction/",
         "media://backends/p/i/items/tvshow/s1/", "media://backends/p/i/views/"})
   {
     EXPECT_EQ(path, Parsed(path).ToString());
@@ -230,8 +233,8 @@ TEST(TestMediaPath, TheVariantsOfAnItemAreBelowIt)
 
 TEST(TestMediaPath, ValuePath)
 {
-  const CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "genres")};
-  EXPECT_EQ("media://backends/p/i/content/movies/genres/Action/", path.ValuePath("Action"));
+  const CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "category").SubtypePath("genre")};
+  EXPECT_EQ("media://backends/p/i/content/movies/category/genre/Action/", path.ValuePath("Action"));
 
   CMediaPath filtered{path};
   filtered.SetFilter(R"({"type":"movies"})");
@@ -256,16 +259,16 @@ TEST(TestMediaPath, RequestOfTitles)
 TEST(TestMediaPath, RequestOfValues)
 {
   const std::optional<ListRequest> genres{
-      Parsed("media://backends/p/i/content/movies/genres/").ToRequest()};
+      Parsed("media://backends/p/i/content/movies/category/genre/").ToRequest()};
   ASSERT_TRUE(genres);
-  EXPECT_EQ(Kind{GENRE}, genres->kind);
+  EXPECT_EQ((Kind{Facet::CATEGORY, "genre"}), genres->kind);
   EXPECT_EQ(MOVIE, genres->of);
 
   const std::optional<ListRequest> ofGenre{
-      Parsed("media://backends/p/i/content/movies/genres/g1/").ToRequest()};
+      Parsed("media://backends/p/i/content/movies/category/genre/g1/").ToRequest()};
   ASSERT_TRUE(ofGenre);
   EXPECT_EQ(Kind{MOVIE}, ofGenre->kind);
-  EXPECT_EQ((Node{{"p/i", GENRE, "g1"}, Kind{GENRE}}), ofGenre->parent);
+  EXPECT_EQ((Node{{"p/i", NONE, "g1"}, Kind{Facet::CATEGORY, "genre"}}), ofGenre->parent);
 
   const std::optional<ListRequest> ofYear{
       Parsed("media://backends/p/i/content/tvshows/year/1999/").ToRequest()};
@@ -376,7 +379,7 @@ TEST(TestMediaPath, ListingContextOfNodesAndItems)
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::VIDEO, "episode", "season"}),
             contextOf("media://backends/p/i/items/season/s1/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::MUSIC, "genre"}),
-            contextOf("media://backends/p/i/content/music/genres/"));
+            contextOf("media://backends/p/i/content/music/category/genre/"));
   EXPECT_EQ((ListingContext{MEDIA::MediaSection::MUSIC, "song", "album"}),
             contextOf("media://backends/p/i/items/album/a1/"));
   EXPECT_FALSE(Parsed("media://backends/p/i/items/movie/m1").ToListingContext());
@@ -421,12 +424,13 @@ TEST(TestMediaPath, Combined)
   EXPECT_TRUE(section.IsCombined());
   EXPECT_EQ("movies", section.GetSection());
 
-  const CMediaPath value{Parsed("media://movies/genres/Science%20Fiction/")};
+  const CMediaPath value{Parsed("media://movies/category/genre/Science%20Fiction/")};
   EXPECT_EQ(Level::NODE, value.GetLevel());
   EXPECT_TRUE(value.IsCombined());
-  EXPECT_EQ("genres", value.GetNode());
+  EXPECT_EQ("category", value.GetNode());
+  EXPECT_EQ("genre", value.GetSubtype());
   EXPECT_EQ("Science Fiction", value.GetId());
-  EXPECT_EQ("media://movies/genres/Science%20Fiction/", value.ToString());
+  EXPECT_EQ("media://movies/category/genre/Science%20Fiction/", value.ToString());
 
   EXPECT_FALSE(Parsed("media://backends/p/i/content/movies/").IsCombined());
   EXPECT_EQ("media://tvshows/tvshow/", CMediaPath::Combined("tvshows", "tvshow").ToString());
@@ -435,12 +439,13 @@ TEST(TestMediaPath, Combined)
 
 TEST(TestMediaPath, RequestOfACombinedValue)
 {
-  const std::optional<ListRequest> request{Parsed("media://movies/genres/Drama/").ToRequest()};
+  const std::optional<ListRequest> request{
+      Parsed("media://movies/category/genre/Drama/").ToRequest()};
   ASSERT_TRUE(request);
   EXPECT_EQ(MEDIA::TYPE::MOVIE, request->kind.type);
   ASSERT_TRUE(request->parent);
   // No backend: the value is a name, not one backend's id
-  EXPECT_EQ((MEDIA::ItemReference{"", MEDIA::TYPE::GENRE, "Drama"}), request->parent->reference);
+  EXPECT_EQ((MEDIA::ItemReference{"", MEDIA::TYPE::NONE, "Drama"}), request->parent->reference);
 }
 
 TEST(TestMediaPath, ArtRelativeToTheServerKeepsItsPathAndQuery)
@@ -471,15 +476,15 @@ TEST(TestMediaPath, TheLabelsOfVariantsAreBelowTheirType)
 {
   const CMediaPath types{Parsed("media://backends/p/i/content/movies/variant/")};
   EXPECT_EQ(Level::NODE, types.GetLevel());
-  EXPECT_TRUE(types.ListsVariantLabelTypes());
+  EXPECT_TRUE(types.ListsSubtypes());
   EXPECT_FALSE(types.ToRequest()) << "Kodi lists the declared types itself";
   EXPECT_EQ("media://backends/p/i/content/movies/variant/edition/",
-            types.VariantLabelTypePath("edition"));
+            types.SubtypePath("edition").ToString());
   EXPECT_EQ((std::vector<std::string_view>{"edition", "release"}),
-            CMediaPath::VariantLabelTypesOf("movies"));
+            CMediaPath::SubtypesOf("movies", Facet::VARIANT));
 
   const CMediaPath editions{Parsed("media://backends/p/i/content/movies/variant/edition/")};
-  EXPECT_FALSE(editions.ListsVariantLabelTypes());
+  EXPECT_FALSE(editions.ListsSubtypes());
   EXPECT_EQ("edition", editions.GetSubtype());
   const std::optional<ListRequest> labels{editions.ToRequest()};
   ASSERT_TRUE(labels);
@@ -502,4 +507,54 @@ TEST(TestMediaPath, TheLabelsOfVariantsAreBelowTheirType)
       << "a type movies don't declare";
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/movies/variant/region/"));
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/content/movies/variant/edition/a/b/"));
+}
+
+TEST(TestMediaPath, CategoriesAreBelowTheirType)
+{
+  EXPECT_EQ((std::vector<std::string_view>{"genre", "studio", "country"}),
+            CMediaPath::SubtypesOf("movies", Facet::CATEGORY));
+  EXPECT_EQ((std::vector<std::string_view>{"genre"}),
+            CMediaPath::SubtypesOf("music", Facet::CATEGORY))
+      << "music carries record labels, moods and styles without browsing them";
+
+  const CMediaPath types{Parsed("media://backends/p/i/content/movies/category/")};
+  EXPECT_TRUE(types.ListsSubtypes());
+  EXPECT_EQ(Facet::CATEGORY, types.GetFacet());
+  EXPECT_FALSE(types.ToRequest()) << "Kodi lists the declared types itself";
+
+  const std::optional<ListRequest> genres{Parsed("media://movies/category/genre/").ToRequest()};
+  ASSERT_TRUE(genres);
+  EXPECT_EQ((Kind{Facet::CATEGORY, "genre"}), genres->kind);
+  EXPECT_EQ(MEDIA::MediaType{MOVIE}, genres->of);
+
+  EXPECT_EQ("media://movies/category/country/",
+            CMediaPath::OfKind("", "movies", Kind{Facet::CATEGORY, "country"})->ToString());
+  EXPECT_FALSE(CMediaPath::OfKind("", "tvshows", Kind{Facet::CATEGORY, "country"}))
+      << "a type TV shows don't carry";
+  EXPECT_FALSE(CMediaPath::Parse("media://music/category/mood/")) << "carried, not browsed";
+  EXPECT_FALSE(CMediaPath::Parse("media://movies/category/genre/a/b/"));
+}
+
+TEST(TestMediaPath, ASectionListsEachBrowsedCategoryTypeAsAnEntry)
+{
+  std::vector<std::string> entries;
+  for (const CMediaPath& entry : CMediaPath::EntriesOf("", "tvshows"))
+    entries.push_back(entry.ToString());
+  EXPECT_EQ((std::vector<std::string>{"media://tvshows/tvshow/", "media://tvshows/category/genre/",
+                                      "media://tvshows/category/studio/", "media://tvshows/year/",
+                                      "media://tvshows/person/", "media://tvshows/role/",
+                                      "media://tvshows/tag/", "media://tvshows/variant/"}),
+            entries);
+  EXPECT_EQ(135, CMediaPath::LabelOfSubtype(Facet::CATEGORY, "genre"));
+}
+
+TEST(TestMediaPath, TagsAreValuesOfTheirOwnFacet)
+{
+  const std::optional<ListRequest> tags{Parsed("media://movies/tag/").ToRequest()};
+  ASSERT_TRUE(tags);
+  EXPECT_EQ(Kind{Facet::TAG}, tags->kind);
+
+  const std::optional<ListRequest> tagged{Parsed("media://movies/tag/Favourites/").ToRequest()};
+  ASSERT_TRUE(tagged);
+  EXPECT_EQ((Node{{"", NONE, "Favourites"}, Kind{Facet::TAG}}), tagged->parent);
 }

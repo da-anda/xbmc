@@ -59,6 +59,20 @@ inline constexpr std::string_view RELEASE{"release"};
 } // namespace VARIANT_LABEL
 
 /*!
+ * \brief Kodi's types of categories: typed values items carry, which can be identified by something
+ * other than their text. Content types declare which of them their items carry.
+ */
+namespace CATEGORY
+{
+inline constexpr std::string_view GENRE{"genre"};
+inline constexpr std::string_view STUDIO{"studio"};
+inline constexpr std::string_view COUNTRY{"country"};
+inline constexpr std::string_view RECORD_LABEL{"recordlabel"};
+inline constexpr std::string_view MOOD{"mood"};
+inline constexpr std::string_view STYLE{"style"};
+} // namespace CATEGORY
+
+/*!
  * \brief The kind of media a content type is, which decides where Kodi shows it (the video or the
  * music library), not how its items play. Pictures and games join with their content types.
  */
@@ -79,6 +93,10 @@ enum class Facet
   ROLE,
   //! A label of variants of a type, such as the edition "Director's Cut"
   VARIANT,
+  //! A category of a type, such as the genre "Drama"
+  CATEGORY,
+  //! A free label, identified by its text only
+  TAG,
 };
 
 //! \brief What a node is: a media type, or a facet, with the name below the facet.
@@ -93,7 +111,7 @@ struct Kind
   MEDIA::MediaType type{MEDIA::TYPE::NONE};
   Facet facet{Facet::NONE};
   //! The name below the facet, of an open vocabulary: the role of a person (empty for any role),
-  //! the type of a variant label
+  //! the type of a variant label or of a category
   std::string subtype;
 
   bool operator==(const Kind&) const = default;

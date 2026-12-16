@@ -118,9 +118,27 @@ std::string ContentOf(const LIBRARIES::Kind& kind, MEDIA::TYPE of)
       return "roles";
     case LIBRARIES::Facet::VARIANT:
       return VariantsContentOf(of);
+    case LIBRARIES::Facet::CATEGORY:
+    {
+      // The content names of the local library's values; none for the other category types
+      const MEDIA::TYPE type{MEDIA::MediaType::Of(kind.subtype)};
+      return type != MEDIA::TYPE::NONE && type != MEDIA::TYPE::CUSTOM ? MEDIA::PluralNameOf(type)
+                                                                      : std::string{};
+    }
+    case LIBRARIES::Facet::TAG:
+      return MEDIA::PluralNameOf(MEDIA::TYPE::TAG);
     default:
       return MEDIA::PluralNameOf(kind.type);
   }
+}
+
+//! The label of an entry of a section or of a node of declared types, such as "Genres"
+std::string LabelOfEntry(const CMediaPath& entry)
+{
+  if (entry.GetSubtype().empty())
+    return CMediaDirectory::LabelOf(entry.GetNode());
+  const int label{CMediaPath::LabelOfSubtype(entry.GetFacet(), entry.GetSubtype())};
+  return label ? Localized(label) : entry.GetSubtype();
 }
 
 /*!
@@ -285,9 +303,8 @@ void DescribeListing(const CMediaPath& path, CFileItemList& items)
   items.SetProperty(PROPERTY::BACKEND, path.GetBackend());
 
   const std::optional<LIBRARIES::ListRequest> request{path.ToRequest()};
-  if (path.ListsVariantLabelTypes())
-    items.SetProperty(PROPERTY::KIND,
-                      CMediaPath::NameOfKind(LIBRARIES::Kind{LIBRARIES::Facet::VARIANT}));
+  if (path.ListsSubtypes())
+    items.SetProperty(PROPERTY::KIND, CMediaPath::NameOfKind(LIBRARIES::Kind{path.GetFacet()}));
   else if (request)
   {
     items.SetProperty(PROPERTY::KIND, CMediaPath::NameOfKind(request->kind));
@@ -528,10 +545,10 @@ std::string CMediaDirectory::LabelOf(std::string_view name)
 {
   static const std::map<std::string_view, int, std::less<>> labels{
       {"movies", 342},    {"tvshows", 20343},   {"musicvideos", 20389}, {"music", 2},
-      {"movie", 10024},   {"tvshow", 10024},    {"musicvideo", 10024},  {"genres", 135},
-      {"year", 652},      {"actors", 344},      {"directors", 20348},   {"writers", 20418},
-      {"studios", 20388}, {"countries", 20451}, {"set", 20434},         {"tag", 20459},
-      {"artists", 133},   {"album", 132},       {"song", 134},          {"content", 14022},
+      {"movie", 10024},   {"tvshow", 10024},    {"musicvideo", 10024},  {"year", 652},
+      {"actors", 344},    {"directors", 20348}, {"writers", 20418},     {"set", 20434},
+      {"tag", 20459},     {"artists", 133},     {"album", 132},         {"song", 134},
+      {"content", 14022},
   };
   const auto it{labels.find(name)};
   return it != labels.end() ? Localized(it->second) : std::string{name};
@@ -558,14 +575,14 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
   if (!path)
     return false;
 
-  // The types of variant labels are the section's declaration, combined and per backend alike
-  if (path->ListsVariantLabelTypes())
+  // The types of variant labels and categories are the section's declaration, combined and per
+  // backend alike
+  if (path->ListsSubtypes())
   {
-    for (const std::string_view type : CMediaPath::VariantLabelTypesOf(path->GetSection()))
+    for (const std::string_view type : CMediaPath::SubtypesOf(path->GetSection(), path->GetFacet()))
     {
-      const int label{CMediaPath::LabelOfVariantLabelType(type)};
-      AddFolder(items, path->VariantLabelTypePath(type),
-                label ? Localized(label) : std::string{type});
+      const CMediaPath entry{path->SubtypePath(type)};
+      AddFolder(items, entry.ToString(), LabelOfEntry(entry));
     }
     DescribeListing(*path, items);
     return true;
@@ -606,8 +623,8 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
     if (path->GetLevel() == CMediaPath::Level::NODE)
       return ListCombinedNode(*path, items);
     items.SetLabel(LabelOf(path->GetSection()));
-    for (const std::string_view node : CMediaPath::NodesOf(path->GetSection()))
-      AddFolder(items, CMediaPath::Combined(path->GetSection(), node).ToString(), LabelOf(node));
+    for (const CMediaPath& entry : CMediaPath::EntriesOf({}, path->GetSection()))
+      AddFolder(items, entry.ToString(), LabelOfEntry(entry));
     return true;
   }
 
@@ -636,12 +653,8 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
       return true;
 
     case CMediaPath::Level::SECTION:
-      for (const std::string_view node : CMediaPath::NodesOf(path->GetSection()))
-      {
-        AddFolder(items,
-                  CMediaPath::OfBackend(backend->GetId(), path->GetSection(), node).ToString(),
-                  CMediaDirectory::LabelOf(node));
-      }
+      for (const CMediaPath& entry : CMediaPath::EntriesOf(backend->GetId(), path->GetSection()))
+        AddFolder(items, entry.ToString(), LabelOfEntry(entry));
       return true;
 
     case CMediaPath::Level::NODE:

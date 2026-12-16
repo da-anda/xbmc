@@ -31,6 +31,9 @@ namespace KODI::LIBRARIES
  * - media://backends/<provider>/<instance>/content/<section>/variant/[<label type>/[<label>/]]
  *                                               the types of labels of a section's variants, the
  *                                               labels of a type, and the variants with a label
+ * - media://backends/<provider>/<instance>/content/<section>/category/[<type>/[<value>/]]
+ *                                               the category types of a section, the values of a
+ *                                               type, and the items with a value
  * - media://backends/<provider>/<instance>/content/<section>/person/[<person>/[role/<role>/]]
  *                                               the people of a section in any role, a person's
  *                                               items, and those it has a role on
@@ -38,8 +41,8 @@ namespace KODI::LIBRARIES
  *                                               the roles people have, the people of a role
  * - media://backends/<provider>/<instance>/content/<section>/<node>/[<value>/]
  *                                               browse paths: nodes without an identity of their
- *                                               own, such as a section's movies or genres, and
- *                                               the items of a genre, year or person
+ *                                               own, such as a section's movies or years, and
+ *                                               the items of a year, tag or person
  * - media://backends/<provider>/<instance>/items/<type>/<id>[/]
  *                                               identity paths: a node of the instance that has an
  *                                               id, such as a TV show, a season or a movie; the
@@ -189,7 +192,7 @@ public:
   //! The value of a node, or the id of an item
   const std::string& GetId() const { return m_id; }
   //! The name below a node's facet: the role of people or narrowing a person's items, the type of
-  //! variant label its values are of
+  //! variant label or category its values are of
   const std::string& GetSubtype() const { return m_subtype; }
   //! The type name of an item, also one Kodi doesn't know
   const std::string& GetType() const { return m_type; }
@@ -227,23 +230,39 @@ public:
    */
   static std::optional<MediaGroup> GroupOf(std::string_view section);
 
-  //! \brief The nodes a section has, in the order they are shown.
-  static std::vector<std::string_view> NodesOf(std::string_view section);
+  /*!
+   * \brief The entries a section's listing has, of a backend or, without one, combined: its nodes in
+   * the order they are shown, with each category type it browses as an entry of its own.
+   */
+  static std::vector<CMediaPath> EntriesOf(std::string_view backend, std::string_view section);
 
   /*!
-   * \brief The types of labels the variants of a section's items have, such as "edition" and
-   * "release", in the order they are shown; none for no section.
+   * \brief The names below a facet a section declares: the types of labels its variants have
+   * ("edition", "release") or the category types it browses ("genre", "studio"), in the order they
+   * are shown; none for no section or another facet.
    */
-  static const std::vector<std::string_view>& VariantLabelTypesOf(std::string_view section);
+  static std::vector<std::string_view> SubtypesOf(std::string_view section, Facet facet);
 
-  //! \brief The label naming a type of variant label, such as "Editions"; 0 for a type Kodi doesn't know.
-  static int LabelOfVariantLabelType(std::string_view type);
+  /*!
+   * \brief The label naming a type of variant label or a category type, such as "Editions" or
+   * "Genres"; 0 for one Kodi doesn't know.
+   */
+  static int LabelOfSubtype(Facet facet, std::string_view type);
 
-  //! \brief Whether the path lists the types of variant labels of its section, which Kodi knows.
-  bool ListsVariantLabelTypes() const;
+  //! \brief The field of a library query a value of a category type is given in; empty if none.
+  static std::string_view QueryFieldOfCategory(std::string_view type);
 
-  //! \brief The path of a type of variant label below this node of variant labels.
-  std::string VariantLabelTypePath(std::string_view type) const;
+  //! \brief The facet of the path's node; NONE for no node or a node of a media type.
+  Facet GetFacet() const;
+
+  /*!
+   * \brief Whether the path lists the types of variant labels or the category types of its section,
+   * which Kodi knows from the declaration.
+   */
+  bool ListsSubtypes() const;
+
+  //! \brief The path of a type below this node of variant labels or categories.
+  CMediaPath SubtypePath(std::string_view type) const;
 
   //! \brief The section items of a type are browsed in, such as "tvshows" for episodes; empty if none.
   static std::string_view SectionOf(MEDIA::TYPE type);

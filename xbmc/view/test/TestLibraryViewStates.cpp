@@ -1057,9 +1057,9 @@ TEST_F(TestLibraryViewStates, BackendListingsAsTheLocalLibrary)
   EXPECT_EQ(std::make_pair(20373, std::string{"%L"}),
             labelOf(WINDOW_VIDEO_NAV, "media://backends/p/i/items/tvshow/t1/"));
   EXPECT_EQ(std::make_pair(551, std::string{"%T"}),
-            labelOf(WINDOW_VIDEO_NAV, "media://backends/p/i/content/movies/genres/"));
+            labelOf(WINDOW_VIDEO_NAV, "media://backends/p/i/content/movies/category/genre/"));
   EXPECT_EQ(std::make_pair(515, std::string{"%F"}),
-            labelOf(WINDOW_MUSIC_NAV, "media://backends/p/i/content/music/genres/"));
+            labelOf(WINDOW_MUSIC_NAV, "media://backends/p/i/content/music/category/genre/"));
   // "All seasons" and "All albums"
   EXPECT_EQ(
       20359,

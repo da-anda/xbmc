@@ -52,7 +52,8 @@ TEST(TestDatabaseBackend, PathOfItems)
 
 TEST(TestDatabaseBackend, PathOfGroups)
 {
-  EXPECT_EQ("videodb://movies/genres/", CDatabaseBackend::PathOf(Request(Kind{GENRE}, MOVIE)));
+  EXPECT_EQ("videodb://movies/genres/",
+            CDatabaseBackend::PathOf(Request(Kind{Facet::CATEGORY, "genre"}, MOVIE)));
   EXPECT_EQ("videodb://movies/directors/",
             CDatabaseBackend::PathOf(Request(Kind{Facet::PERSON, "director"}, MOVIE)));
   EXPECT_EQ("videodb://movies/years/", CDatabaseBackend::PathOf(Request(Kind{Facet::YEAR}, MOVIE)));

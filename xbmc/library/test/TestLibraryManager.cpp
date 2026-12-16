@@ -187,7 +187,7 @@ TEST(TestLibraryManager, AddsTheTotalsOfBackends)
   }
 
   ListRequest genres;
-  genres.kind = Kind{MEDIA::TYPE::GENRE};
+  genres.kind = Kind{Facet::CATEGORY, "genre"};
   genres.of = MEDIA::TYPE::MOVIE;
   CFileItemList merged;
   ASSERT_TRUE(manager.List(genres, merged));
@@ -318,7 +318,8 @@ TEST(TestLibraryManager, MergesValuesByName)
   manager.Register(second);
 
   CFileItemList genres;
-  ASSERT_TRUE(manager.List({.kind = MEDIA::TYPE::GENRE, .of = MEDIA::TYPE::MOVIE}, genres));
+  ASSERT_TRUE(
+      manager.List({.kind = Kind{Facet::CATEGORY, "genre"}, .of = MEDIA::TYPE::MOVIE}, genres));
   EXPECT_EQ(3, genres.Size());
 
   // Nodes with an identity are not merged: two backends' movies of one title are two movies
@@ -344,10 +345,10 @@ TEST(TestLibraryManager, AValueNarrowsEachBackendsListing)
   backend->labels = {"Movie"};
   manager.Register(backend);
 
-  const ListRequest request{.kind = MEDIA::TYPE::MOVIE,
-                            .of = MEDIA::TYPE::MOVIE,
-                            .parent =
-                                Node{{"", MEDIA::TYPE::GENRE, "Drama"}, Kind{MEDIA::TYPE::GENRE}}};
+  const ListRequest request{
+      .kind = MEDIA::TYPE::MOVIE,
+      .of = MEDIA::TYPE::MOVIE,
+      .parent = Node{{"", MEDIA::TYPE::NONE, "Drama"}, Kind{Facet::CATEGORY, "genre"}}};
   CFileItemList items;
   ASSERT_TRUE(manager.List(request, items));
   ASSERT_EQ(1u, backend->requests.size());
@@ -714,7 +715,7 @@ TEST(TestLibraryManager, AnswersTheLibrarysRulesBeforeAskingTheBackend)
   EXPECT_FALSE(manager.Can(*movie, MEDIA::Capability::VERSIONS_MANAGE, true))
       << "managing versions stays with the local library";
 
-  CFileItem drama{"media://movies/genres/Drama/", true};
+  CFileItem drama{"media://movies/category/genre/Drama/", true};
   MEDIA::SetReference(drama, {"", MEDIA::TYPE::GENRE, "Drama"});
   EXPECT_FALSE(manager.Can(drama, MEDIA::Capability::USER_RATING, true))
       << "a value merged by name has no backend to store a change";

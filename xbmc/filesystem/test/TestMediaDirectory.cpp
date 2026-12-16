@@ -20,6 +20,8 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
+#include "resources/LocalizeStrings.h"
+#include "resources/ResourcesComponent.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
@@ -113,6 +115,32 @@ TEST_F(TestMediaDirectory, ListsTheSectionsABackendServes)
                                 "media://backends/library.backend.fake/srv1/content/tvshows/",
                                 "media://backends/library.backend.fake/srv1/content/musicvideos/"}),
       Paths(items));
+}
+
+TEST_F(TestMediaDirectory, ASectionListsItsCategoryTypesAsEntries)
+{
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/", items));
+  const std::vector<std::string> paths{Paths(items)};
+  const auto genres{std::ranges::find(
+      paths, "media://backends/library.backend.fake/srv1/content/movies/category/genre/")};
+  ASSERT_NE(paths.end(), genres);
+  EXPECT_EQ(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(135),
+            items[genres - paths.begin()]->GetLabel());
+  EXPECT_EQ(paths.end(),
+            std::ranges::find(
+                paths, "media://backends/library.backend.fake/srv1/content/movies/category/"))
+      << "flattened: the types, not their node";
+
+  CFileItemList types;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/category/", types));
+  EXPECT_EQ((std::vector<std::string>{
+                "media://backends/library.backend.fake/srv1/content/movies/category/genre/",
+                "media://backends/library.backend.fake/srv1/content/movies/category/studio/",
+                "media://backends/library.backend.fake/srv1/content/movies/category/country/"}),
+            Paths(types));
+  EXPECT_EQ("category", types.GetProperty(LIBRARIES::LISTING_PROPERTY::KIND).asString());
+  EXPECT_TRUE(m_backend->requests.empty()) << "the declaration, not the backend, names them";
 }
 
 TEST_F(TestMediaDirectory, ABackendListsOnlyTheContentTypesItServes)
@@ -314,9 +342,10 @@ TEST_F(TestMediaDirectory, ValuesGetThePathBelowTheirNode)
   Listed(MEDIA::TYPE::GENRE, "g1");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/genres/", items));
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/movies/category/genre/", items));
   EXPECT_EQ((std::vector<std::string>{
-                "media://backends/library.backend.fake/srv1/content/movies/genres/g1/"}),
+                "media://backends/library.backend.fake/srv1/content/movies/category/genre/g1/"}),
             Paths(items));
   EXPECT_TRUE(items[0]->IsFolder());
 }
@@ -388,8 +417,9 @@ TEST_F(TestMediaDirectory, CombinedValuesAreKeyedByName)
   genre->SetLabel("Science Fiction");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://movies/genres/", items));
-  EXPECT_EQ((std::vector<std::string>{"media://movies/genres/Science%20Fiction/"}), Paths(items));
+  ASSERT_TRUE(List("media://movies/category/genre/", items));
+  EXPECT_EQ((std::vector<std::string>{"media://movies/category/genre/Science%20Fiction/"}),
+            Paths(items));
   EXPECT_TRUE(items[0]->IsFolder());
 }
 
@@ -440,7 +470,7 @@ TEST_F(TestMediaDirectory, ACombinedValueListsWhatEveryBackendHasOfIt)
   Listed(MEDIA::TYPE::MOVIE, "m1");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://movies/genres/Drama/", items));
+  ASSERT_TRUE(List("media://movies/category/genre/Drama/", items));
   ASSERT_EQ(1u, m_backend->requests.size());
   EXPECT_FALSE(m_backend->requests[0].parent);
   ASSERT_TRUE(m_backend->queries[0]);
@@ -453,7 +483,7 @@ TEST_F(TestMediaDirectory, AValueNamesItsListing)
   Listed(MEDIA::TYPE::MOVIE, "m1");
 
   CFileItemList combined;
-  ASSERT_TRUE(List("media://movies/genres/Drama/", combined));
+  ASSERT_TRUE(List("media://movies/category/genre/Drama/", combined));
   EXPECT_EQ("Drama", combined.GetLabel());
   CFileItemList own;
   ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/year/1999/", own));
@@ -786,7 +816,8 @@ TEST_F(TestMediaDirectoryVariants, AFlattenedListingListsTheVariantsInPlaceOfThe
             items[1]->GetVideoInfoTag()->GetAssetInfo().GetTitle());
 
   items.Clear();
-  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/genres/", items));
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/content/movies/category/genre/", items));
   EXPECT_FALSE(m_backend->requests.back().details.contains(LIBRARIES::Detail::VARIANTS))
       << "values have no variants";
 }

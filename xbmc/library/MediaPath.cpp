@@ -30,6 +30,8 @@ constexpr std::string_view WITHIN{"within"};
 constexpr std::string_view VARIANT{"variant"};
 constexpr std::string_view PERSON_NODE{"person"};
 constexpr std::string_view ROLE_NODE{"role"};
+constexpr std::string_view CATEGORY_NODE{"category"};
+constexpr std::string_view TAG_NODE{"tag"};
 //! Below a person, the role narrowing its items
 constexpr std::string_view ROLE_SEGMENT{"role"};
 
@@ -43,6 +45,23 @@ constexpr std::array<VariantLabelInfo, 2> VARIANT_LABEL_TYPES{{
     {VARIANT_LABEL::EDITION, 40870}, // Editions
     {VARIANT_LABEL::RELEASE, 40871}, // Releases
 }};
+
+//! Kodi's category types: their labels, and the field of a library query giving a value of them
+struct CategoryTypeInfo
+{
+  std::string_view type;
+  int label;
+  std::string_view field;
+};
+constexpr std::array<CategoryTypeInfo, 6> CATEGORY_TYPES{{
+    {CATEGORY::GENRE, 135, "genre"}, // Genres
+    {CATEGORY::STUDIO, 20388, "studio"}, // Studios
+    {CATEGORY::COUNTRY, 20451, "country"}, // Countries
+    {CATEGORY::RECORD_LABEL, 21899, "label"}, // Label
+    {CATEGORY::MOOD, 175, "moods"}, // Moods
+    {CATEGORY::STYLE, 176, "styles"}, // Styles
+}};
+
 constexpr std::string_view VIEWS{"views"};
 constexpr std::string_view ART{"art"};
 
@@ -61,6 +80,8 @@ struct SectionInfo
   std::vector<NodeInfo> nodes;
   //! The types of labels the variants of its items have, in the order they are shown
   std::vector<std::string_view> variantLabels;
+  //! The category types its items carry, in the order they are shown, and whether each is browsed
+  std::vector<std::pair<std::string_view, bool>> categories;
 };
 
 using enum MEDIA::TYPE;
@@ -72,51 +93,54 @@ const std::vector<SectionInfo>& SectionTable()
        MediaGroup::VIDEO,
        MOVIE,
        {{"movie", MOVIE},
-        {"genres", GENRE},
+        {CATEGORY_NODE, NONE, Facet::CATEGORY},
         {"year", NONE, Facet::YEAR},
         {PERSON_NODE, PERSON, Facet::PERSON},
         {ROLE_NODE, NONE, Facet::ROLE},
-        {"studios", STUDIO},
-        {"countries", COUNTRY},
         {"set", VIDEO_COLLECTION},
-        {"tag", TAG},
+        {TAG_NODE, NONE, Facet::TAG},
         {VARIANT, NONE, Facet::VARIANT}},
-       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
+       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE},
+       {{CATEGORY::GENRE, true}, {CATEGORY::STUDIO, true}, {CATEGORY::COUNTRY, true}}},
       {"tvshows",
        MediaGroup::VIDEO,
        TV_SHOW,
        {{"tvshow", TV_SHOW},
-        {"genres", GENRE},
+        {CATEGORY_NODE, NONE, Facet::CATEGORY},
         {"year", NONE, Facet::YEAR},
         {PERSON_NODE, PERSON, Facet::PERSON},
         {ROLE_NODE, NONE, Facet::ROLE},
-        {"studios", STUDIO},
-        {"tag", TAG},
+        {TAG_NODE, NONE, Facet::TAG},
         {VARIANT, NONE, Facet::VARIANT}},
-       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
+       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE},
+       {{CATEGORY::GENRE, true}, {CATEGORY::STUDIO, true}}},
       {"musicvideos",
        MediaGroup::VIDEO,
        MUSIC_VIDEO,
        {{"musicvideo", MUSIC_VIDEO},
-        {"genres", GENRE},
+        {CATEGORY_NODE, NONE, Facet::CATEGORY},
         {"year", NONE, Facet::YEAR},
         {PERSON_NODE, PERSON, Facet::PERSON},
         {ROLE_NODE, NONE, Facet::ROLE},
-        {"studios", STUDIO},
-        {"tag", TAG},
+        {TAG_NODE, NONE, Facet::TAG},
         {VARIANT, NONE, Facet::VARIANT}},
-       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
+       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE},
+       {{CATEGORY::GENRE, true}, {CATEGORY::STUDIO, true}}},
       {"music",
        MediaGroup::AUDIO,
        ALBUM,
        {{"album", ALBUM},
         {"song", SONG},
-        {"genres", GENRE},
+        {CATEGORY_NODE, NONE, Facet::CATEGORY},
         {"year", NONE, Facet::YEAR},
         {PERSON_NODE, PERSON, Facet::PERSON},
         {ROLE_NODE, NONE, Facet::ROLE},
         {VARIANT, NONE, Facet::VARIANT}},
-       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE}},
+       {VARIANT_LABEL::EDITION, VARIANT_LABEL::RELEASE},
+       {{CATEGORY::GENRE, true},
+        {CATEGORY::RECORD_LABEL, false},
+        {CATEGORY::MOOD, false},
+        {CATEGORY::STYLE, false}}},
   };
   return sections;
 }
@@ -132,6 +156,32 @@ const NodeInfo* FindNode(const SectionInfo& section, std::string_view name)
 {
   const auto it{std::ranges::find(section.nodes, name, &NodeInfo::name)};
   return it != section.nodes.end() ? &*it : nullptr;
+}
+
+/*!
+ * The names below a facet a section declares: the types of its variants' labels, the category
+ * types it browses; none for another facet.
+ */
+std::vector<std::string_view> DeclaredSubtypes(const SectionInfo& section, Facet facet)
+{
+  if (facet == Facet::VARIANT)
+    return section.variantLabels;
+  std::vector<std::string_view> subtypes;
+  if (facet == Facet::CATEGORY)
+  {
+    for (const auto& [type, browsed] : section.categories)
+    {
+      if (browsed)
+        subtypes.push_back(type);
+    }
+  }
+  return subtypes;
+}
+
+bool Declares(const SectionInfo& section, Facet facet, std::string_view subtype)
+{
+  const std::vector<std::string_view> subtypes{DeclaredSubtypes(section, facet)};
+  return std::ranges::find(subtypes, subtype) != subtypes.end();
 }
 
 Kind KindOf(const NodeInfo& node)
@@ -154,6 +204,10 @@ std::string NameOf(const Kind& kind)
       return std::string{LISTING_KIND::ROLE};
     case Facet::VARIANT:
       return std::string{LISTING_KIND::VARIANT};
+    case Facet::CATEGORY:
+      return kind.subtype;
+    case Facet::TAG:
+      return MEDIA::NameOf(MEDIA::TYPE::TAG);
     case Facet::NONE:
       break;
   }
@@ -274,12 +328,11 @@ bool CMediaPath::ParseSection(const std::vector<std::string>& segments, size_t f
   if (segments.size() == first + 2)
     return true;
 
-  // Below the node of variant labels its types, as the section declares them, and their labels
-  if (node->facet == Facet::VARIANT)
+  // Below the node of variant labels or categories their types, as the section declares them, and
+  // their values
+  if (node->facet == Facet::VARIANT || node->facet == Facet::CATEGORY)
   {
-    if (segments.size() > first + 4 ||
-        std::ranges::find(section->variantLabels, segments[first + 2]) ==
-            section->variantLabels.end())
+    if (segments.size() > first + 4 || !Declares(*section, node->facet, segments[first + 2]))
       return false;
     m_subtype = segments[first + 2];
     if (segments.size() == first + 4)
@@ -436,6 +489,10 @@ std::string CMediaPath::NameOfKind(const Kind& kind)
       return std::string{LISTING_KIND::ROLE};
     case Facet::VARIANT:
       return std::string{LISTING_KIND::VARIANT};
+    case Facet::CATEGORY:
+      return std::string{CATEGORY_NODE};
+    case Facet::TAG:
+      return std::string{TAG_NODE};
     case Facet::NONE:
       break;
   }
@@ -651,9 +708,9 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
   ListRequest request;
   Kind nodeKind{KindOf(*node)};
   const MEDIA::TYPE items{section->itemType};
-  if (node->facet == Facet::VARIANT)
+  if (node->facet == Facet::VARIANT || node->facet == Facet::CATEGORY)
   {
-    // Kodi lists the types of variant labels itself, from the declaration
+    // Kodi lists the types of variant labels and categories itself, from the declaration
     if (m_subtype.empty())
       return std::nullopt;
     nodeKind.subtype = m_subtype;
@@ -724,41 +781,75 @@ std::optional<MediaGroup> CMediaPath::GroupOf(std::string_view section)
   return info ? std::optional{info->group} : std::nullopt;
 }
 
-int CMediaPath::LabelOfVariantLabelType(std::string_view type)
+int CMediaPath::LabelOfSubtype(Facet facet, std::string_view type)
 {
-  const auto it{std::ranges::find(VARIANT_LABEL_TYPES, type, &VariantLabelInfo::type)};
-  return it != VARIANT_LABEL_TYPES.end() ? it->label : 0;
+  if (facet == Facet::VARIANT)
+  {
+    const auto it{std::ranges::find(VARIANT_LABEL_TYPES, type, &VariantLabelInfo::type)};
+    return it != VARIANT_LABEL_TYPES.end() ? it->label : 0;
+  }
+  if (facet == Facet::CATEGORY)
+  {
+    const auto it{std::ranges::find(CATEGORY_TYPES, type, &CategoryTypeInfo::type)};
+    return it != CATEGORY_TYPES.end() ? it->label : 0;
+  }
+  return 0;
 }
 
-bool CMediaPath::ListsVariantLabelTypes() const
+Facet CMediaPath::GetFacet() const
 {
-  return m_level == Level::NODE && m_node == VARIANT && m_subtype.empty();
+  const SectionInfo* section{FindSection(m_section)};
+  const NodeInfo* node{section ? FindNode(*section, m_node) : nullptr};
+  return node ? node->facet : Facet::NONE;
 }
 
-std::string CMediaPath::VariantLabelTypePath(std::string_view type) const
+bool CMediaPath::ListsSubtypes() const
+{
+  const Facet facet{GetFacet()};
+  return m_level == Level::NODE && m_subtype.empty() &&
+         (facet == Facet::VARIANT || facet == Facet::CATEGORY);
+}
+
+CMediaPath CMediaPath::SubtypePath(std::string_view type) const
 {
   CMediaPath path{*this};
   path.m_subtype = type;
   path.m_id.clear();
-  return path.ToString();
+  return path;
 }
 
-const std::vector<std::string_view>& CMediaPath::VariantLabelTypesOf(std::string_view section)
+std::vector<std::string_view> CMediaPath::SubtypesOf(std::string_view section, Facet facet)
 {
-  static const std::vector<std::string_view> none;
   const SectionInfo* info{FindSection(section)};
-  return info ? info->variantLabels : none;
+  return info ? DeclaredSubtypes(*info, facet) : std::vector<std::string_view>{};
 }
 
-std::vector<std::string_view> CMediaPath::NodesOf(std::string_view section)
+std::string_view CMediaPath::QueryFieldOfCategory(std::string_view type)
 {
-  std::vector<std::string_view> nodes;
-  if (const SectionInfo* info{FindSection(section)})
+  const auto it{std::ranges::find(CATEGORY_TYPES, type, &CategoryTypeInfo::type)};
+  return it != CATEGORY_TYPES.end() ? it->field : std::string_view{};
+}
+
+std::vector<CMediaPath> CMediaPath::EntriesOf(std::string_view backend, std::string_view section)
+{
+  std::vector<CMediaPath> entries;
+  const SectionInfo* info{FindSection(section)};
+  if (!info)
+    return entries;
+  for (const NodeInfo& node : info->nodes)
   {
-    for (const NodeInfo& node : info->nodes)
-      nodes.push_back(node.name);
+    const CMediaPath path{backend.empty() ? Combined(section, node.name)
+                                          : OfBackend(backend, section, node.name)};
+    // Each category type the section browses is an entry of its own
+    if (node.facet == Facet::CATEGORY)
+    {
+      for (const std::string_view type : DeclaredSubtypes(*info, node.facet))
+        entries.push_back(path.SubtypePath(type));
+    }
+    else
+      entries.push_back(path);
   }
-  return nodes;
+  return entries;
 }
 
 std::string_view CMediaPath::SectionOf(MEDIA::TYPE type)
@@ -792,11 +883,10 @@ std::optional<CMediaPath> CMediaPath::OfKind(std::string_view backend,
     return std::nullopt;
   for (const NodeInfo& node : info->nodes)
   {
-    // The node of variant labels lists every type the section declares, the node of roles every
-    // role's people, each below it
-    const bool variants{node.facet == Facet::VARIANT && kind.facet == Facet::VARIANT &&
-                        std::ranges::find(info->variantLabels, kind.subtype) !=
-                            info->variantLabels.end()};
+    // The nodes of variant labels and categories list every type the section declares, the node
+    // of roles every role's people, each below it
+    const bool variants{(node.facet == Facet::VARIANT || node.facet == Facet::CATEGORY) &&
+                        kind.facet == node.facet && Declares(*info, node.facet, kind.subtype)};
     const bool role{node.facet == Facet::ROLE && kind.facet == Facet::PERSON &&
                     !kind.subtype.empty()};
     if (!variants && !role && KindOf(node) != kind)

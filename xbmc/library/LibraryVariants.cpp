@@ -37,8 +37,8 @@ std::string JoinedLabels(const CFileItem& variant, std::string_view except)
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(variant)};
   const VariantLabels labels{LabelsOf(variant)};
   std::vector<std::string> shown;
-  for (const std::string_view type :
-       CMediaPath::VariantLabelTypesOf(reference ? CMediaPath::SectionOf(reference->type) : ""))
+  for (const std::string_view type : CMediaPath::SubtypesOf(
+           reference ? CMediaPath::SectionOf(reference->type) : "", Facet::VARIANT))
   {
     if (const auto label{labels.find(type)}; type != except && label != labels.end())
       shown.push_back(label->second);

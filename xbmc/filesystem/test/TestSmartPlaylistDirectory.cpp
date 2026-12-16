@@ -454,8 +454,8 @@ TEST_F(TestSmartPlaylistDirectoryBackends, GroupsAreMergedByNameAndLeadToTheirCo
   ASSERT_TRUE(XFILE::CSmartPlaylistDirectory::GetDirectory(
       Playlist("movies", R"(,"group":{"type":"genres"})"), items));
   EXPECT_EQ((std::vector<std::string>{"Drama"}), SortedLabels(items));
-  EXPECT_EQ("media://movies/genres/Drama/", items[0]->GetPath());
-  EXPECT_EQ(MEDIA::TYPE::GENRE, m_remote->requests[0].kind.type);
+  EXPECT_EQ("media://movies/category/genre/Drama/", items[0]->GetPath());
+  EXPECT_EQ((LIBRARIES::Kind{LIBRARIES::Facet::CATEGORY, "genre"}), m_remote->requests[0].kind);
 }
 
 TEST_F(TestSmartPlaylistDirectoryBackends, VersionsAreTheEditionsOfVariants)
