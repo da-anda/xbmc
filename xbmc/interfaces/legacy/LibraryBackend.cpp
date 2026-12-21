@@ -399,6 +399,20 @@ Reference::Reference(const String& type, const String& id, const String& subtype
 
 Reference::~Reference() = default;
 
+Properties Reference::getExternalIds() const
+{
+  Properties ids;
+  for (const auto& [type, id] : m_externalIds)
+    ids.emplace(type, id);
+  return ids;
+}
+
+void Reference::SetMergedValue(String value, const KODI::MEDIA::ExternalIds& externalIds)
+{
+  m_value = std::move(value);
+  m_externalIds = externalIds;
+}
+
 Sort::Sort(const String& field, bool descending) : m_field(field), m_descending(descending)
 {
 }
@@ -770,8 +784,14 @@ Reference* ListRequest::getParent() const
   if (!m_request.parent)
     return nullptr;
   const KODI::LIBRARIES::Kind& kind{m_request.parent->kind};
-  return new Reference(KODI::LIBRARIES::CMediaPath::NameOfKind(kind),
-                       m_request.parent->reference.id, kind.subtype);
+  const KODI::MEDIA::ItemReference& reference{m_request.parent->reference};
+  // A category value merged from several backends is named by its text, not by an id of this one
+  const bool merged{kind.facet == KODI::LIBRARIES::Facet::CATEGORY && reference.backend.empty()};
+  auto* parent{new Reference(KODI::LIBRARIES::CMediaPath::NameOfKind(kind),
+                             merged ? String{} : reference.id, kind.subtype)};
+  if (merged)
+    parent->SetMergedValue(reference.id, m_request.parent->externalIds);
+  return parent;
 }
 
 String ListRequest::getQuery() const

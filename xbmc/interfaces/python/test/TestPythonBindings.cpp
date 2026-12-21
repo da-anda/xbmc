@@ -911,4 +911,16 @@ TEST(TestLibraryBackendBinding, ACategoryListingIsAnsweredWithValues)
   EXPECT_EQ("category", parent->getType());
   EXPECT_EQ("genre", parent->getCategoryType());
   EXPECT_EQ("g18", parent->getId());
+  EXPECT_EQ("", parent->getValue()) << "the backend's own value, by its id";
+
+  request.parent =
+      KODI::LIBRARIES::Node{{"", KODI::MEDIA::TYPE::NONE, "Drama"},
+                            KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::CATEGORY, "genre"},
+                            {{"tmdb", "18"}}};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> ofMerged(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Reference> merged(ofMerged->getParent());
+  EXPECT_EQ("", merged->getId()) << "a value of several backends has no id of this one";
+  EXPECT_EQ("Drama", merged->getValue());
+  EXPECT_EQ("18", merged->getExternalIds().at("tmdb"));
 }
