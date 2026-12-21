@@ -63,6 +63,25 @@ constexpr std::array<CategoryTypeInfo, 7> CATEGORY_TYPES{{
     {CATEGORY::THEME, 21895, "themes"}, // Themes
 }};
 
+//! The option of a combined path naming an external id of its value, "<id type>:<id>", once per id
+constexpr std::string_view ID_OPTION{"id"};
+
+//! The external ids a path's options name, each "id=<id type>:<id>"
+MEDIA::ExternalIds ExternalIdsOfOptions(std::string_view options)
+{
+  MEDIA::ExternalIds ids;
+  for (const std::string& option : StringUtils::Split(std::string{options}, '&'))
+  {
+    const size_t equals{option.find('=')};
+    if (equals == std::string::npos || option.substr(0, equals) != ID_OPTION)
+      continue;
+    const std::string value{CURL::Decode(option.substr(equals + 1))};
+    if (const size_t colon{value.find(':')}; colon != std::string::npos && colon > 0)
+      ids.emplace(value.substr(0, colon), value.substr(colon + 1));
+  }
+  return ids;
+}
+
 constexpr std::string_view VIEWS{"views"};
 constexpr std::string_view ART{"art"};
 
@@ -245,6 +264,7 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
     CVariant filter;
     if (CUrlOptions{std::string{path.substr(options)}}.GetOption("filter", filter))
       result.m_filter = filter.asString();
+    result.m_externalIds = ExternalIdsOfOptions(path.substr(options + 1));
     path = path.substr(0, options);
   }
 
@@ -544,9 +564,7 @@ std::string CMediaPath::ToString() const
     {
       path += NodeSegments();
     }
-    if (!m_filter.empty())
-      path += "?filter=" + CURL::Encode(m_filter);
-    return path;
+    return path + Options();
   }
 
   path += std::string{BACKENDS} + "/";
@@ -590,9 +608,17 @@ std::string CMediaPath::ToString() const
       break;
   }
 
+  return path + Options();
+}
+
+std::string CMediaPath::Options() const
+{
+  std::vector<std::string> options;
   if (!m_filter.empty())
-    path += "?filter=" + CURL::Encode(m_filter);
-  return path;
+    options.push_back("filter=" + CURL::Encode(m_filter));
+  for (const auto& [type, id] : m_externalIds)
+    options.push_back(std::string{ID_OPTION} + "=" + CURL::Encode(type + ":" + id));
+  return options.empty() ? std::string{} : "?" + StringUtils::Join(options, "&");
 }
 
 std::string CMediaPath::NodeSegments() const
@@ -609,9 +635,11 @@ std::string CMediaPath::NodeSegments() const
   return segments;
 }
 
-std::string CMediaPath::ValuePath(std::string_view value) const
+std::string CMediaPath::ValuePath(std::string_view value,
+                                  const MEDIA::ExternalIds& externalIds) const
 {
   CMediaPath child{*this};
+  child.m_externalIds = externalIds;
   const SectionInfo* section{FindSection(m_section)};
   const NodeInfo* node{section ? FindNode(*section, m_node) : nullptr};
   if (node && node->facet == Facet::ROLE)
@@ -719,6 +747,10 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
   request.kind = Kind{items};
   request.of = items;
   request.parent = Node{{m_backend, node->type, m_id}, nodeKind};
+  // A combined category value names its external ids, by which the backends that know one of their
+  // types find their own value
+  if (node->facet == Facet::CATEGORY)
+    request.parent->externalIds = m_externalIds;
   // The variants with a label, each in place of its item
   if (node->facet == Facet::VARIANT)
     request.details = {Detail::VARIANTS};
