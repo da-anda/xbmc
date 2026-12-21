@@ -65,11 +65,24 @@ public:
   //! Of a category value ("category"), its type, such as "genre"; the id is the backend's id of
   //! the value, or its text if it gave none
   String getCategoryType() const { return m_type == "category" ? m_subtype : String{}; }
+  /*!
+   * Of a category value merged from several backends, its text; the id is empty then. The backend
+   * finds its own value by an external id of a type it knows (getExternalIds()), else by the text.
+   */
+  String getValue() const { return m_value; }
+  //! Of a category value merged from several backends, its external ids, such as {"tmdb": "878"}
+  Properties getExternalIds() const;
+
+#ifndef SWIG
+  void SetMergedValue(String value, const KODI::MEDIA::ExternalIds& externalIds);
+#endif
 
 private:
   String m_type;
   String m_id;
   String m_subtype;
+  String m_value;
+  KODI::MEDIA::ExternalIds m_externalIds;
 };
 
 /*!
