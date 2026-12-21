@@ -303,6 +303,20 @@ public:
    * content type doesn't carry is left out.
    */
   void addCategory(const Category* category);
+  /*!
+   * Whether the item has extras, such as trailers, or related items, such as a sequel, with every
+   * listing; Kodi then offers to list them (ListRequest.getRelation()).
+   */
+  void setHasExtras(bool hasExtras);
+  void setHasRelated(bool hasRelated);
+  /*!
+   * Of an item answering a listing of extras or related items, its related type, named from the
+   * item the listing is of: an owned type ("extra", "trailer") for an extra, which is an item of
+   * the type "extra" or "extrafolder"; another type ("sequel", "prequel", "soundtrack",
+   * "soundtrackof", "spinoff", "spunofffrom") for a related item. The position orders the extras;
+   * -1 for none. An item of another type or a type of the other relation is left out.
+   */
+  void setRelatedType(const String& type, int position = -1);
   xbmc::InfoTagVideo* getVideoInfoTag();
   xbmc::InfoTagMusic* getMusicInfoTag();
 
@@ -336,9 +350,18 @@ public:
 
   /*!
    * What is listed: a media type name, "person", "year", "role", "variant" (variant labels),
-   * "category" (the values of a category type, getCategoryType()) or "tag"
+   * "category" (the values of a category type, getCategoryType()) or "tag". "extra" for extras,
+   * whose answers are extras and extras folders; empty for related items, which can be of any type
    */
   String getKind() const;
+  /*!
+   * "extra" for the extras of the parent, "related" for its related items, each answered with
+   * Item.setRelatedType(); empty for a listing of the parent's children
+   */
+  String getRelation() const;
+  //! Of a listing of extras or related items, the related type asked for, such as "trailer";
+  //! empty for any
+  String getRelatedType() const;
   /*!
    * For people, the role they are listed in, a lowercase identifier ("actor", "director",
    * "artist", "albumartist", "composer", ...); empty for any role. The people of music are its
