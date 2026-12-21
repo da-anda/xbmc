@@ -167,10 +167,11 @@ public:
   std::string ToString() const;
 
   /*!
-   * \brief The path of a value of this node, such as a genre of the genres. It keeps the node's
+   * \brief The path of a value of this node, such as a genre of the genres, with the external ids of
+   * a combined category value. It keeps the node's
    * filter: the items of the value are narrowed as the node's values are.
    */
-  std::string ValuePath(std::string_view value) const;
+  std::string ValuePath(std::string_view value, const MEDIA::ExternalIds& externalIds = {}) const;
 
   //! \brief This path of another backend, such as the listing of one backend's person.
   CMediaPath WithBackend(std::string_view backend) const;
@@ -207,6 +208,8 @@ public:
   //! The id of the variant of an item the path is the identity path of; empty for the item
   const std::string& GetVariant() const { return m_variant; }
   const std::string& GetFilter() const { return m_filter; }
+  //! Of a combined category value, its external ids
+  const MEDIA::ExternalIds& GetExternalIds() const { return m_externalIds; }
   void SetFilter(std::string filter) { m_filter = std::move(filter); }
 
   /*!
@@ -284,6 +287,8 @@ private:
   bool ParseSection(const std::vector<std::string>& segments, size_t first);
   //! The segments of a node of a section, with what is below it
   std::string NodeSegments() const;
+  //! The URL options: the filter, the external ids of a combined value
+  std::string Options() const;
 
   Level m_level{Level::ROOT};
   std::string m_backend;
@@ -294,6 +299,8 @@ private:
   std::string m_artType;
   std::string m_artFolder;
   std::string m_filter;
+  //! Of a combined category value, its external ids
+  MEDIA::ExternalIds m_externalIds;
   std::string m_within;
   bool m_variants{false};
   std::string m_variant;

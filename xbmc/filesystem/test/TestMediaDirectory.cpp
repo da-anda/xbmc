@@ -470,12 +470,29 @@ TEST_F(TestMediaDirectory, ACombinedValueListsWhatEveryBackendHasOfIt)
   Listed(MEDIA::TYPE::MOVIE, "m1");
 
   CFileItemList items;
-  ASSERT_TRUE(List("media://movies/category/genre/Drama/", items));
+  ASSERT_TRUE(List("media://movies/category/genre/Drama/?id=tmdb%3a18", items));
   ASSERT_EQ(1u, m_backend->requests.size());
-  EXPECT_FALSE(m_backend->requests[0].parent);
-  ASSERT_TRUE(m_backend->queries[0]);
+  ASSERT_TRUE(m_backend->requests[0].parent);
+  EXPECT_EQ("Drama", m_backend->requests[0].parent->reference.id);
+  EXPECT_EQ((MEDIA::ExternalIds{{"tmdb", "18"}}), m_backend->requests[0].parent->externalIds);
   EXPECT_EQ((std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/movie/m1"}),
             Paths(items));
+}
+
+TEST_F(TestMediaDirectory, ACombinedCategoryValueNamesItsExternalId)
+{
+  const auto drama{Listed(MEDIA::TYPE::NONE, "g18")};
+  drama->SetLabel("Drama");
+  MEDIA::SetExternalIds(*drama, {{"tmdb", "18"}, {"imdb", "x"}});
+  Listed(MEDIA::TYPE::NONE, "Comedy");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://movies/category/genre/", items));
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://movies/category/genre/Drama/?id=imdb%3ax&id=tmdb%3a18",
+                                "media://movies/category/genre/Comedy/"}),
+      Paths(items))
+      << "with every external id; one without stays by its text";
 }
 
 TEST_F(TestMediaDirectory, AValueNamesItsListing)

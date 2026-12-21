@@ -120,9 +120,12 @@ struct Kind
 //! \brief A node of a backend's tree: the item it is, and what kind of node it is.
 struct Node
 {
-  //! The backend and the id; the id of a year is the year
+  //! The backend and the id; the id of a year is the year. A combined value has no backend; its id
+  //! is its text.
   MEDIA::ItemReference reference;
   Kind kind{};
+  //! Of a combined category value, the external ids it was merged by
+  MEDIA::ExternalIds externalIds{};
 
   bool operator==(const Node&) const = default;
 };

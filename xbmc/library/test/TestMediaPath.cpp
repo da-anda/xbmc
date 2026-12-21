@@ -558,3 +558,25 @@ TEST(TestMediaPath, TagsAreValuesOfTheirOwnFacet)
   ASSERT_TRUE(tagged);
   EXPECT_EQ((Node{{"", NONE, "Favourites"}, Kind{Facet::TAG}}), tagged->parent);
 }
+
+TEST(TestMediaPath, ACombinedCategoryValueNamesItsExternalIds)
+{
+  const std::string path{
+      "media://movies/category/genre/Science%20Fiction/?id=imdb%3ain0000134&id=tmdb%3a878"};
+  const CMediaPath value{Parsed(path)};
+  EXPECT_EQ("Science Fiction", value.GetId());
+  EXPECT_EQ((MEDIA::ExternalIds{{"imdb", "in0000134"}, {"tmdb", "878"}}), value.GetExternalIds());
+  EXPECT_EQ(path, value.ToString());
+
+  const std::optional<ListRequest> request{value.ToRequest()};
+  ASSERT_TRUE(request);
+  ASSERT_TRUE(request->parent);
+  EXPECT_EQ("Science Fiction", request->parent->reference.id);
+  EXPECT_EQ(value.GetExternalIds(), request->parent->externalIds);
+
+  CMediaPath genres{Parsed("media://movies/category/genre/")};
+  genres.SetFilter(R"({"type":"movies"})");
+  EXPECT_EQ(
+      "media://movies/category/genre/Drama/?filter=%7b%22type%22%3a%22movies%22%7d&id=tmdb%3a18",
+      genres.ValuePath("Drama", {{"tmdb", "18"}}));
+}

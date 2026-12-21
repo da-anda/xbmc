@@ -23,15 +23,12 @@
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
-#include "media/LibraryQuery.h"
-#include "media/LibraryQueryType.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
 #include "profiles/ProfileManager.h"
 #include "settings/SettingsComponent.h"
 #include "utils/ArtTypes.h"
 #include "utils/StringUtils.h"
-#include "utils/Variant.h"
 #include "utils/log.h"
 #include "video/VideoInfoTag.h"
 #include "video/VideoUtils.h"
@@ -50,20 +47,6 @@ namespace
 std::string_view ContentTypeOf(const ListRequest& request)
 {
   return CMediaPath::SectionOf(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type);
-}
-
-//! The field of a library query a value of a kind is given in; empty if there is none
-std::string FieldOf(const Kind& kind)
-{
-  if (kind.facet == Facet::YEAR)
-    return "year";
-  if (kind.facet == Facet::ROLE)
-    return "role";
-  if (kind.facet == Facet::TAG)
-    return "tag";
-  if (kind.facet == Facet::CATEGORY)
-    return std::string{CMediaPath::QueryFieldOfCategory(kind.subtype)};
-  return {};
 }
 
 //! Adds the page \p sorting asks for of \p listed to \p items, sorting \p listed first if \p sort
@@ -120,38 +103,6 @@ bool ListWithin(ILibraryBackend& backend, const ListRequest& request, CFileItemL
   return true;
 }
 
-/*!
- * The request's query with a rule for the value its parent is, such as a genre's name or a year.
- * Nullopt if the value's kind can't be given in a query.
- */
-std::optional<MEDIA::CLibraryQuery> QueryWithValue(const ListRequest& request)
-{
-  const std::string field{FieldOf(request.parent->kind)};
-  const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
-  if (field.empty() || !type)
-    return std::nullopt;
-
-  CVariant json{CVariant::VariantTypeObject};
-  if (request.query)
-    request.query->Save(json);
-  json["type"] = std::string{MEDIA::LIBRARY_QUERY::NameOf(*type)};
-  CVariant rule{CVariant::VariantTypeObject};
-  rule["field"] = field;
-  rule["operator"] = "is";
-  rule["value"] = CVariant{CVariant::VariantTypeArray};
-  rule["value"].push_back(request.parent->reference.id);
-  CVariant rules{CVariant::VariantTypeObject};
-  rules["and"] = CVariant{CVariant::VariantTypeArray};
-  if (json.isMember("rules"))
-    rules["and"].push_back(json["rules"]);
-  rules["and"].push_back(rule);
-  json["rules"] = rules;
-
-  MEDIA::CLibraryQuery query;
-  if (!query.Load(json))
-    return std::nullopt;
-  return query;
-}
 } // namespace
 
 CLibraryManager::CLibraryManager() : m_reports(std::make_shared<CLibraryChanges>(*this))
@@ -255,6 +206,30 @@ bool CLibraryManager::IsLocalOnly(std::string_view contentType) const
       { return !MEDIA::IsLocalLibrary(backend->GetId()) && backend->Serves(contentType); });
 }
 
+namespace
+{
+//! The keys a value is merged by: its external ids, if it is a category value, and its text
+std::vector<std::string> MergeKeysOf(const CFileItem& item, const Kind& kind)
+{
+  std::vector<std::string> keys;
+  if (kind.facet == Facet::CATEGORY)
+  {
+    for (const auto& [type, id] : MEDIA::ExternalIdsOf(item))
+      keys.push_back(type + ":" + id);
+  }
+  keys.push_back("text:" + StringUtils::ToLower(item.GetLabel()));
+  return keys;
+}
+
+//! Adds the external ids of a value merged into another to it, so its path names them all
+void AddExternalIds(CFileItem& into, const CFileItem& merged)
+{
+  MEDIA::ExternalIds ids{MEDIA::ExternalIdsOf(into)};
+  ids.merge(MEDIA::ExternalIdsOf(merged));
+  MEDIA::SetExternalIds(into, ids);
+}
+} // namespace
+
 bool CLibraryManager::MergesByName(const Kind& kind)
 {
   // Nodes with an identity and people need an external id to be matched by
@@ -263,20 +238,9 @@ bool CLibraryManager::MergesByName(const Kind& kind)
 
 bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) const
 {
+  // A value merged across backends is asked of each as the parent, by its text and the external ids
+  // it was merged by
   ListRequest each{request};
-  std::optional<MEDIA::CLibraryQuery> narrowed;
-  // A value merged across backends is asked of each as a rule of the query where a field names it,
-  // such as a genre; other values, such as a variant label, by themselves as the parent: merged by
-  // value, they are the same in every backend
-  if (request.parent && request.parent->reference.backend.empty() &&
-      !FieldOf(request.parent->kind).empty())
-  {
-    narrowed = QueryWithValue(request);
-    if (!narrowed)
-      return false;
-    each.query = &*narrowed;
-    each.parent.reset();
-  }
   // Every backend lists the first items up to the page's end; the page is cut from the merge
   each.sorting.limitStart = 0;
 
@@ -305,11 +269,25 @@ bool CLibraryManager::List(const ListRequest& request, CFileItemList& items) con
         merged.Add(item);
         continue;
       }
-      const auto [found, added]{named.try_emplace(StringUtils::ToLower(item->GetLabel()), item)};
-      if (added)
-        merged.Add(item);
-      else
-        AddTotal(*found->second, *item);
+      // The same value by an external id both have, else by its text
+      const std::vector<std::string> keys{MergeKeysOf(*item, request.kind)};
+      const auto found{std::ranges::find_if(keys, [&named](const std::string& key)
+                                            { return named.contains(key); })};
+      if (found != keys.end())
+      {
+        const std::shared_ptr<CFileItem>& into{named.at(*found)};
+        AddTotal(*into, *item);
+        if (request.kind.facet == Facet::CATEGORY)
+        {
+          AddExternalIds(*into, *item);
+          for (const std::string& key : keys)
+            named.try_emplace(key, into);
+        }
+        continue;
+      }
+      merged.Add(item);
+      for (const std::string& key : keys)
+        named.try_emplace(key, item);
     }
   }
 

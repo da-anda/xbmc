@@ -384,7 +384,12 @@ bool SetCombinedPath(CFileItem& item, const CMediaPath& path, const LIBRARIES::K
   {
     item.SetDynPath({});
     item.SetFolder(true);
-    item = CFileItem{item, path.ValuePath(item.GetLabel())};
+    // A category value by its text and its external ids, by which backends naming it differently
+    // find it
+    item =
+        CFileItem{item, path.ValuePath(item.GetLabel(), listed.facet == LIBRARIES::Facet::CATEGORY
+                                                            ? MEDIA::ExternalIdsOf(item)
+                                                            : MEDIA::ExternalIds{})};
     ShowAsVariantLabel(item, listed, path.GetSection());
     return true;
   }

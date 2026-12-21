@@ -338,26 +338,50 @@ TEST(TestLibraryManager, MergesValuesByName)
   EXPECT_EQ(2, actors.Size());
 }
 
-TEST(TestLibraryManager, AValueNarrowsEachBackendsListing)
+TEST(TestLibraryManager, ACombinedValueIsAskedOfEachBackendAsTheParent)
 {
   CLibraryManager manager;
   const auto backend{std::make_shared<CFakeLibraryBackend>("provider/1")};
   backend->labels = {"Movie"};
   manager.Register(backend);
 
-  const ListRequest request{
-      .kind = MEDIA::TYPE::MOVIE,
-      .of = MEDIA::TYPE::MOVIE,
-      .parent = Node{{"", MEDIA::TYPE::NONE, "Drama"}, Kind{Facet::CATEGORY, "genre"}}};
+  const Node drama{
+      {"", MEDIA::TYPE::NONE, "Drama"}, Kind{Facet::CATEGORY, "genre"}, {{"tmdb", "18"}}};
+  const ListRequest request{.kind = MEDIA::TYPE::MOVIE, .of = MEDIA::TYPE::MOVIE, .parent = drama};
   CFileItemList items;
   ASSERT_TRUE(manager.List(request, items));
   ASSERT_EQ(1u, backend->requests.size());
-  EXPECT_FALSE(backend->requests[0].parent);
-  ASSERT_TRUE(backend->queries[0]);
-  std::string json;
-  ASSERT_TRUE(backend->queries[0]->SaveAsJson(json));
-  EXPECT_NE(std::string::npos, json.find(R"("field":"genre")")) << json;
-  EXPECT_NE(std::string::npos, json.find("Drama")) << json;
+  EXPECT_EQ(drama, backend->requests[0].parent) << "by its text and its external ids";
+}
+
+TEST(TestLibraryManager, CategoryValuesMergeByAnExternalIdBothHave)
+{
+  CLibraryManager manager;
+  std::vector<std::shared_ptr<CFakeLibraryBackend>> backends;
+  for (const char* id : {"provider/1", "provider/2", "provider/3"})
+  {
+    backends.push_back(std::make_shared<CFakeLibraryBackend>(id));
+    manager.Register(backends.back());
+  }
+  const auto value{[](const char* backend, const char* label, MEDIA::ExternalIds ids)
+                   {
+                     auto item{std::make_shared<CFileItem>(label)};
+                     MEDIA::SetReference(*item, {backend, MEDIA::TYPE::NONE, label});
+                     MEDIA::SetExternalIds(*item, ids);
+                     return item;
+                   }};
+  backends[0]->listed = {value("provider/1", "Science Fiction", {{"tmdb", "878"}})};
+  backends[1]->listed = {value("provider/2", "Sci-Fi", {{"imdb", "in0000134"}, {"tmdb", "878"}})};
+  backends[2]->listed = {value("provider/3", "SF", {{"imdb", "in0000134"}})};
+
+  CFileItemList merged;
+  ASSERT_TRUE(
+      manager.List({.kind = Kind{Facet::CATEGORY, "genre"}, .of = MEDIA::TYPE::MOVIE}, merged));
+  ASSERT_EQ(1, merged.Size()) << "by any external id two of them share";
+  EXPECT_EQ("Science Fiction", merged[0]->GetLabel());
+  EXPECT_EQ((MEDIA::ExternalIds{{"imdb", "in0000134"}, {"tmdb", "878"}}),
+            MEDIA::ExternalIdsOf(*merged[0]))
+      << "with the ids of every member";
 }
 
 TEST(TestLibraryManager, AsksOnlyTheBackendsOfTheSection)

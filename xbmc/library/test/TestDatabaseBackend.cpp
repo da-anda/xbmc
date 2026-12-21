@@ -99,6 +99,27 @@ TEST(TestDatabaseBackend, ListsTheLibrary)
   EXPECT_EQ((std::vector<std::string>{"Movie one", "Movie two"}), labels);
 }
 
+TEST(TestDatabaseBackend, AValueAsTheParentNarrowsItsQuery)
+{
+  CTestLibrary library{"TestDatabaseBackendValue"};
+  for (const auto& [title, genre] :
+       {std::pair{"Movie one", "Drama"}, std::pair{"Movie two", "Comedy"}})
+  {
+    CVideoInfoTag tag{KODI::TEST::VideoTag(library.Video(),
+                                           std::string{"/videos/movies/"} + title + ".mkv", title)};
+    tag.m_genre = {genre};
+    ASSERT_GT(library.Video().SetDetailsForMovie(tag, ART::Artwork{}), 0);
+  }
+
+  CDatabaseBackend backend{CDatabaseBackend::Database::VIDEO};
+  ListRequest request{Request(Kind{MOVIE}, MOVIE)};
+  request.parent = Node{{"", NONE, "Drama"}, Kind{Facet::CATEGORY, "genre"}, {{"tmdb", "18"}}};
+  CFileItemList movies;
+  ASSERT_TRUE(backend.List(request, movies));
+  ASSERT_EQ(1, movies.Size()) << "by the text: the database keeps no ids of genres";
+  EXPECT_EQ("Movie one", movies[0]->GetLabel());
+}
+
 TEST(TestDatabaseBackend, GivesTheTotalsOfALimitedListingAndOfItsPeople)
 {
   CTestLibrary library{"TestDatabaseBackendTotals"};

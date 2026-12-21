@@ -74,6 +74,53 @@ std::set<MEDIA::Capability> AspectsOf(const ANNOUNCEMENT::EVENT::LIBRARY::Update
   return aspects;
 }
 
+//! The field of a library query a value of a kind is given in; empty if there is none
+std::string FieldOf(const Kind& kind)
+{
+  if (kind.facet == Facet::YEAR)
+    return "year";
+  if (kind.facet == Facet::ROLE)
+    return "role";
+  if (kind.facet == Facet::TAG)
+    return "tag";
+  if (kind.facet == Facet::CATEGORY)
+    return std::string{CMediaPath::QueryFieldOfCategory(kind.subtype)};
+  return {};
+}
+
+/*!
+ * The request's query with a rule for the value its parent is, such as a genre's name or a year.
+ * Nullopt if the value's kind can't be given in a query.
+ */
+std::optional<MEDIA::CLibraryQuery> QueryWithValue(const ListRequest& request)
+{
+  const std::string field{FieldOf(request.parent->kind)};
+  const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
+  if (field.empty() || !type)
+    return std::nullopt;
+
+  CVariant json{CVariant::VariantTypeObject};
+  if (request.query)
+    request.query->Save(json);
+  json["type"] = std::string{MEDIA::LIBRARY_QUERY::NameOf(*type)};
+  CVariant rule{CVariant::VariantTypeObject};
+  rule["field"] = field;
+  rule["operator"] = "is";
+  rule["value"] = CVariant{CVariant::VariantTypeArray};
+  rule["value"].push_back(request.parent->reference.id);
+  CVariant rules{CVariant::VariantTypeObject};
+  rules["and"] = CVariant{CVariant::VariantTypeArray};
+  if (json.isMember("rules"))
+    rules["and"].push_back(json["rules"]);
+  rules["and"].push_back(rule);
+  json["rules"] = rules;
+
+  MEDIA::CLibraryQuery query;
+  if (!query.Load(json))
+    return std::nullopt;
+  return query;
+}
+
 //! The group a listing of a kind of item is, or NONE for the items themselves
 std::optional<MEDIA::LIBRARY_QUERY::GROUP> GroupOf(const Kind& kind, MEDIA::TYPE of)
 {
@@ -388,6 +435,18 @@ std::optional<std::string> CDatabaseBackend::PathOf(const ListRequest& request)
 
 bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
 {
+  // A value as the parent, such as a genre by its text, is a rule of the database's query
+  if (request.parent && !FieldOf(request.parent->kind).empty())
+  {
+    const std::optional<MEDIA::CLibraryQuery> narrowed{QueryWithValue(request)};
+    if (!narrowed)
+      return false;
+    ListRequest asked{request};
+    asked.query = &*narrowed;
+    asked.parent.reset();
+    return List(asked, items);
+  }
+
   if (!Keeps(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type))
     return false;
 
