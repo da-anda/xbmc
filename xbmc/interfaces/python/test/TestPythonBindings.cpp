@@ -20,6 +20,7 @@
 #include "interfaces/legacy/Monitor.h"
 #include "interfaces/python/AddonPythonInvoker.h"
 #include "library/LibraryCategories.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
@@ -372,6 +373,11 @@ genre.setExternalIds({'tmdb': '18'})
 genre.setArt({'icon': 'http://server/drama.png'})
 item.addCategory(genre)
 assert genre.getType() == 'genre' and genre.getValue() == 'Drama'
+item.setHasExtras(True)
+item.setHasRelated(False)
+trailer = kodilibrary.Item('t1', 'extra')
+trailer.setRelatedType('trailer', 1)
+kodilibrary.Item('f1', 'extrafolder').setRelatedType('extra')
 assert kodilibrary.Source('s2').getKind() == 'file'
 assert kodilibrary.Source('s3', 'discimage').getKind() == 'discimage'
 
@@ -554,6 +560,59 @@ TEST(TestLibraryBackendBinding, ARequestOfVariantLabelsTellsTheirType)
   EXPECT_EQ("Director's Cut", parent->getId());
   EXPECT_EQ("edition", parent->getLabelType());
   EXPECT_EQ("", labelled->getLabelType());
+}
+
+TEST(TestLibraryBackendBinding, AListingOfExtrasIsAnsweredWithLinkedItems)
+{
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::EXTRA};
+  request.of = KODI::MEDIA::TYPE::EXTRA;
+  request.parent =
+      KODI::LIBRARIES::Node{{"library.backend.test/srv1", KODI::MEDIA::TYPE::MOVIE, "m1"},
+                            KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE}};
+  request.relation = KODI::LIBRARIES::Relation{true, "trailer"};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> call(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_EQ("extra", call->getKind());
+  EXPECT_EQ("extra", call->getRelation());
+  EXPECT_EQ("trailer", call->getRelatedType());
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Reference> parent(call->getParent());
+  EXPECT_EQ("movie", parent->getType());
+  EXPECT_EQ("m1", parent->getId());
+
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> trailer(
+      new XBMCAddon::kodilibrary::Item("t1", "extra"));
+  trailer->setRelatedType("trailer", 2);
+  call->addItem(trailer.get());
+  ASSERT_EQ(1u, call->GetItems().size());
+  const CFileItem& item{*call->GetItems()[0]};
+  EXPECT_EQ("trailer", KODI::LIBRARIES::RelatedTypeOf(item));
+  EXPECT_TRUE(item.HasVideoInfoTag()) << "an extra is shown as a video, whatever its media";
+
+  request.kind = KODI::LIBRARIES::Kind{};
+  request.of = KODI::MEDIA::TYPE::NONE;
+  request.relation = KODI::LIBRARIES::Relation{false};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> related(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_EQ("", related->getKind());
+  EXPECT_EQ("related", related->getRelation());
+  EXPECT_EQ("", related->getRelatedType());
+
+  request.relation.reset();
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> children(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_EQ("", children->getRelation());
+}
+
+TEST(TestLibraryBackendBinding, AnItemTellsWhetherItHasExtrasOrRelatedItems)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> movie(
+      new XBMCAddon::kodilibrary::Item("m1", "movie"));
+  movie->setHasExtras(true);
+  movie->setHasRelated(true);
+  const std::shared_ptr<CFileItem> item{movie->ToFileItem("library.backend.test/srv1")};
+  EXPECT_TRUE(KODI::LIBRARIES::HasExtras(*item));
+  EXPECT_TRUE(KODI::LIBRARIES::HasRelated(*item));
 }
 
 TEST(TestLibraryBackendBinding, APersonAsParentTellsTheRoleNarrowingItsItems)

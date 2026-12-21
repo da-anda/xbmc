@@ -17,6 +17,7 @@
 #include "library/AddonBackend.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
@@ -703,6 +704,21 @@ void Item::addCategory(const Category* category)
     m_categories.push_back(category->Get());
 }
 
+void Item::setHasExtras(bool hasExtras)
+{
+  KODI::LIBRARIES::SetHasExtras(*m_item, hasExtras);
+}
+
+void Item::setHasRelated(bool hasRelated)
+{
+  KODI::LIBRARIES::SetHasRelated(*m_item, hasRelated);
+}
+
+void Item::setRelatedType(const String& type, int position)
+{
+  KODI::LIBRARIES::SetRelatedType(*m_item, type, position);
+}
+
 xbmc::InfoTagVideo* Item::getVideoInfoTag()
 {
   return new xbmc::InfoTagVideo(m_item->GetVideoInfoTag(), true);
@@ -757,6 +773,18 @@ std::vector<String> ListRequest::getDetails() const
 String ListRequest::getKind() const
 {
   return KODI::LIBRARIES::CMediaPath::NameOfKind(m_request.kind);
+}
+
+String ListRequest::getRelation() const
+{
+  if (!m_request.relation)
+    return {};
+  return m_request.relation->owned ? "extra" : "related";
+}
+
+String ListRequest::getRelatedType() const
+{
+  return m_request.relation ? m_request.relation->type : String{};
 }
 
 String ListRequest::getRole() const
