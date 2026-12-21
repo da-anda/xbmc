@@ -155,4 +155,11 @@ struct CVideoShowExtras : CStaticContextMenuAction
   bool Execute(const std::shared_ptr<CFileItem>& item) const override;
 };
 
+struct CVideoShowRelated : CStaticContextMenuAction
+{
+  CVideoShowRelated() : CStaticContextMenuAction(40879) {} // Related
+  bool IsVisible(const CFileItem& item) const override;
+  bool Execute(const std::shared_ptr<CFileItem>& item) const override;
+};
+
 } // namespace CONTEXTMENU

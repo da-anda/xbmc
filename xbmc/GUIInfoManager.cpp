@@ -8264,8 +8264,9 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///       - <b>Tags</b>: add items to or remove them from a tag
 ///       - <b>VersionsList</b>: show the versions of a movie
 ///       - <b>VersionsManage</b>: manage the versions of a movie
-///       - <b>ExtrasList</b>: show the extras of a movie
+///       - <b>ExtrasList</b>: show the extras of an item
 ///       - <b>ExtrasManage</b>: manage the extras of a movie
+///       - <b>RelatedList</b>: show the related items of an item\, such as a movie's sequel
 ///       - <b>LinkTvShow</b>: link a movie to a TV show
 ///       - <b>ScanNewContent</b>: scan a TV show for new episodes
 ///     <p><hr>

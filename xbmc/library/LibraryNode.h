@@ -73,6 +73,17 @@ inline constexpr std::string_view STYLE{"style"};
 } // namespace CATEGORY
 
 /*!
+ * \brief Kodi's types of related links between items. An owned type makes the linked item an extra
+ * of the item, listed only through it.
+ */
+namespace RELATED
+{
+//! An extra nothing more specific fits
+inline constexpr std::string_view EXTRA{"extra"};
+inline constexpr std::string_view TRAILER{"trailer"};
+} // namespace RELATED
+
+/*!
  * \brief The kind of media a content type is, which decides where Kodi shows it (the video or the
  * music library), not how its items play. Pictures and games join with their content types.
  */
@@ -149,6 +160,17 @@ enum class Detail
   TOTAL,
 };
 
+//! \brief Which related links of an item a listing asks for.
+struct Relation
+{
+  //! The item's extras (the links of owned types), or its related items (the other links)
+  bool owned{false};
+  //! The related type of the links, such as "trailer"; empty for any
+  std::string type{};
+
+  bool operator==(const Relation&) const = default;
+};
+
 //! \brief What a listing asks a backend for.
 struct ListRequest
 {
@@ -158,6 +180,8 @@ struct ListRequest
   MEDIA::MediaType of{MEDIA::TYPE::NONE};
   //! The node whose children are listed, such as a TV show's seasons; nullopt for the top level
   std::optional<Node> parent{};
+  //! The parent's related links listed instead of its children, such as a movie's extras
+  std::optional<Relation> relation{};
   //! Whether the nodes of the kind anywhere within the parent are listed, such as a TV show's
   //! episodes, rather than its immediate children only
   bool recursive{false};

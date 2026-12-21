@@ -26769,3 +26769,52 @@ msgstr ""
 msgctxt "#40871"
 msgid "Releases"
 msgstr ""
+
+#. A related type and an item type: an extra of an item, such as a making-of
+#: xbmc/library/LibraryRelated.cpp
+#: xbmc/media/MediaType.cpp
+msgctxt "#40872"
+msgid "Extra"
+msgstr ""
+
+#. A related type: the item is the sequel of the item it is listed for
+#: xbmc/library/LibraryRelated.cpp
+msgctxt "#40873"
+msgid "Sequel"
+msgstr ""
+
+#. A related type: the item is the prequel of the item it is listed for
+#: xbmc/library/LibraryRelated.cpp
+msgctxt "#40874"
+msgid "Prequel"
+msgstr ""
+
+#. A related type: the item is the soundtrack of the item it is listed for
+#: xbmc/library/LibraryRelated.cpp
+msgctxt "#40875"
+msgid "Soundtrack"
+msgstr ""
+
+#. A related type: the item is what the item it is listed for is the soundtrack of
+#: xbmc/library/LibraryRelated.cpp
+msgctxt "#40876"
+msgid "Soundtrack of"
+msgstr ""
+
+#. A related type: the item is a spin-off of the item it is listed for
+#: xbmc/library/LibraryRelated.cpp
+msgctxt "#40877"
+msgid "Spin-off"
+msgstr ""
+
+#. A related type: the item is what the item it is listed for is a spin-off of
+#: xbmc/library/LibraryRelated.cpp
+msgctxt "#40878"
+msgid "Spin-off of"
+msgstr ""
+
+#. Context menu entry: the related items of an item, such as its sequel
+#: xbmc/video/ContextMenus.h
+msgctxt "#40879"
+msgid "Related"
+msgstr ""

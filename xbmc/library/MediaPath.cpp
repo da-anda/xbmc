@@ -9,6 +9,7 @@
 #include "MediaPath.h"
 
 #include "URL.h"
+#include "library/LibraryRelated.h"
 #include "utils/StringUtils.h"
 #include "utils/UrlOptions.h"
 #include "utils/Variant.h"
@@ -32,6 +33,9 @@ constexpr std::string_view PERSON_NODE{"person"};
 constexpr std::string_view ROLE_NODE{"role"};
 constexpr std::string_view CATEGORY_NODE{"category"};
 constexpr std::string_view TAG_NODE{"tag"};
+//! Below an item, its extras and its related items
+constexpr std::string_view EXTRA_SEGMENT{"extra"};
+constexpr std::string_view RELATED_SEGMENT{"related"};
 //! Below a person, the role narrowing its items
 constexpr std::string_view ROLE_SEGMENT{"role"};
 
@@ -306,6 +310,19 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
       result.m_within = segments[7];
       return result;
     }
+    if (segments.size() <= 8 && (segments[6] == EXTRA_SEGMENT || segments[6] == RELATED_SEGMENT))
+    {
+      const bool owned{segments[6] == EXTRA_SEGMENT};
+      result.m_relation = Relation{owned};
+      if (segments.size() == 7)
+        return result;
+      // Only the declared types of the relation
+      const RelatedTypeInfo* type{FindRelatedType(segments[7])};
+      if (!type || type->owned != owned)
+        return std::nullopt;
+      result.m_relation->type = segments[7];
+      return result;
+    }
     if (segments.size() <= 8 && segments[6] == VARIANT)
     {
       result.m_variants = true;
@@ -457,6 +474,16 @@ std::string CMediaPath::VariantPath(const MEDIA::ItemReference& item, std::strin
   return result;
 }
 
+std::string CMediaPath::RelatedPath(const MEDIA::ItemReference& item, const Relation& relation)
+{
+  CMediaPath path{OfBackend(item.backend)};
+  path.m_level = Level::ITEM;
+  path.m_type = MEDIA::NameOf(item.type);
+  path.m_id = item.id;
+  path.m_relation = relation;
+  return path.ToString();
+}
+
 std::string CMediaPath::ArtChoicesPath(const MEDIA::ItemReference& reference,
                                        std::string_view artType,
                                        std::string_view folder)
@@ -533,6 +560,8 @@ bool CMediaPath::HasIdentityPath(MEDIA::TYPE type)
     case ALBUM:
     case VIDEO_COLLECTION:
     case PERSON:
+    case EXTRA:
+    case EXTRA_FOLDER:
     case CUSTOM:
       return true;
     default:
@@ -554,6 +583,9 @@ MEDIA::TYPE CMediaPath::ChildTypeOf(MEDIA::TYPE type)
       return SONG;
     case VIDEO_COLLECTION:
       return MOVIE;
+    // Extras folders hold extras folders too, which the listing of extras takes
+    case EXTRA_FOLDER:
+      return EXTRA;
     default:
       return NONE;
   }
@@ -598,6 +630,12 @@ std::string CMediaPath::ToString() const
       path += std::string{ITEMS} + "/" + Encoded(m_type) + "/" + Encoded(m_id) + "/";
       if (!m_within.empty())
         path += std::string{WITHIN} + "/" + Encoded(m_within) + "/";
+      if (m_relation)
+      {
+        path += std::string{m_relation->owned ? EXTRA_SEGMENT : RELATED_SEGMENT} + "/";
+        if (!m_relation->type.empty())
+          path += Encoded(m_relation->type) + "/";
+      }
       if (m_variants)
       {
         path += std::string{VARIANT} + "/";
@@ -706,6 +744,16 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
       request.details = {Detail::VARIANTS, Detail::STREAM_DETAILS};
       return request;
     }
+    if (m_relation)
+    {
+      // Answers can be of any type: extras and extras folders, or items of any type
+      ListRequest request;
+      request.kind = m_relation->owned ? Kind{EXTRA} : Kind{};
+      request.of = request.kind.type;
+      request.parent = Node{{m_backend, type, m_id}, Kind{type}};
+      request.relation = m_relation;
+      return request;
+    }
     if (!m_within.empty())
     {
       const MEDIA::MediaType within{MEDIA::MediaType::Of(m_within)};
@@ -786,7 +834,9 @@ std::optional<ListingContext> CMediaPath::ToListingContext() const
   const MEDIA::TYPE of{request->of};
   context.section = of == ARTIST || of == ALBUM || of == SONG ? MEDIA::MediaSection::MUSIC
                                                               : MEDIA::MediaSection::VIDEO;
-  context.kind = NameOf(request->kind);
+  // Related items can be of any type
+  context.kind = request->relation && !request->relation->owned ? std::string{LISTING_KIND::RELATED}
+                                                                : NameOf(request->kind);
   if (request->parent)
     context.parent = NameOf(request->parent->kind);
   // The variants of an item are below it, of its type

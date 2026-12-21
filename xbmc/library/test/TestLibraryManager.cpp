@@ -10,6 +10,7 @@
 #include "FileItemList.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryPresentation.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
@@ -743,6 +744,79 @@ TEST(TestLibraryManager, AnswersTheLibrarysRulesBeforeAskingTheBackend)
   MEDIA::SetReference(drama, {"", MEDIA::TYPE::GENRE, "Drama"});
   EXPECT_FALSE(manager.Can(drama, MEDIA::Capability::USER_RATING, true))
       << "a value merged by name has no backend to store a change";
+}
+
+TEST(TestLibraryManager, AnItemListsItsExtrasAndRelatedItemsByItsHints)
+{
+  CLibraryManager manager;
+  manager.Register(std::make_shared<CFakeLibraryBackend>(std::string{FAKE}));
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+
+  EXPECT_FALSE(manager.Can(*movie, MEDIA::Capability::EXTRAS_LIST, true));
+  EXPECT_FALSE(manager.Can(*movie, MEDIA::Capability::RELATED_LIST, true));
+  SetHasExtras(*movie, true);
+  SetHasRelated(*movie, true);
+  EXPECT_TRUE(manager.Can(*movie, MEDIA::Capability::EXTRAS_LIST, false))
+      << "also for a locked profile";
+  EXPECT_TRUE(manager.Can(*movie, MEDIA::Capability::RELATED_LIST, false));
+  EXPECT_FALSE(manager.Can(*movie, MEDIA::Capability::EXTRAS_MANAGE, true))
+      << "managing extras stays with the local library";
+}
+
+TEST(TestLibraryManager, KeepsTheLinksOfTheRelationAskedFor)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  const auto related =
+      [](MEDIA::TYPE type, const std::string& id, const std::string& relatedType, int position = -1)
+  {
+    auto item{Listed(type, id)};
+    SetRelatedType(*item, relatedType, position);
+    return item;
+  };
+  backend->listed = {
+      related(MEDIA::TYPE::EXTRA, "making of", "extra"),
+      related(MEDIA::TYPE::EXTRA, "trailer", "trailer", 2),
+      related(MEDIA::TYPE::EXTRA_FOLDER, "behind the scenes", "extra", 1),
+      related(MEDIA::TYPE::MOVIE, "insurrection", "sequel"),
+      related(MEDIA::TYPE::MOVIE, "a movie as an extra", "extra"),
+      related(MEDIA::TYPE::EXTRA, "an extra as a sequel", "sequel"),
+      related(MEDIA::TYPE::EXTRA, "undeclared", "x-teaser"),
+      Listed(MEDIA::TYPE::MOVIE, "m1"),
+  };
+  manager.Register(backend);
+  const auto labels = [](const CFileItemList& items)
+  {
+    std::vector<std::string> result;
+    for (const auto& item : items)
+      result.push_back(item->GetLabel());
+    return result;
+  };
+  ListRequest request;
+  request.kind = Kind{MEDIA::TYPE::EXTRA};
+  request.of = MEDIA::TYPE::EXTRA;
+  request.parent = Node{{std::string{FAKE}, MEDIA::TYPE::MOVIE, "m1"}, Kind{MEDIA::TYPE::MOVIE}};
+
+  request.relation = Relation{true};
+  CFileItemList extras;
+  ASSERT_TRUE(manager.ListFrom(*backend, request, extras));
+  EXPECT_EQ((std::vector<std::string>{"behind the scenes", "trailer", "making of"}), labels(extras))
+      << "the extras and extras folders by their position, those without one last";
+  EXPECT_EQ(request.relation, backend->requests.back().relation)
+      << "the backend is asked for the relation";
+
+  request.relation = Relation{true, "trailer"};
+  CFileItemList trailers;
+  ASSERT_TRUE(manager.ListFrom(*backend, request, trailers));
+  EXPECT_EQ(std::vector<std::string>{"trailer"}, labels(trailers));
+
+  request.kind = Kind{};
+  request.of = MEDIA::TYPE::NONE;
+  request.relation = Relation{false};
+  CFileItemList others;
+  ASSERT_TRUE(manager.ListFrom(*backend, request, others));
+  EXPECT_EQ(std::vector<std::string>{"insurrection"}, labels(others))
+      << "an extra is no related item, and a related item no extra";
 }
 
 TEST(TestLibraryManager, AWriteItDoesntAllowNeverReachesTheBackend)

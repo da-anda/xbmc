@@ -17,6 +17,7 @@
 #include "library/ILibraryBackend.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryPresentation.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/ListingCache.h"
@@ -321,12 +322,16 @@ void ClearPlayState(CFileItem& item)
   }
 }
 
-//! How many types hold a type above it at most: 0 for a TV show, 2 for an episode
+//! How many types hold a type above it at most: 0 for a TV show, 2 for an episode. A type holding
+//! its own, as extras folders do, counts once.
 int DepthOf(MEDIA::TYPE type)
 {
   int depth{0};
   for (const MEDIA::TYPE parent : MEDIA::ParentsOf(type))
-    depth = std::max(depth, DepthOf(parent) + 1);
+  {
+    if (parent != type)
+      depth = std::max(depth, DepthOf(parent) + 1);
+  }
   return depth;
 }
 
@@ -483,6 +488,8 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
   }
   if (request.details.contains(Detail::VARIANTS))
     ListVariantsInPlace(items);
+  if (request.relation)
+    KeepRelated(items, *request.relation);
   // The local library lists its items of a version type itself
   if (!MEDIA::IsLocalLibrary(backend.GetId()))
   {
@@ -613,7 +620,8 @@ bool CLibraryManager::Allows(const CFileItem& item,
     return false;
   //! @todo Play state is stored in the locked database, so a read-only profile can't keep its
   //! own watched state or resume points.
-  if (!userCanWrite && capability != VERSIONS_LIST && capability != EXTRAS_LIST)
+  if (!userCanWrite && capability != VERSIONS_LIST && capability != EXTRAS_LIST &&
+      capability != RELATED_LIST)
     return false;
 
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
@@ -621,6 +629,10 @@ bool CLibraryManager::Allows(const CFileItem& item,
     return MEDIA::CanLocally(item, capability);
   if (capability == VERSIONS_LIST)
     return HasVariants(item);
+  if (capability == EXTRAS_LIST)
+    return HasExtras(item);
+  if (capability == RELATED_LIST)
+    return HasRelated(item);
   // A value merged by name has no backend to store a change
   const auto backend{GetBackend(reference->backend)};
   return backend && backend->Can(item, capability);

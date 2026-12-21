@@ -13,6 +13,7 @@
 #include "filesystem/File.h"
 #include "filesystem/MediaDirectory.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "library/PlaybackOption.h"
@@ -208,6 +209,41 @@ TEST_F(TestMediaDirectory, DrillingIntoAnItemListsItsChildren)
   EXPECT_EQ(
       (std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/season/se1/"}),
       Paths(items));
+}
+
+TEST_F(TestMediaDirectory, AnItemsExtrasLeadToTheirIdentityPaths)
+{
+  LIBRARIES::SetRelatedType(*Listed(MEDIA::TYPE::EXTRA, "x1"), "trailer", 1);
+  LIBRARIES::SetRelatedType(*Listed(MEDIA::TYPE::EXTRA_FOLDER, "f1"), "extra", 0);
+  Listed(MEDIA::TYPE::MOVIE, "m1")->SetLabel("Backend Movie");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/movie/m1/extra/", items));
+  EXPECT_EQ("Backend Movie", items.GetLabel()) << "named after the item";
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/extrafolder/f1/",
+                                "media://backends/library.backend.fake/srv1/items/extra/x1"}),
+      Paths(items));
+  EXPECT_TRUE(items[0]->IsFolder());
+  EXPECT_FALSE(items[1]->IsFolder());
+}
+
+TEST_F(TestMediaDirectory, AnExtrasFolderListsItsExtrasAndFolders)
+{
+  Listed(MEDIA::TYPE::EXTRA, "x1");
+  Listed(MEDIA::TYPE::EXTRA_FOLDER, "f2");
+  Listed(MEDIA::TYPE::EXTRA_FOLDER, "f1")->SetLabel("Behind the Scenes");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/extrafolder/f1/", items));
+  EXPECT_EQ("Behind the Scenes", items.GetLabel());
+  EXPECT_EQ((MEDIA::ItemReference{BACKEND, MEDIA::TYPE::EXTRA_FOLDER, "f1"}),
+            m_backend->requests.back().parent->reference);
+  EXPECT_EQ((std::vector<std::string>{
+                "media://backends/library.backend.fake/srv1/items/extra/x1",
+                "media://backends/library.backend.fake/srv1/items/extrafolder/f2/",
+                "media://backends/library.backend.fake/srv1/items/extrafolder/f1/"}),
+            Paths(items));
 }
 
 TEST_F(TestMediaDirectory, AnItemsChildrenAreNamedAfterTheItem)

@@ -36,7 +36,7 @@ struct MediaTypeInfo
 };
 
 // clang-format off
-constexpr std::array<MediaTypeInfo, 20> MEDIA_TYPES{{
+constexpr std::array<MediaTypeInfo, 22> MEDIA_TYPES{{
     {TYPE::MUSIC,            "music",        "music",                true,    249},
     {TYPE::ARTIST,           "artist",       CONTENT::ARTISTS,       true,    557},
     {TYPE::ALBUM,            "album",        CONTENT::ALBUMS,        true,    558},
@@ -57,6 +57,8 @@ constexpr std::array<MediaTypeInfo, 20> MEDIA_TYPES{{
     {TYPE::DIRECTOR,         "director",     CONTENT::DIRECTORS,     false,     0},
     {TYPE::WRITER,           "writer",       CONTENT::WRITERS,       false,     0},
     {TYPE::PERSON,           "person",       "people",               false,     0},
+    {TYPE::EXTRA,            "extra",        "extras",               true,  40872},
+    {TYPE::EXTRA_FOLDER,     "extrafolder",  "extrafolders",         true,      0},
 }};
 
 //! Which item types an item of a type may hold, and what of them it shows as its own, such as
@@ -68,7 +70,7 @@ struct Holds
   bool showsPlayState;
 };
 
-constexpr std::array<Holds, 8> HOLDS{{
+constexpr std::array<Holds, 10> HOLDS{{
     {TYPE::TV_SHOW,          TYPE::SEASON,      true},
     {TYPE::TV_SHOW,          TYPE::EPISODE,     true},
     {TYPE::SEASON,           TYPE::EPISODE,     true},
@@ -77,6 +79,8 @@ constexpr std::array<Holds, 8> HOLDS{{
     {TYPE::ARTIST,           TYPE::ALBUM,       false},
     {TYPE::ARTIST,           TYPE::SONG,        false},
     {TYPE::ARTIST,           TYPE::MUSIC_VIDEO, false},
+    {TYPE::EXTRA_FOLDER,     TYPE::EXTRA,       true},
+    {TYPE::EXTRA_FOLDER,     TYPE::EXTRA_FOLDER, true},
 }};
 // clang-format on
 

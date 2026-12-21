@@ -53,6 +53,12 @@ namespace KODI::LIBRARIES
  * - media://backends/<provider>/<instance>/items/<type>/<id>/variant/[<variant id>]
  *                                               the variants of an item, such as the editions of
  *                                               a movie, and the identity path of one of them
+ * - media://backends/<provider>/<instance>/items/<type>/<id>/extra/[<related type>/]
+ *                                               the extras of an item, of any owned related type or
+ *                                               of one, such as its trailers
+ * - media://backends/<provider>/<instance>/items/<type>/<id>/related/[<related type>/]
+ *                                               the related items of an item, of any related type
+ *                                               that isn't owned or of one, such as its sequels
  * - media://backends/<provider>/<instance>/items/<type>/<id>/artchoices/<art type>/[<folder>/]
  *                                               what the instance offers to choose from for an
  *                                               art type of a node, and its folders of more
@@ -164,6 +170,9 @@ public:
   //! \brief The identity path of a variant of an item, by the backend's id of the variant.
   static std::string VariantPath(const MEDIA::ItemReference& item, std::string_view variantId);
 
+  //! \brief The path listing the extras or the related items of an item.
+  static std::string RelatedPath(const MEDIA::ItemReference& item, const Relation& relation);
+
   std::string ToString() const;
 
   /*!
@@ -207,6 +216,8 @@ public:
   bool IsVariants() const { return m_variants && m_variant.empty(); }
   //! The id of the variant of an item the path is the identity path of; empty for the item
   const std::string& GetVariant() const { return m_variant; }
+  //! The related links of an item the path lists; nullopt for none
+  const std::optional<Relation>& GetRelation() const { return m_relation; }
   const std::string& GetFilter() const { return m_filter; }
   //! Of a combined category value, its external ids
   const MEDIA::ExternalIds& GetExternalIds() const { return m_externalIds; }
@@ -304,6 +315,7 @@ private:
   std::string m_within;
   bool m_variants{false};
   std::string m_variant;
+  std::optional<Relation> m_relation;
   std::string m_subtype;
 };
 

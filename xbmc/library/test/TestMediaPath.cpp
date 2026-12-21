@@ -231,6 +231,56 @@ TEST(TestMediaPath, TheVariantsOfAnItemAreBelowIt)
       << "a type without an entry for its variants takes its own";
 }
 
+TEST(TestMediaPath, TheExtrasAndRelatedItemsOfAnItemAreBelowIt)
+{
+  const MEDIA::ItemReference movie{"p/i", MOVIE, "m1"};
+  EXPECT_EQ("media://backends/p/i/items/movie/m1/extra/",
+            CMediaPath::RelatedPath(movie, Relation{true}));
+  EXPECT_EQ("media://backends/p/i/items/movie/m1/related/sequel/",
+            CMediaPath::RelatedPath(movie, Relation{false, "sequel"}));
+
+  const CMediaPath extras{Parsed("media://backends/p/i/items/movie/m1/extra/")};
+  EXPECT_EQ(Level::ITEM, extras.GetLevel());
+  EXPECT_EQ(Relation{true}, extras.GetRelation());
+  const std::optional<ListRequest> request{extras.ToRequest()};
+  ASSERT_TRUE(request);
+  EXPECT_EQ(Kind{EXTRA}, request->kind);
+  EXPECT_EQ((Node{{"p/i", MOVIE, "m1"}, Kind{MOVIE}}), request->parent) << "the item is the parent";
+  EXPECT_EQ(Relation{true}, request->relation);
+
+  const CMediaPath trailers{Parsed("media://backends/p/i/items/movie/m1/extra/trailer/")};
+  EXPECT_EQ((Relation{true, "trailer"}), trailers.GetRelation());
+  EXPECT_EQ("media://backends/p/i/items/movie/m1/extra/trailer/", trailers.ToString());
+
+  const std::optional<ListRequest> related{
+      Parsed("media://backends/p/i/items/movie/m1/related/").ToRequest()};
+  ASSERT_TRUE(related);
+  EXPECT_EQ(Kind{}, related->kind) << "related items can be of any type";
+  EXPECT_EQ(Relation{false}, related->relation);
+
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/extra/sequel/"))
+      << "a type that isn't owned lists no extras";
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/related/trailer/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/related/x-unknown/"));
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/extra/trailer/more/"));
+
+  // Extras have identity paths; a folder of them lists its extras and folders
+  EXPECT_EQ("media://backends/p/i/items/extra/x1",
+            CMediaPath::IdentityPath({"p/i", EXTRA, "x1"}, false));
+  const std::optional<ListRequest> folder{
+      Parsed("media://backends/p/i/items/extrafolder/f1/").ToRequest()};
+  ASSERT_TRUE(folder);
+  EXPECT_EQ(Kind{EXTRA}, folder->kind);
+  EXPECT_EQ((Node{{"p/i", EXTRA_FOLDER, "f1"}, Kind{EXTRA_FOLDER}}), folder->parent);
+  EXPECT_FALSE(folder->relation);
+
+  const std::optional<LibraryListing> listing{CLibrarySortOptions::Get(*extras.ToListingContext())};
+  ASSERT_TRUE(listing);
+  EXPECT_EQ(SortBy::NONE, listing->sortBy) << "extras in the order of their backend";
+  ASSERT_TRUE(CLibrarySortOptions::Get(
+      *Parsed("media://backends/p/i/items/movie/m1/related/").ToListingContext()));
+}
+
 TEST(TestMediaPath, ValuePath)
 {
   const CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "category").SubtypePath("genre")};

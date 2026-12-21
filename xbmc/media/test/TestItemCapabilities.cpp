@@ -288,9 +288,10 @@ TEST_F(TestItemCapabilities, Artist)
 TEST_F(TestItemCapabilities, EveryCapabilityHasAName)
 {
   std::set<Capability> named;
-  for (const char* name : {"PlayState", "Resume", "UserRating", "EditDetails", "ChooseArt",
-                           "Refresh", "Delete", "Sets", "Tags", "VersionsList", "VersionsManage",
-                           "ExtrasList", "ExtrasManage", "LinkTvShow", "ScanNewContent"})
+  for (const char* name :
+       {"PlayState", "Resume", "UserRating", "EditDetails", "ChooseArt", "Refresh", "Delete",
+        "Sets", "Tags", "VersionsList", "VersionsManage", "ExtrasList", "ExtrasManage",
+        "RelatedList", "LinkTvShow", "ScanNewContent"})
   {
     const auto capability{CapabilityFromName(name)};
     ASSERT_TRUE(capability.has_value()) << name;
