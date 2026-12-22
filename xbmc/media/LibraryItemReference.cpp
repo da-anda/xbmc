@@ -22,6 +22,7 @@ namespace
 constexpr char PROPERTY_TYPE[] = "library.type";
 constexpr char PROPERTY_ID[] = "library.id";
 constexpr char PROPERTY_EXTERNAL_IDS[] = "library.externalids";
+constexpr char PROPERTY_HOLDERS[] = "library.holders";
 
 std::optional<ItemReference> LocalReference(TYPE type, int id)
 {
@@ -81,6 +82,35 @@ void SetReference(CFileItem& item, const ItemReference& reference)
   item.SetProperty(PROPERTY_BACKEND, reference.backend);
   item.SetProperty(PROPERTY_TYPE, NameOf(reference.type));
   item.SetProperty(PROPERTY_ID, reference.id);
+}
+
+std::vector<ItemReference> HoldersOf(const CFileItem& item)
+{
+  std::vector<ItemReference> holders;
+  const CVariant& property{item.GetProperty(PROPERTY_HOLDERS)};
+  for (auto it = property.begin_array(); it != property.end_array(); ++it)
+    holders.push_back({(*it)["backend"].asString(), MediaType::Of((*it)["type"].asString()),
+                       (*it)["id"].asString()});
+  return holders;
+}
+
+void SetHolders(CFileItem& item, const std::vector<ItemReference>& holders)
+{
+  if (holders.empty())
+  {
+    item.ClearProperty(PROPERTY_HOLDERS);
+    return;
+  }
+  CVariant property{CVariant::VariantTypeArray};
+  for (const ItemReference& holder : holders)
+  {
+    CVariant entry{CVariant::VariantTypeObject};
+    entry["backend"] = holder.backend;
+    entry["type"] = NameOf(holder.type);
+    entry["id"] = holder.id;
+    property.push_back(entry);
+  }
+  item.SetProperty(PROPERTY_HOLDERS, property);
 }
 
 ExternalIds ExternalIdsOf(const CFileItem& item)

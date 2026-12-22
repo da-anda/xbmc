@@ -6,6 +6,7 @@ set(SOURCES AddonBackend.cpp
             LibraryChanges.cpp
             LibraryManager.cpp
             LibraryPresentation.cpp
+            LibraryRecord.cpp
             LibraryRelated.cpp
             LibrarySortOptions.cpp
             LibraryTotals.cpp
@@ -23,6 +24,7 @@ set(HEADERS AddonBackend.h
             LibraryManager.h
             LibraryNode.h
             LibraryPresentation.h
+            LibraryRecord.h
             LibraryRelated.h
             LibrarySortOptions.h
             LibraryTotals.h

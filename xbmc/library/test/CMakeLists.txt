@@ -3,6 +3,7 @@ set(SOURCES TestAddonBackend.cpp
             TestDatabaseBackend.cpp
             TestLibraryChanges.cpp
             TestLibraryManager.cpp
+            TestLibraryRecord.cpp
             TestLibrarySortOptions.cpp
             TestLibraryVariants.cpp
             TestListingCache.cpp

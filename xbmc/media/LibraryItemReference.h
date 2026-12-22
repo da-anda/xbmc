@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class CFileItem;
 
@@ -74,6 +75,18 @@ std::optional<ItemReference> ReferenceOf(const CFileItem& item);
  * stays with copies of the item.
  */
 void SetReference(CFileItem& item, const ItemReference& reference);
+
+/*!
+ * \brief The items holding \p item, as its backend named them: the season and the show of an
+ * episode, the set of a movie, the album of a song. Empty if it named none.
+ */
+std::vector<ItemReference> HoldersOf(const CFileItem& item);
+
+/*!
+ * \brief Sets the items holding \p item. Kept in a list item property, so they stay with copies of
+ * the item.
+ */
+void SetHolders(CFileItem& item, const std::vector<ItemReference>& holders);
 
 /*!
  * \brief The ids an item has in external databases, by the database's name: "imdb", "tmdb",
