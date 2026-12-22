@@ -17,7 +17,6 @@
 #include "library/AddonBackend.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
-#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
@@ -25,18 +24,16 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
-#include "music/tags/MusicInfoTag.h"
 #include "utils/ArtTypes.h"
 #include "utils/SortUtils.h"
-#include "utils/Variant.h"
 #include "utils/log.h"
-#include "video/VideoInfoTag.h"
 
 #include <algorithm>
 #include <atomic>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <regex>
 #include <set>
 
 using namespace std::chrono_literals;
@@ -50,12 +47,35 @@ namespace
 //! How long Kodi waits for a backend to answer
 constexpr auto CALL_TIMEOUT{30s};
 
-bool IsMusic(KODI::MEDIA::TYPE type)
+//! A date an add-on gave; raises an error for one that isn't a W3C date
+/*!
+ * A date the add-on gives; nullopt for none. One in a form other than W3C's is the add-on's error;
+ * one in that form that Kodi can't keep, such as a server's placeholder "0001-01-01", is left out
+ * so the rest of the answer stands.
+ */
+std::optional<KODI::LIBRARIES::RecordDate> DateOf(const String& date, const char* method)
 {
-  using enum KODI::MEDIA::TYPE;
-  return type == ARTIST || type == ALBUM || type == SONG;
+  if (date.empty())
+    return std::nullopt;
+  std::optional<KODI::LIBRARIES::RecordDate> parsed{KODI::LIBRARIES::RecordDate::FromString(date)};
+  if (parsed)
+    return parsed;
+  static const std::regex form{R"(\d{4}(-\d{2}(-\d{2}([T ]\d{2}:\d{2}(:\d{2})?.*)?)?)?)"};
+  if (!std::regex_match(date, form))
+    throw WrongTypeException("Item.%s(): \"%s\" isn't a date such as \"1999-05-17\"", method,
+                             date.c_str());
+  CLog::Log(LOGWARNING, "kodilibrary: Item.{}(): \"{}\" isn't a date Kodi can keep, left out",
+            method, date);
+  return std::nullopt;
 }
 
+//! As InfoTagVideo adds the streams an add-on gives
+void AddStream(CStreamDetails& streams, CStreamDetail* stream)
+{
+  stream->SetSource(CStreamDetail::EXTERNAL);
+  streams.AddStream(stream);
+  streams.DetermineBestStreams();
+}
 
 //! As JSON-RPC names these properties
 std::vector<String> NamesOf(const std::set<KODI::LIBRARIES::Detail>& details)
@@ -619,131 +639,449 @@ void Category::setTotal(int total)
     m_total = total;
 }
 
-Item::Item(const String& id, const String& type)
-  : m_item(std::make_shared<CFileItem>()),
-    m_id(id),
-    m_type(KODI::MEDIA::MediaType::Of(type))
+PersonLink::PersonLink(const String& id, const String& name, const String& role)
 {
-  if (IsMusic(m_type))
-    m_item->GetMusicInfoTag()->SetType(m_type);
-  else if (m_type != KODI::MEDIA::TYPE::NONE && !m_type.IsCustom())
-    m_item->GetVideoInfoTag()->SetMediaType(m_type);
+  m_link.kind = KODI::LIBRARIES::LinkKind::PERSON;
+  m_link.to = {{}, KODI::MEDIA::TYPE::PERSON, id};
+  m_link.title = name;
+  m_link.subtype = role;
+}
+
+PersonLink::~PersonLink() = default;
+
+void PersonLink::setCharacter(const String& character)
+{
+  m_link.label = character;
+}
+
+void PersonLink::setOrder(int order)
+{
+  m_link.position = order;
+}
+
+void PersonLink::setThumb(const String& thumb)
+{
+  m_link.thumb = thumb;
+}
+
+Movie::Movie(Item* item) : m_item(item)
+{
+}
+
+Movie::~Movie() = default;
+
+void Movie::setTagline(const String& tagline)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::MovieMetadata>("getMovie").tagline = tagline;
+}
+
+void Movie::setOutline(const String& outline)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::MovieMetadata>("getMovie").outline = outline;
+}
+
+void Movie::setTop250(int rank)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::MovieMetadata>("getMovie").top250 = rank;
+}
+
+void Movie::setTrailer(const String& url)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::MovieMetadata>("getMovie").trailer = url;
+}
+
+TvShow::TvShow(Item* item) : m_item(item)
+{
+}
+
+TvShow::~TvShow() = default;
+
+void TvShow::setTagline(const String& tagline)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::TvShowMetadata>("getTvShow").tagline = tagline;
+}
+
+void TvShow::setStatus(const String& status)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::TvShowMetadata>("getTvShow").status = status;
+}
+
+Episode::Episode(Item* item) : m_item(item)
+{
+}
+
+Episode::~Episode() = default;
+
+void Episode::setAirsBefore(int season, int episode)
+{
+  auto& metadata{m_item->TypeMetadata<KODI::LIBRARIES::EpisodeMetadata>("getEpisode")};
+  metadata.airsBeforeSeason = season;
+  metadata.airsBeforeEpisode = episode;
+}
+
+void Episode::setProductionCode(const String& code)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::EpisodeMetadata>("getEpisode").productionCode = code;
+}
+
+MusicVideo::MusicVideo(Item* item) : m_item(item)
+{
+}
+
+MusicVideo::~MusicVideo() = default;
+
+void MusicVideo::setAlbum(const String& album)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::MusicVideoMetadata>("getMusicVideo").album = album;
+}
+
+void MusicVideo::setTrack(int track)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::MusicVideoMetadata>("getMusicVideo").track = track;
+}
+
+Album::Album(Item* item) : m_item(item)
+{
+}
+
+Album::~Album() = default;
+
+void Album::setAlbumType(const String& albumType)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::AlbumMetadata>("getAlbum").albumType = albumType;
+}
+
+void Album::setCompilation(bool compilation)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::AlbumMetadata>("getAlbum").compilation = compilation;
+}
+
+void Album::setBoxSet(bool boxSet)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::AlbumMetadata>("getAlbum").boxSet = boxSet;
+}
+
+void Album::setOriginalRelease(const String& date)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::AlbumMetadata>("getAlbum").originalRelease =
+      DateOf(date, "setOriginalRelease");
+}
+
+Song::Song(Item* item) : m_item(item)
+{
+}
+
+Song::~Song() = default;
+
+void Song::setLyrics(const String& lyrics)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::SongMetadata>("getSong").lyrics = lyrics;
+}
+
+void Song::setBpm(int bpm)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::SongMetadata>("getSong").bpm = bpm;
+}
+
+void Song::setComment(const String& comment)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::SongMetadata>("getSong").comment = comment;
+}
+
+Person::Person(Item* item) : m_item(item)
+{
+}
+
+Person::~Person() = default;
+
+void Person::setGender(const String& gender)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::PersonMetadata>("getPerson").gender = gender;
+}
+
+void Person::setKind(const String& kind)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::PersonMetadata>("getPerson").kind = kind;
+}
+
+void Person::setDisambiguation(const String& disambiguation)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::PersonMetadata>("getPerson").disambiguation =
+      disambiguation;
+}
+
+void Person::setInstruments(const std::vector<String>& instruments)
+{
+  m_item->TypeMetadata<KODI::LIBRARIES::PersonMetadata>("getPerson").instruments = instruments;
+}
+
+Item::Item(const String& id, const String& type)
+  : m_record({{}, KODI::MEDIA::MediaType::Of(type), id})
+{
 }
 
 Item::~Item() = default;
 
-void Item::setLabel(const String& label)
+template<typename T>
+T& Item::TypeMetadata(const char* method)
 {
-  m_item->SetLabel(label);
+  T* metadata{m_record.TypeMetadataAs<T>()};
+  if (!metadata)
+    throw WrongTypeException("Item.%s() isn't for an item of the type \"%s\"", method,
+                             KODI::MEDIA::NameOf(m_record.reference.type).c_str());
+  return *metadata;
+}
+
+void Item::setTitle(const String& title)
+{
+  m_record.common.title = title;
+}
+
+void Item::setSortTitle(const String& sortTitle)
+{
+  m_record.common.sortTitle = sortTitle;
+}
+
+void Item::setOriginalTitle(const String& originalTitle)
+{
+  m_record.common.originalTitle = originalTitle;
+}
+
+void Item::setDescription(const String& description)
+{
+  m_record.common.description = description;
+}
+
+void Item::setBegan(const String& date)
+{
+  m_record.common.began = DateOf(date, "setBegan");
+}
+
+void Item::setEnded(const String& date)
+{
+  m_record.common.ended = DateOf(date, "setEnded");
+}
+
+void Item::setAdded(const String& date)
+{
+  m_record.common.added = DateOf(date, "setAdded");
+}
+
+void Item::setDuration(int seconds)
+{
+  m_record.common.duration = std::max(seconds, 0);
+}
+
+void Item::setRating(const String& source, double value, int votes, bool isDefault)
+{
+  m_record.common.ratings[source] = {static_cast<float>(value), votes, isDefault};
+}
+
+void Item::setUserRating(int rating)
+{
+  m_record.common.userRating = std::clamp(rating, 0, 10);
+}
+
+void Item::addContentRating(const String& value,
+                            const String& system,
+                            const String& region,
+                            bool isDefault)
+{
+  if (value.empty())
+    return;
+  m_record.common.contentRatings.push_back({value, system, region, isDefault});
 }
 
 void Item::setArt(const Properties& art)
 {
   for (const auto& [type, url] : art)
-    m_item->SetArt(type, url);
-}
-
-void Item::setProperty(const String& key, const String& value)
-{
-  m_item->SetProperty(key, CVariant{value});
+    m_record.common.art[type] = url;
 }
 
 void Item::setCapabilities(const std::vector<String>& capabilities)
 {
-  KODI::LIBRARIES::CAddonBackend::SetCapabilities(*m_item, capabilities);
+  m_record.capabilities = capabilities;
 }
 
 void Item::setExternalIds(const Properties& ids)
 {
-  KODI::MEDIA::ExternalIds externalIds;
+  m_record.externalIds.clear();
   for (const auto& [name, id] : ids)
   {
     if (!name.empty() && !id.empty())
-      externalIds.emplace(name, id);
+      m_record.externalIds.emplace(name, id);
   }
-  KODI::MEDIA::SetExternalIds(*m_item, externalIds);
 }
 
 void Item::setSource(const Source* source)
 {
   if (source && !source->Get().id.empty())
-    KODI::MEDIA::SetSource(*m_item, source->Get());
+    m_record.source = source->Get();
 }
 
-void Item::setHasVariants(bool hasVariants)
+void Item::setProgress(int finishCount,
+                       const String& lastUsed,
+                       double currentPosition,
+                       double length)
 {
-  KODI::LIBRARIES::SetHasVariants(*m_item, hasVariants);
+  KODI::LIBRARIES::Progress progress;
+  progress.finishCount = std::max(finishCount, 0);
+  if (!lastUsed.empty())
+  {
+    if (const auto date{DateOf(lastUsed, "setProgress")})
+      progress.lastUsed = date->value;
+  }
+  progress.position = std::max(currentPosition, 0.0);
+  progress.length = std::max(length, 0.0);
+  m_record.progress = progress;
+}
+
+void Item::addHolder(
+    const String& type, const String& id, const String& title, int position, int group)
+{
+  KODI::LIBRARIES::Link link;
+  link.kind = KODI::LIBRARIES::LinkKind::CHILD;
+  link.to = {{}, KODI::MEDIA::MediaType::Of(type), id};
+  link.title = title;
+  link.position = position;
+  link.group = group;
+  m_record.links.push_back(std::move(link));
+}
+
+void Item::setHasLinks(const String& kind, int total, int finished)
+{
+  using enum KODI::LIBRARIES::LinkHint;
+  static const std::map<std::string, KODI::LIBRARIES::LinkHint, std::less<>> hints{
+      {"variant", VARIANT}, {"extra", EXTRA}, {"related", RELATED},
+      {"child", CHILD},     {"item", ITEM},
+  };
+  const auto hint{hints.find(kind)};
+  if (hint == hints.end())
+    throw WrongTypeException("Item.setHasLinks(): unknown kind of links \"%s\"", kind.c_str());
+  KODI::LIBRARIES::LinkCount count;
+  if (total >= 0)
+    count.total = total;
+  if (finished >= 0)
+    count.finished = finished;
+  m_record.hasLinks[hint->second] = count;
 }
 
 void Item::addVariant(Item* variant)
 {
-  if (!variant || variant == this || variant->m_id.empty())
+  if (!variant || variant == this || variant->m_record.reference.id.empty())
     return;
   m_variants.emplace_back(variant);
-  setHasVariants(true);
+  m_record.hasLinks.try_emplace(KODI::LIBRARIES::LinkHint::VARIANT);
 }
 
 void Item::setLabels(const Properties& labels)
 {
-  KODI::LIBRARIES::VariantLabels variantLabels;
+  m_record.labels.clear();
   for (const auto& [type, label] : labels)
-    variantLabels.emplace(type, label);
-  KODI::LIBRARIES::SetLabels(*m_item, variantLabels);
+    m_record.labels.emplace(type, label);
 }
 
 void Item::setDefaultVariant(bool isDefault)
 {
-  KODI::LIBRARIES::SetDefaultVariant(*m_item, isDefault);
+  m_record.isDefaultVariant = isDefault;
 }
 
 void Item::setTotal(int total)
 {
   if (total >= 0)
-    KODI::LIBRARIES::SetTotal(*m_item, total);
+    m_record.total = total;
 }
 
 void Item::addCategory(const Category* category)
 {
   if (category)
-    m_categories.push_back(category->Get());
+    m_record.categories.push_back(category->Get());
 }
 
-void Item::setHasExtras(bool hasExtras)
+void Item::setTags(const std::vector<String>& tags)
 {
-  KODI::LIBRARIES::SetHasExtras(*m_item, hasExtras);
+  m_record.tags = tags;
 }
 
-void Item::setHasRelated(bool hasRelated)
+void Item::addPerson(const PersonLink* person)
 {
-  KODI::LIBRARIES::SetHasRelated(*m_item, hasRelated);
+  if (person && !person->Get().title.empty())
+    m_record.links.push_back(person->Get());
 }
 
-void Item::setRelatedType(const String& type, int position)
+void Item::addVideoStream(const xbmc::VideoStreamDetail* stream)
 {
-  KODI::LIBRARIES::SetRelatedType(*m_item, type, position);
+  if (stream)
+    AddStream(m_record.streams, stream->ToStreamDetailVideo());
 }
 
-xbmc::InfoTagVideo* Item::getVideoInfoTag()
+void Item::addAudioStream(const xbmc::AudioStreamDetail* stream)
 {
-  return new xbmc::InfoTagVideo(m_item->GetVideoInfoTag(), true);
+  if (stream)
+    AddStream(m_record.streams, stream->ToStreamDetailAudio());
 }
 
-xbmc::InfoTagMusic* Item::getMusicInfoTag()
+void Item::addSubtitleStream(const xbmc::SubtitleStreamDetail* stream)
 {
-  return new xbmc::InfoTagMusic(m_item->GetMusicInfoTag(), true);
+  if (stream)
+    AddStream(m_record.streams, stream->ToStreamDetailSubtitle());
+}
+
+Movie* Item::getMovie()
+{
+  TypeMetadata<KODI::LIBRARIES::MovieMetadata>("getMovie");
+  return new Movie(this);
+}
+
+TvShow* Item::getTvShow()
+{
+  TypeMetadata<KODI::LIBRARIES::TvShowMetadata>("getTvShow");
+  return new TvShow(this);
+}
+
+Episode* Item::getEpisode()
+{
+  TypeMetadata<KODI::LIBRARIES::EpisodeMetadata>("getEpisode");
+  return new Episode(this);
+}
+
+MusicVideo* Item::getMusicVideo()
+{
+  TypeMetadata<KODI::LIBRARIES::MusicVideoMetadata>("getMusicVideo");
+  return new MusicVideo(this);
+}
+
+Album* Item::getAlbum()
+{
+  TypeMetadata<KODI::LIBRARIES::AlbumMetadata>("getAlbum");
+  return new Album(this);
+}
+
+Song* Item::getSong()
+{
+  TypeMetadata<KODI::LIBRARIES::SongMetadata>("getSong");
+  return new Song(this);
+}
+
+Person* Item::getPerson()
+{
+  TypeMetadata<KODI::LIBRARIES::PersonMetadata>("getPerson");
+  return new Person(this);
+}
+
+KODI::LIBRARIES::CLibraryRecord Item::ToRecord(const std::string& backendId) const
+{
+  KODI::LIBRARIES::CLibraryRecord record{m_record};
+  record.reference.backend = backendId;
+  // The nodes it links to are the backend's too
+  for (KODI::LIBRARIES::Link& link : record.links)
+    link.to.backend = backendId;
+  return record;
 }
 
 std::shared_ptr<CFileItem> Item::ToFileItem(const std::string& backendId) const
 {
-  auto item{std::make_shared<CFileItem>(*m_item)};
-  KODI::MEDIA::SetReference(*item, {backendId, m_type, m_id});
-  if (!m_categories.empty())
-    KODI::LIBRARIES::SetCategories(*item, m_categories);
-  if (item->HasVideoInfoTag())
-    item->SetOverlayImage(item->GetVideoInfoTag()->GetPlayCount() > 0
-                              ? CGUIListItem::ICON_OVERLAY_WATCHED
-                              : CGUIListItem::ICON_OVERLAY_UNWATCHED);
-  return item;
+  return KODI::LIBRARIES::ToFileItem(ToRecord(backendId));
 }
 
 std::vector<std::shared_ptr<CFileItem>> Item::VariantsToFileItems(
@@ -753,7 +1091,7 @@ std::vector<std::shared_ptr<CFileItem>> Item::VariantsToFileItems(
   for (const auto& variant : m_variants)
   {
     variants.push_back(variant->ToFileItem(backendId));
-    KODI::LIBRARIES::SetVariantOf(*variants.back(), m_id);
+    KODI::LIBRARIES::SetVariantOf(*variants.back(), m_record.reference.id);
   }
   return variants;
 }
@@ -854,6 +1192,9 @@ bool ListRequest::isCancelled() const
 
 void ListRequest::addItem(const Item* item)
 {
+  if (m_request.relation)
+    throw WrongTypeException("ListRequest.addItem() in a listing of %s; use addRelated()",
+                             m_request.relation->owned ? "extras" : "related items");
   if (!item)
     return;
   m_items.push_back(item->ToFileItem(m_backendId));
@@ -863,6 +1204,23 @@ void ListRequest::addItem(const Item* item)
     for (auto& variant : item->VariantsToFileItems(m_backendId))
       m_items.push_back(std::move(variant));
   }
+}
+
+void ListRequest::addRelated(const Item* item, const String& relatedType, int position)
+{
+  if (!m_request.relation)
+    throw WrongTypeException("ListRequest.addRelated() in a listing of %s; use addItem()",
+                             KODI::LIBRARIES::CMediaPath::NameOfKind(m_request.kind).c_str());
+  if (!item || !m_request.parent)
+    return;
+  KODI::LIBRARIES::CLibraryRecord record{item->ToRecord(m_backendId)};
+  KODI::LIBRARIES::Link link;
+  link.kind = KODI::LIBRARIES::LinkKind::RELATED;
+  link.to = m_request.parent->reference;
+  link.subtype = relatedType;
+  link.position = position;
+  record.links.push_back(std::move(link));
+  m_items.push_back(KODI::LIBRARIES::ToFileItem(record));
 }
 
 void ListRequest::addCategory(const Category* category)

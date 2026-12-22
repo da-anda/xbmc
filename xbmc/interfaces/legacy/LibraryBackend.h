@@ -11,7 +11,6 @@
 #include "AddonCallback.h"
 #include "AddonString.h"
 #include "Dictionary.h"
-#include "InfoTagMusic.h"
 #include "InfoTagVideo.h"
 #include "Monitor.h"
 
@@ -19,6 +18,7 @@
 #include "library/ILibraryBackend.h"
 #include "library/LibraryCategories.h"
 #include "library/LibraryNode.h"
+#include "library/LibraryRecord.h"
 #include "library/PlaybackOption.h"
 #include "media/LibraryItemSource.h"
 #include "threads/CriticalSection.h"
@@ -237,9 +237,198 @@ private:
 };
 
 /*!
+ * \brief kodilibrary.PersonLink(id, name, role): someone credited on an item (Item.addPerson()),
+ * by the id the backend lists them with as "person", their name, and the role as a lowercase
+ * identifier: "actor", "director", "writer", "artist", "albumartist", "composer", ...
+ */
+class PersonLink : public AddonClass
+{
+public:
+  PersonLink(const String& id, const String& name, const String& role);
+  ~PersonLink() override;
+
+  //! The character an actor plays
+  void setCharacter(const String& character);
+  //! The order in the cast, from 0
+  void setOrder(int order);
+  void setThumb(const String& thumb);
+
+#ifndef SWIG
+  const KODI::LIBRARIES::Link& Get() const { return m_link; }
+
+private:
+  KODI::LIBRARIES::Link m_link;
+#endif
+};
+
+class Item;
+
+/*!
+ * \brief The metadata only a movie has (Item.getMovie()).
+ */
+class Movie : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit Movie(Item* item);
+#endif
+  ~Movie() override;
+
+  void setTagline(const String& tagline);
+  //! A short description
+  void setOutline(const String& outline);
+  void setTop250(int rank);
+  //! A URL to play the trailer from, such as a plugin:// link
+  void setTrailer(const String& url);
+
+#ifndef SWIG
+private:
+  AddonClass::Ref<Item> m_item;
+#endif
+};
+
+/*!
+ * \brief The metadata only a TV show has (Item.getTvShow()).
+ */
+class TvShow : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit TvShow(Item* item);
+#endif
+  ~TvShow() override;
+
+  void setTagline(const String& tagline);
+  //! Such as "Continuing" or "Ended"
+  void setStatus(const String& status);
+
+#ifndef SWIG
+private:
+  AddonClass::Ref<Item> m_item;
+#endif
+};
+
+/*!
+ * \brief The metadata only an episode has (Item.getEpisode()).
+ */
+class Episode : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit Episode(Item* item);
+#endif
+  ~Episode() override;
+
+  //! Of a special, the season and episode it is shown before
+  void setAirsBefore(int season, int episode);
+  void setProductionCode(const String& code);
+
+#ifndef SWIG
+private:
+  AddonClass::Ref<Item> m_item;
+#endif
+};
+
+/*!
+ * \brief The metadata only a music video has (Item.getMusicVideo()).
+ */
+class MusicVideo : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit MusicVideo(Item* item);
+#endif
+  ~MusicVideo() override;
+
+  void setAlbum(const String& album);
+  void setTrack(int track);
+
+#ifndef SWIG
+private:
+  AddonClass::Ref<Item> m_item;
+#endif
+};
+
+/*!
+ * \brief The metadata only an album has (Item.getAlbum()).
+ */
+class Album : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit Album(Item* item);
+#endif
+  ~Album() override;
+
+  //! "album", "single", "audiobook"
+  void setAlbumType(const String& albumType);
+  void setCompilation(bool compilation);
+  void setBoxSet(bool boxSet);
+  //! The date it was first released, if this is a later release; may be partial, as Item.setBegan()
+  void setOriginalRelease(const String& date);
+
+#ifndef SWIG
+private:
+  AddonClass::Ref<Item> m_item;
+#endif
+};
+
+/*!
+ * \brief The metadata only a song has (Item.getSong()).
+ */
+class Song : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit Song(Item* item);
+#endif
+  ~Song() override;
+
+  void setLyrics(const String& lyrics);
+  void setBpm(int bpm);
+  void setComment(const String& comment);
+
+#ifndef SWIG
+private:
+  AddonClass::Ref<Item> m_item;
+#endif
+};
+
+/*!
+ * \brief The metadata only a person has (Item.getPerson()), of the type "person" or "artist".
+ */
+class Person : public AddonClass
+{
+public:
+#ifndef SWIG
+  explicit Person(Item* item);
+#endif
+  ~Person() override;
+
+  void setGender(const String& gender);
+  /*!
+   * "person", "group", "orchestra", "choir", "character", ...; a person is born and dies
+   * (Item.setBegan(), Item.setEnded()), anything else is formed and disbanded.
+   */
+  void setKind(const String& kind);
+  //! What tells apart people of the same name
+  void setDisambiguation(const String& disambiguation);
+  void setInstruments(const std::vector<String>& instruments);
+
+#ifndef SWIG
+private:
+  AddonClass::Ref<Item> m_item;
+#endif
+};
+
+/*!
  * \brief kodilibrary.Item(id, type): an item a backend lists. The id is the backend's own; the
  * type a media type such as "movie", "tvshow", "season", "episode", "album" or "song", "person"
- * for anyone credited, also where people are listed, or a type of its own, named "x-...".
+ * for anyone credited, also where people are listed, or a type of its own, named "x-...". Values,
+ * such as years and roles, have no type.
+ *
+ * Dates are W3C dates, and may be partial where the backend knows no more: "1999", "1999-05",
+ * "1999-05-17", or a date and time such as "1999-05-17T20:15:00Z".
  */
 class Item : public AddonClass
 {
@@ -247,11 +436,36 @@ public:
   Item(const String& id, const String& type);
   ~Item() override;
 
-  void setLabel(const String& label);
+  //! The title, shown as its label; of a value, such as a year, the value as shown
+  void setTitle(const String& title);
+  void setSortTitle(const String& sortTitle);
+  void setOriginalTitle(const String& originalTitle);
+  //! The plot, review, biography or caption
+  void setDescription(const String& description);
+  //! When it began: premiered, first aired, released, born or formed
+  void setBegan(const String& date);
+  //! When it ended: a show ended, a person died, a group disbanded
+  void setEnded(const String& date);
+  //! When it was added to the library
+  void setAdded(const String& date);
+  //! In seconds
+  void setDuration(int seconds);
+  //! A rating by its source, such as "imdb"; once per source, the default one shown
+  void setRating(const String& source, double value, int votes = 0, bool isDefault = false);
+  //! 1 to 10; 0 for none
+  void setUserRating(int rating);
+  /*!
+   * \brief Who it is suitable for, once per rating system: an age rating such as "PG-13" or an
+   * advisory such as "Explicit". The rating system's id ("mpa", "fsk", "pegi", "advisory") if
+   * known, else the ISO 3166-1 country it applies to, else neither; the default one is shown.
+   */
+  void addContentRating(const String& value,
+                        const String& system = emptyString,
+                        const String& region = emptyString,
+                        bool isDefault = false);
   //! A dictionary of art type and URL, such as {"poster": ..., "fanart": ...}; the art of the items
   //! holding it prefixed with their type, such as {"album.thumb": ...} for a song
   void setArt(const Properties& art);
-  void setProperty(const String& key, const String& value);
   /*!
    * Of the capabilities the add-on declares, those that apply to this item, such as
    * ["progress"] for an item that can't be rated. Without it, all apply.
@@ -259,8 +473,8 @@ public:
   void setCapabilities(const std::vector<String>& capabilities);
   /*!
    * The ids the item has in external databases, such as {"imdb": "tt0117731", "tmdb": "199"}, for
-   * every type, people included: "imdb", "tmdb", "tvdb", "musicbrainz", ... Items of several
-   * backends with the same id are the same item.
+   * every type, people included: "imdb", "tmdb", "tvdb", "musicbrainz",
+   * "musicbrainzreleasegroup", ... Items of several backends with the same id are the same item.
    */
   void setExternalIds(const Properties& ids);
   /*!
@@ -270,15 +484,38 @@ public:
    */
   void setSource(const Source* source);
   /*!
-   * Whether the item has variants, such as the editions of a movie, with every listing; Kodi then
-   * shows it as a folder of them, and asks for them with the detail "variants".
+   * What the user did with the item: how often they finished it, when they last used it, and
+   * where they stand in it, as a position and the length it was taken against, in seconds.
    */
-  void setHasVariants(bool hasVariants);
+  void setProgress(int finishCount,
+                   const String& lastUsed = emptyString,
+                   double currentPosition = 0.0,
+                   double length = 0.0);
+  /*!
+   * An item holding this one, by its type and id: the season of an episode, the show of a season,
+   * the set of a movie, the album of a song. The direct holder is needed, those further up, such
+   * as the show of an episode, are welcome. The holder's title, if the backend has it, and the
+   * position below it: the episode number with the season as group, the season number, the track
+   * with the disc as group; -1 for none.
+   */
+  void addHolder(const String& type,
+                 const String& id,
+                 const String& title = emptyString,
+                 int position = -1,
+                 int group = -1);
+  /*!
+   * Whether the item has links of a kind, with every listing: "variant" (Kodi shows it as a folder
+   * of them and asks for them with the detail "variants"), "extra", "related" (Kodi offers to list
+   * them), "child" (its seasons, ...), "item" (the items anywhere below it, such as the episodes of
+   * a show). With the number of them and of those finished, where the backend knows it; -1 for
+   * not known.
+   */
+  void setHasLinks(const String& kind, int total = -1, int finished = -1);
   /*!
    * A variant of the item, of its type and with an id of its own, given when the detail "variants"
-   * is asked for. What the variant doesn't set it takes from the item, such as the plot and the
-   * cast; it sets what differs, such as its source, stream details, runtime, art and play state.
-   * Kodi asks getItem() and update() for a variant by its id.
+   * is asked for; it also means the item has variants. What the variant doesn't set it takes from
+   * the item, such as the plot and the cast; it sets what differs, such as its source, stream
+   * details, duration, art and progress. Kodi asks getItem() and update() for a variant by its id.
    */
   void addVariant(Item* variant);
   /*!
@@ -298,40 +535,46 @@ public:
    */
   void setTotal(int total);
   /*!
-   * A category of the item, once per value, such as Category("genre", "Drama"). Categories of a
-   * type replace what the item's tag holds of it (InfoTagVideo.setGenres(), ...); a type the item's
+   * A category of the item, once per value, such as Category("genre", "Drama"); a type the item's
    * content type doesn't carry is left out.
    */
   void addCategory(const Category* category);
-  /*!
-   * Whether the item has extras, such as trailers, or related items, such as a sequel, with every
-   * listing; Kodi then offers to list them (ListRequest.getRelation()).
-   */
-  void setHasExtras(bool hasExtras);
-  void setHasRelated(bool hasRelated);
-  /*!
-   * Of an item answering a listing of extras or related items, its related type, named from the
-   * item the listing is of: an owned type ("extra", "trailer") for an extra, which is an item of
-   * the type "extra" or "extrafolder"; another type ("sequel", "prequel", "soundtrack",
-   * "soundtrackof", "spinoff", "spunofffrom") for a related item. The position orders the extras;
-   * -1 for none. An item of another type or a type of the other relation is left out.
-   */
-  void setRelatedType(const String& type, int position = -1);
-  xbmc::InfoTagVideo* getVideoInfoTag();
-  xbmc::InfoTagMusic* getMusicInfoTag();
+  void setTags(const std::vector<String>& tags);
+  //! Someone credited on the item, once per person and role
+  void addPerson(const PersonLink* person);
+  //! The streams of the item or a variant, given when the detail "streamdetails" is asked for
+  void addVideoStream(const xbmc::VideoStreamDetail* stream);
+  void addAudioStream(const xbmc::AudioStreamDetail* stream);
+  void addSubtitleStream(const xbmc::SubtitleStreamDetail* stream);
+
+  //! The metadata only its type has; raises an error for an item of another type
+  Movie* getMovie();
+  TvShow* getTvShow();
+  Episode* getEpisode();
+  MusicVideo* getMusicVideo();
+  Album* getAlbum();
+  Song* getSong();
+  //! Of a "person" or an "artist"
+  Person* getPerson();
 
 #ifndef SWIG
+  KODI::LIBRARIES::CLibraryRecord& Record() { return m_record; }
+  /*!
+   * \brief The type metadata of the item's type, for the views on it; throws for an item of
+   * another type.
+   */
+  template<typename T>
+  T& TypeMetadata(const char* method);
+  //! \brief The record with the identity of \p backendId's item.
+  KODI::LIBRARIES::CLibraryRecord ToRecord(const std::string& backendId) const;
   //! \brief The list item, marked as the library item of \p backendId it is.
   std::shared_ptr<CFileItem> ToFileItem(const std::string& backendId) const;
   //! \brief The list items of its variants, each marked as a variant of it.
   std::vector<std::shared_ptr<CFileItem>> VariantsToFileItems(const std::string& backendId) const;
 
 private:
-  std::shared_ptr<CFileItem> m_item;
-  String m_id;
-  KODI::MEDIA::MediaType m_type;
+  KODI::LIBRARIES::CLibraryRecord m_record;
   std::vector<AddonClass::Ref<Item>> m_variants;
-  KODI::LIBRARIES::Categories m_categories;
 #endif
 };
 
@@ -356,7 +599,7 @@ public:
   String getKind() const;
   /*!
    * "extra" for the extras of the parent, "related" for its related items, each answered with
-   * Item.setRelatedType(); empty for a listing of the parent's children
+   * addRelated(); empty for a listing of the parent's children
    */
   String getRelation() const;
   //! Of a listing of extras or related items, the related type asked for, such as "trailer";
@@ -407,7 +650,16 @@ public:
   //! Whether Kodi gave up on the request, so the backend can stop
   bool isCancelled() const;
 
+  //! An item of the listing; in a listing of extras or related items, addRelated() instead
   void addItem(const Item* item);
+  /*!
+   * An item answering a listing of extras or related items (getRelation()), with its related type
+   * named from the parent: an owned type ("extra", "trailer") for an extra, which is an item of
+   * the type "extra" or "extrafolder"; another type ("sequel", "prequel", "soundtrack",
+   * "soundtrackof", "spinoff", "spunofffrom") for a related item. The position orders the extras;
+   * -1 for none. An item of another type or a type of the other relation is left out.
+   */
+  void addRelated(const Item* item, const String& relatedType, int position = -1);
   //! A value of a category listing, of the type getCategoryType() names
   void addCategory(const Category* category);
   /*!

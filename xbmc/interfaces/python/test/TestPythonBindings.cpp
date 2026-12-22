@@ -26,6 +26,7 @@
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
 #include "music/tags/MusicInfoTag.h"
+#include "video/VideoInfoTag.h"
 #ifdef HAS_WEB_INTERFACE
 #include "network/httprequesthandler/python/HTTPPythonWsgiInvoker.h"
 #endif
@@ -368,13 +369,41 @@ TEST_F(TestPythonBindings, LibraryBackend)
     GTEST_SKIP() << "python runtime not initialized";
   ASSERT_TRUE(s_mainImportOk);
   EXPECT_TRUE(RunPy(R"py(
-import kodilibrary
+import kodilibrary, xbmc
 item = kodilibrary.Item('m1', 'movie')
-item.setLabel('A movie')
+item.setTitle('A movie')
+item.setBegan('1996-11-22')
+item.setAdded('2020-01-02 03:04:05')
+item.setRating('imdb', 7.6, 1000, True)
+item.setProgress(1, '2024-05-01T20:00:00Z', 600.0, 6660.0)
 item.setArt({'poster': 'http://server/poster.jpg'})
-item.getVideoInfoTag().setTitle('A movie')
-assert item.getVideoInfoTag().getTitle() == 'A movie'
-assert item.getVideoInfoTag().getMediaType() == 'movie'
+item.setTags(['borg'])
+actor = kodilibrary.PersonLink('p1', 'Patrick Stewart', 'actor')
+actor.setCharacter('Picard')
+actor.setOrder(0)
+item.addPerson(actor)
+item.addHolder('set', 's1', 'Star Trek')
+item.getMovie().setTagline('Resistance is futile')
+item.addContentRating('PG-13', 'mpa', isDefault=True)
+item.addContentRating('12', region='DE')
+kodilibrary.Item('s1', 'tvshow').getTvShow().setTagline('Boldly go')
+item.addVideoStream(xbmc.VideoStreamDetail(1920, 1080))
+item.addAudioStream(xbmc.AudioStreamDetail(6, 'ac3', 'en'))
+item.addSubtitleStream(xbmc.SubtitleStreamDetail('en'))
+try:
+    item.getEpisode()
+    assert False, 'a movie has no episode metadata'
+except Exception:
+    pass
+try:
+    item.setBegan('22.11.1996')
+    assert False, 'not a W3C date'
+except Exception:
+    pass
+# a date of W3C's form Kodi can't keep is left out
+item.setAdded('1601-01-01 00:00:00')
+kodilibrary.Item('e1', 'episode').addHolder('season', 'se1', 'Season 1', 5, 1)
+kodilibrary.Item('a1', 'artist').getPerson().setKind('group')
 item.setCapabilities(['progress'])
 item.setSource(kodilibrary.Source('s1', 'file', 'video/mp4'))
 item.setExternalIds({'imdb': 'tt0117731', 'tmdb': '199'})
@@ -384,11 +413,8 @@ genre.setExternalIds({'tmdb': '18'})
 genre.setArt({'icon': 'http://server/drama.png'})
 item.addCategory(genre)
 assert genre.getType() == 'genre' and genre.getValue() == 'Drama'
-item.setHasExtras(True)
-item.setHasRelated(False)
-trailer = kodilibrary.Item('t1', 'extra')
-trailer.setRelatedType('trailer', 1)
-kodilibrary.Item('f1', 'extrafolder').setRelatedType('extra')
+item.setHasLinks('extra')
+item.setHasLinks('item', 10, 4)
 assert kodilibrary.Source('s2').getKind() == 'file'
 assert kodilibrary.Source('s3', 'discimage').getKind() == 'discimage'
 
@@ -451,10 +477,8 @@ TEST(TestLibraryBackendBinding, AVideoItemShowsWhetherItIsWatched)
       new XBMCAddon::kodilibrary::Item("m1", "movie"));
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> unwatched(
       new XBMCAddon::kodilibrary::Item("m2", "movie"));
-  XBMCAddon::AddonClass::Ref<XBMCAddon::xbmc::InfoTagVideo>(watched->getVideoInfoTag())
-      ->setPlaycount(2);
-  XBMCAddon::AddonClass::Ref<XBMCAddon::xbmc::InfoTagVideo>(unwatched->getVideoInfoTag())
-      ->setPlaycount(0);
+  watched->setProgress(2);
+  unwatched->setProgress(0);
 
   EXPECT_EQ("OverlayWatched.png",
             watched->ToFileItem("library.backend.test/srv1")->GetOverlayImage());
@@ -593,8 +617,9 @@ TEST(TestLibraryBackendBinding, AListingOfExtrasIsAnsweredWithLinkedItems)
 
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> trailer(
       new XBMCAddon::kodilibrary::Item("t1", "extra"));
-  trailer->setRelatedType("trailer", 2);
-  call->addItem(trailer.get());
+  EXPECT_THROW(call->addItem(trailer.get()), XbmcCommons::Exception)
+      << "extras are answered with their related type";
+  call->addRelated(trailer.get(), "trailer", 2);
   ASSERT_EQ(1u, call->GetItems().size());
   const CFileItem& item{*call->GetItems()[0]};
   EXPECT_EQ("trailer", KODI::LIBRARIES::RelatedTypeOf(item));
@@ -619,11 +644,40 @@ TEST(TestLibraryBackendBinding, AnItemTellsWhetherItHasExtrasOrRelatedItems)
 {
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> movie(
       new XBMCAddon::kodilibrary::Item("m1", "movie"));
-  movie->setHasExtras(true);
-  movie->setHasRelated(true);
+  movie->setHasLinks("extra");
+  movie->setHasLinks("related");
   const std::shared_ptr<CFileItem> item{movie->ToFileItem("library.backend.test/srv1")};
   EXPECT_TRUE(KODI::LIBRARIES::HasExtras(*item));
   EXPECT_TRUE(KODI::LIBRARIES::HasRelated(*item));
+}
+
+TEST(TestLibraryBackendBinding, AnItemNamesItsHoldersAndPeople)
+{
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> episode(
+      new XBMCAddon::kodilibrary::Item("e1", "episode"));
+  episode->setTitle("The Best of Both Worlds");
+  episode->addHolder("season", "se3", "Season 3", 26, 3);
+  episode->addHolder("tvshow", "tng", "Star Trek: TNG");
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::PersonLink> director(
+      new XBMCAddon::kodilibrary::PersonLink("p1", "Cliff Bole", "director"));
+  episode->addPerson(director.get());
+  episode->addContentRating("TV-PG", "", "US");
+  episode->setAdded("1601-01-01 00:00:00");
+
+  const auto item{episode->ToFileItem("library.backend.test/srv1")};
+  EXPECT_EQ("The Best of Both Worlds", item->GetLabel());
+  const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+  EXPECT_EQ(3, tag.m_iSeason);
+  EXPECT_EQ(26, tag.m_iEpisode);
+  EXPECT_EQ("Star Trek: TNG", tag.m_strShowTitle);
+  EXPECT_EQ(std::vector<std::string>{"Cliff Bole"}, tag.m_director);
+  EXPECT_EQ("TV-PG", tag.m_strMPAARating);
+  EXPECT_EQ("US", KODI::LIBRARIES::ContentRatingsOf(*item).at(0).region);
+  EXPECT_FALSE(episode->ToRecord("library.backend.test/srv1").common.added)
+      << "a date Kodi can't keep is left out";
+  EXPECT_EQ("library.backend.test/srv1",
+            episode->ToRecord("library.backend.test/srv1").links[0].to.backend)
+      << "the nodes it links to are its backend's";
 }
 
 TEST(TestLibraryBackendBinding, APersonAsParentTellsTheRoleNarrowingItsItems)
@@ -921,8 +975,6 @@ TEST(TestLibraryBackendBinding, AnItemsCategoriesFillItsTagAndKeepTheirIds)
 {
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> movie(
       new XBMCAddon::kodilibrary::Item("m1", "movie"));
-  XBMCAddon::AddonClass::Ref<XBMCAddon::xbmc::InfoTagVideo>(movie->getVideoInfoTag())
-      ->setGenres({"Comedy"});
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Category> genre(
       new XBMCAddon::kodilibrary::Category("genre", "Science Fiction"));
   genre->setId("g878");
@@ -936,7 +988,7 @@ TEST(TestLibraryBackendBinding, AnItemsCategoriesFillItsTagAndKeepTheirIds)
 
   const auto item{movie->ToFileItem("library.backend.test/srv1")};
   EXPECT_EQ(std::vector<std::string>{"Science Fiction"}, item->GetVideoInfoTag()->m_genre)
-      << "categories of a type replace the tag's";
+      << "categories of a type fill the tag's field";
   const KODI::LIBRARIES::Categories categories{KODI::LIBRARIES::CategoriesOf(*item)};
   ASSERT_EQ(1u, categories.size()) << "movies carry no moods";
   EXPECT_EQ((KODI::LIBRARIES::Category{"genre", "Science Fiction", "g878", {{"tmdb", "878"}}, {}}),

@@ -32,17 +32,25 @@ using namespace kodilibrary;
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Backend)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Category)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Item)
+KODI_CONSTRUCT(XBMCAddon::kodilibrary, PersonLink)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, PlaybackOption)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Reference)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Sort)
 KODI_CONSTRUCT(XBMCAddon::kodilibrary, Source)
 
-// The tags are the xbmc module's; see AddonModuleXbmcgui.i for why these are spelled out
-namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; } }
+// The stream details are the xbmc module's; see AddonModuleXbmcgui.i for why these are spelled out
+namespace XBMCAddon { namespace xbmc {
+  class VideoStreamDetail; class AudioStreamDetail; class SubtitleStreamDetail;
+} }
 
 /* callee allocates: caller owns */
-%newobject XBMCAddon::kodilibrary::Item::getVideoInfoTag;
-%newobject XBMCAddon::kodilibrary::Item::getMusicInfoTag;
+%newobject XBMCAddon::kodilibrary::Item::getMovie;
+%newobject XBMCAddon::kodilibrary::Item::getTvShow;
+%newobject XBMCAddon::kodilibrary::Item::getEpisode;
+%newobject XBMCAddon::kodilibrary::Item::getMusicVideo;
+%newobject XBMCAddon::kodilibrary::Item::getAlbum;
+%newobject XBMCAddon::kodilibrary::Item::getSong;
+%newobject XBMCAddon::kodilibrary::Item::getPerson;
 %newobject XBMCAddon::kodilibrary::ListRequest::getParent;
 %newobject XBMCAddon::kodilibrary::ListRequest::getSort;
 %newobject XBMCAddon::kodilibrary::ItemRequest::getReference;
@@ -70,6 +78,14 @@ namespace XBMCAddon { namespace xbmc { class InfoTagVideo; class InfoTagMusic; }
 %nodefaultctor XBMCAddon::kodilibrary::ItemChanges;
 %nodefaultctor XBMCAddon::kodilibrary::ArtTypesRequest;
 %nodefaultctor XBMCAddon::kodilibrary::ArtRequest;
+// the type metadata of an item; Item.getMovie(), ...
+%nodefaultctor XBMCAddon::kodilibrary::Movie;
+%nodefaultctor XBMCAddon::kodilibrary::TvShow;
+%nodefaultctor XBMCAddon::kodilibrary::Episode;
+%nodefaultctor XBMCAddon::kodilibrary::MusicVideo;
+%nodefaultctor XBMCAddon::kodilibrary::Album;
+%nodefaultctor XBMCAddon::kodilibrary::Song;
+%nodefaultctor XBMCAddon::kodilibrary::Person;
 
 %include "interfaces/legacy/LibraryBackend.h"
 
