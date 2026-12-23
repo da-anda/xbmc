@@ -473,6 +473,21 @@ TEST(TestLibraryManager, LocalItemsAndFilesArentBackendItems)
   EXPECT_FALSE(manager.UpdateItem(file, {}));
 }
 
+TEST(TestLibraryManager, TheDatabaseBackendAnswersForLocalItems)
+{
+  CLibraryManager manager;
+  const auto database{
+      std::make_shared<CFakeLibraryBackend>(std::string{MEDIA::LOCAL_VIDEO_LIBRARY})};
+  database->capabilities = {MEDIA::Capability::USER_RATING};
+  manager.Register(database);
+  CFileItem local{"videodb://movies/titles/1", false};
+  MEDIA::SetReference(local, {std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MEDIA::TYPE::MOVIE, "1"});
+
+  EXPECT_TRUE(manager.Can(local, MEDIA::Capability::USER_RATING, true));
+  EXPECT_FALSE(manager.Can(local, MEDIA::Capability::EDIT_DETAILS, true));
+  EXPECT_FALSE(manager.Can(local, MEDIA::Capability::USER_RATING, false));
+}
+
 namespace
 {
 constexpr std::string_view FAKE{"library.backend.fake/srv1"};

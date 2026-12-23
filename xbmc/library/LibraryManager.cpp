@@ -432,7 +432,7 @@ void ShowArtOfServer(CFileItem& item, std::string_view backend)
 //! Whether Kodi clears the play state of a backend's items
 bool ShowsNoPlayState(const ILibraryBackend& backend)
 {
-  return !MEDIA::IsLocalLibrary(backend.GetId()) && !backend.Stores(MEDIA::Capability::PROGRESS);
+  return !backend.Stores(MEDIA::Capability::PROGRESS);
 }
 } // namespace
 
@@ -592,7 +592,7 @@ std::set<MEDIA::Capability> AspectsOf(const ItemChanges& changes)
 std::shared_ptr<ILibraryBackend> BackendOf(const CLibraryManager& manager,
                                            const std::optional<MEDIA::ItemReference>& reference)
 {
-  if (!reference || reference->IsLocal())
+  if (!reference)
     return {};
   auto backend{manager.GetBackend(reference->backend)};
   return backend && backend->IsAvailable() ? backend : nullptr;
@@ -632,15 +632,13 @@ bool CLibraryManager::Allows(const CFileItem& item,
     return false;
 
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
-  if (!reference || reference->IsLocal())
-    return MEDIA::CanLocally(item, capability);
+  if (!reference)
+    return MEDIA::CanByPath(item, capability);
   // A variant can always show its movie's variants, also when listed in place of the movie
-  if (capability == VERSIONS_LIST)
-    return HasVariants(item) || VariantOf(item);
-  if (capability == EXTRAS_LIST)
-    return HasExtras(item);
-  if (capability == RELATED_LIST)
-    return HasRelated(item);
+  if ((capability == VERSIONS_LIST && (HasVariants(item) || VariantOf(item))) ||
+      (capability == EXTRAS_LIST && HasExtras(item)) ||
+      (capability == RELATED_LIST && HasRelated(item)))
+    return true;
   // A value merged by name has no backend to store a change
   const auto backend{GetBackend(reference->backend)};
   return backend && backend->Can(item, capability);
@@ -836,7 +834,7 @@ bool CLibraryManager::IsUpdating(const CFileItem& item,
                                  std::chrono::milliseconds after) const
 {
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
-  return reference && !reference->IsLocal() && m_reports->IsWriting(*reference, aspect, after);
+  return reference && m_reports->IsWriting(*reference, aspect, after);
 }
 
 } // namespace KODI::LIBRARIES

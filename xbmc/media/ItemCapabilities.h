@@ -64,14 +64,15 @@ bool Can(const CFileItem& item, Capability capability);
 /*!
  * \brief Whether \p item supports \p capability, for a user who may or may not write to the
  * databases. The library manager answers, with the library's rules and then the item's backend;
- * items without a reference and the local library's by CanLocally().
+ * items without a reference by CanByPath().
  */
 bool Can(const CFileItem& item, Capability capability, bool userCanWrite);
 
 /*!
- * \brief What the local video and music libraries support for \p item, whatever the profile: for
- * their own items, and for files and plugin listings, whose play state they keep by path.
+ * \brief What Kodi supports for \p item by its path, whether it is in a library or not, whatever
+ * the profile: play state kept by file, refreshing through the scraper of its folder, rating a
+ * song by its path.
  */
-bool CanLocally(const CFileItem& item, Capability capability);
+bool CanByPath(const CFileItem& item, Capability capability);
 
 } // namespace KODI::MEDIA

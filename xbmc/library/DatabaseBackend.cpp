@@ -25,15 +25,22 @@
 #include "music/Album.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbPaths.h"
+#include "music/MusicLibraryQueue.h"
+#include "music/tags/MusicInfoTag.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoDbPaths.h"
+#include "video/VideoFileItemClassify.h"
 #include "video/VideoInfoTag.h"
+#include "video/VideoLibraryQueue.h"
+#include "video/VideoManagerTypes.h"
 
+#include <algorithm>
 #include <charconv>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <set>
@@ -300,6 +307,105 @@ void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
 const std::string& CDatabaseBackend::GetId() const
 {
   return m_id;
+}
+
+namespace
+{
+bool IsOneOf(MEDIA::TYPE type, std::initializer_list<MEDIA::TYPE> types)
+{
+  return std::ranges::find(types, type) != types.end();
+}
+
+//! What the video database supports for one of its items
+bool CanVideo(const CFileItem& item, MEDIA::Capability capability)
+{
+  using enum MEDIA::TYPE;
+  const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  const MEDIA::TYPE type{tag.GetMediaType()};
+  const bool isAsset{VIDEO::IsVideoAssetFile(item)};
+
+  switch (capability)
+  {
+    using enum MEDIA::Capability;
+    case USER_RATING:
+      return IsOneOf(type, {MOVIE, TV_SHOW, SEASON, EPISODE, MUSIC_VIDEO});
+    case EDIT_DETAILS:
+      return (type == MOVIE && !isAsset) ||
+             IsOneOf(type, {VIDEO_COLLECTION, TV_SHOW, EPISODE, MUSIC_VIDEO}) ||
+             (type == SEASON && tag.m_iSeason > 0);
+    case CHOOSE_ART:
+      return IsOneOf(type, {VIDEO_COLLECTION, MOVIE, TV_SHOW, SEASON, EPISODE, MUSIC_VIDEO, ACTOR});
+    case REFRESH:
+      return type == VIDEO_COLLECTION || MEDIA::CanByPath(item, capability);
+    case DELETE:
+      return !isAsset &&
+             IsOneOf(type, {MOVIE, TV_SHOW, EPISODE, MUSIC_VIDEO, VIDEO_COLLECTION, TAG});
+    case SETS:
+      return (type == MOVIE && !isAsset) || (type == VIDEO_COLLECTION && item.IsFolder());
+    case TAGS:
+      return type == TAG && item.IsFolder();
+    case VERSIONS_LIST:
+    case VERSIONS_MANAGE:
+    case EXTRAS_MANAGE:
+      return type == MOVIE;
+    case EXTRAS_LIST:
+      // An extra's tag carries its movie's extras flag
+      return type == MOVIE && tag.HasVideoExtras() &&
+             tag.GetAssetInfo().GetType() != VideoAssetType::EXTRA;
+    case LINK_TVSHOW:
+      return type == MOVIE && !isAsset;
+    case SCAN_NEW_CONTENT:
+      return type == TV_SHOW;
+    default:
+      return false;
+  }
+}
+
+//! What the music database supports for one of its items
+bool CanMusic(const CFileItem& item, MEDIA::Capability capability)
+{
+  using enum MEDIA::TYPE;
+  const MEDIA::TYPE type{item.GetMusicInfoTag()->GetMediaType()};
+  switch (capability)
+  {
+    using enum MEDIA::Capability;
+    case USER_RATING:
+      return !item.IsPlugin() && IsOneOf(type, {SONG, ALBUM});
+    case CHOOSE_ART:
+      return IsOneOf(type, {ARTIST, ALBUM, SONG});
+    case REFRESH:
+      return IsOneOf(type, {ARTIST, ALBUM});
+    default:
+      return false;
+  }
+}
+} // namespace
+
+bool CDatabaseBackend::Can(const CFileItem& item, MEDIA::Capability capability) const
+{
+  using enum MEDIA::Capability;
+  // A scan writes the items it finds; only play state and ratings change meanwhile
+  const bool scanning{m_database == Database::VIDEO
+                          ? CVideoLibraryQueue::GetInstance().IsScanningLibrary()
+                          : CMusicLibraryQueue::GetInstance().IsScanningLibrary()};
+  if (scanning && capability != PROGRESS && capability != RESUME && capability != USER_RATING &&
+      capability != VERSIONS_LIST && capability != EXTRAS_LIST && capability != RELATED_LIST)
+    return false;
+  // The databases keep play state by file, as for files of no library
+  if (capability == PROGRESS || capability == RESUME)
+    return MEDIA::CanByPath(item, capability);
+  if (item.HasVideoInfoTag())
+    return CanVideo(item, capability);
+  if (item.HasMusicInfoTag())
+    return CanMusic(item, capability);
+  return false;
+}
+
+bool CDatabaseBackend::Stores(MEDIA::Capability capability) const
+{
+  using enum MEDIA::Capability;
+  return capability == PROGRESS || capability == RESUME || capability == USER_RATING ||
+         capability == EDIT_DETAILS || capability == CHOOSE_ART;
 }
 
 bool CDatabaseBackend::Keeps(MEDIA::TYPE type) const

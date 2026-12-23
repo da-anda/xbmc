@@ -194,8 +194,8 @@ public:
    * \brief Whether an item supports a capability: the library's rules, the same for every
    * backend, then the item's backend. A locked profile changes nothing, an item without a backend
    * (a value merged by name) can't be changed, a change still waiting for the backend isn't made
-   * again, and an item lists versions if it has variants. Items without a reference and the local
-   * library's are answered by the local libraries.
+   * again, and an item lists versions if it has variants. Items without a reference are answered
+   * by what Kodi supports by their path (MEDIA::CanByPath()).
    */
   bool Can(const CFileItem& item, MEDIA::Capability capability) const;
 

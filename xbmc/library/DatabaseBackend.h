@@ -53,6 +53,12 @@ public:
   const std::string& GetId() const override;
   std::string GetName() const override;
   std::vector<std::string> GetContentTypes() const override;
+  /*!
+   * \brief What its database supports for one of its items; play state as for any file
+   * (MEDIA::CanByPath()). While its library is scanned, only play state, user ratings and listings.
+   */
+  bool Can(const CFileItem& item, MEDIA::Capability capability) const override;
+  bool Stores(MEDIA::Capability capability) const override;
 
   bool List(const ListRequest& request, CFileItemList& items) override;
   //! \brief One of its items by its database id, as a listing by that id gives it.
