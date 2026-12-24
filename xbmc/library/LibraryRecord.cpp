@@ -20,6 +20,7 @@
 #include "settings/SettingsComponent.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
+#include "video/VideoDatabase.h"
 #include "video/VideoInfoTag.h"
 
 #include <algorithm>
@@ -227,6 +228,16 @@ void FillVideoTag(CVideoInfoTag& tag, const CLibraryRecord& record)
   if (record.streams.HasItems())
     tag.m_streamDetails = record.streams;
   FillVideoTypeMetadata(tag, record.typeMetadata);
+
+  // The details the record brings, which Kodi then doesn't ask for again
+  if (!common.ratings.empty())
+    tag.m_parsedDetails |= VideoDbDetailsRating;
+  if (!record.tags.empty())
+    tag.m_parsedDetails |= VideoDbDetailsTag;
+  if (!record.externalIds.empty())
+    tag.m_parsedDetails |= VideoDbDetailsUniqueID;
+  if (!tag.m_cast.empty())
+    tag.m_parsedDetails |= VideoDbDetailsCast;
 }
 
 void FillMusicTag(MUSIC_INFO::CMusicInfoTag& tag, const CLibraryRecord& record)

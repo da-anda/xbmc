@@ -300,13 +300,11 @@ TEST_F(TestVideoDatabaseContentGeometry, AListedItemWithoutStreamDetailsCarriesI
   const int idFile{AddTestFile("listedstreamless.mkv")};
   ASSERT_TRUE(m_db.SetContentGeometry(idFile, MakeRecord()));
 
-  // a library movie whose art is filled, so loading it reads no texture cache
+  // a file of no library whose art is filled, so loading it reads no texture cache; a library
+  // item gets its geometry with its stream details from its backend
   CFileItem item{"/test/contentgeometry/listedstreamless.mkv", false};
   CVideoInfoTag& tag{*item.GetVideoInfoTag()};
   tag.m_iFileId = idFile;
-  tag.m_iDbId = 1;
-  tag.m_type = "movie";
-  tag.m_parsedDetails = VideoDbDetailsRating | VideoDbDetailsTag | VideoDbDetailsUniqueID;
   item.SetProperty(KODI::ITEM::PROPERTY::LIBRARY_ART_FILLED, true);
   item.SetArt("thumb", "/test/contentgeometry/thumb.jpg");
 

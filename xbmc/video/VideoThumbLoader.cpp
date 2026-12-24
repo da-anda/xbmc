@@ -133,16 +133,46 @@ void CVideoThumbLoader::PrefetchFrom(const CFileItem& item)
 
 namespace
 {
-//! Items of one backend and type, by id, and the tags their details are loaded into
-using BackendTags = std::map<std::pair<std::string, std::string>,
-                             std::vector<std::pair<std::string, CVideoInfoTag*>>>;
-
-//! Lists the items of each backend once more by id with the details list views show
-void PrefetchFromBackends(const BackendTags& wanted)
+//! The details list views show that a library item lacks, as the list loaders load them for its type
+std::set<LIBRARIES::Detail> LackingDetails(const CFileItem& item)
 {
   using enum LIBRARIES::Detail;
+  const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  std::set<LIBRARIES::Detail> lacking;
+  // Only what is played has streams
+  if (!item.IsFolder() && !tag.HasStreamDetails())
+    lacking.insert(STREAM_DETAILS);
+  const MEDIA::TYPE type{tag.GetMediaType()};
+  if (type == MEDIA::TYPE::MOVIE || type == MEDIA::TYPE::TV_SHOW || type == MEDIA::TYPE::EPISODE ||
+      type == MEDIA::TYPE::MUSIC_VIDEO)
+  {
+    static constexpr std::array<std::pair<LIBRARIES::Detail, int>, 3> LIST_DETAILS{{
+        {RATINGS, VideoDbDetailsRating},
+        {TAGS, VideoDbDetailsTag},
+        {EXTERNAL_IDS, VideoDbDetailsUniqueID},
+    }};
+    for (const auto& [detail, flag] : LIST_DETAILS)
+    {
+      if (!(tag.m_parsedDetails & flag))
+        lacking.insert(detail);
+    }
+  }
+  return lacking;
+}
+
+//! The library items of one backend and type to load details of: the details, and by id the tags
+//! they are loaded into
+struct LibraryTags
+{
+  std::set<LIBRARIES::Detail> details;
+  std::vector<std::pair<std::string, CVideoInfoTag*>> tags;
+};
+
+//! Lists the items of each backend once more by id, with only the details they lack
+void PrefetchFromLibraries(const std::map<std::pair<std::string, std::string>, LibraryTags>& wanted)
+{
   LIBRARIES::CLibraryManager& manager{CServiceBroker::GetLibraryManager()};
-  for (const auto& [key, tags] : wanted)
+  for (const auto& [key, wantedTags] : wanted)
   {
     const auto& [backendId, typeName] = key;
     const std::shared_ptr<LIBRARIES::ILibraryBackend> backend{manager.GetBackend(backendId)};
@@ -152,8 +182,9 @@ void PrefetchFromBackends(const BackendTags& wanted)
     LIBRARIES::ListRequest request;
     request.kind = LIBRARIES::Kind{type};
     request.of = type;
-    request.details = {STREAM_DETAILS, RATINGS, TAGS, EXTERNAL_IDS};
-    for (const auto& [id, tag] : tags)
+    request.details = wantedTags.details;
+    request.detailsOnly = true;
+    for (const auto& [id, tag] : wantedTags.tags)
       request.ids.push_back(id);
     CFileItemList items;
     if (!manager.ListFrom(*backend, request, items))
@@ -163,7 +194,7 @@ void PrefetchFromBackends(const BackendTags& wanted)
       const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
       if (!reference || !item->HasVideoInfoTag())
         continue;
-      for (const auto& [id, tag] : tags)
+      for (const auto& [id, tag] : wantedTags.tags)
       {
         if (id == reference->id)
           *tag = *item->GetVideoInfoTag();
@@ -171,15 +202,25 @@ void PrefetchFromBackends(const BackendTags& wanted)
     }
   }
 }
+//! Loads the details a library item lacks from its backend alone, where no batch loaded them
+std::unique_ptr<CVideoInfoTag> LoadLackingDetails(const CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const std::set<LIBRARIES::Detail> lacking{LackingDetails(item)};
+  if (!reference || lacking.empty())
+    return nullptr;
+  auto loaded{std::make_unique<CVideoInfoTag>()};
+  PrefetchFromLibraries(
+      {{{reference->backend, reference->type.Name()}, {lacking, {{reference->id, loaded.get()}}}}});
+  return loaded;
+}
 } // namespace
 
 void CVideoThumbLoader::Prefetch(const std::vector<CFileItem*>& items)
 {
-  constexpr int listDetails{VideoDbDetailsRating | VideoDbDetailsTag | VideoDbDetailsUniqueID};
   std::map<std::string, std::vector<int>> artIds;
   std::vector<CVideoInfoTag*> streamTags;
-  std::map<MEDIA::TYPE, std::vector<CVideoInfoTag*>> listTags;
-  BackendTags backendTags;
+  std::map<std::pair<std::string, std::string>, LibraryTags> libraryTags;
   // held items are another thread's; no queries under the lock, a new hold waits on it
   std::unique_lock lock(m_itemLock);
   for (CFileItem* item : items)
@@ -188,23 +229,28 @@ void CVideoThumbLoader::Prefetch(const std::vector<CFileItem*>& items)
         item->IsShareOrDrive() || item->IsParentFolder())
       continue;
 
-    const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
-    if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
-        reference && !reference->IsLocal())
+    // The art of the local databases' items, until their backend gives it
+    AddArtIds(*item, artIds);
+    if (m_prefetched.contains(item))
+      continue;
+
+    // A library item's backend gives the details it lacks
+    if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)})
     {
-      // Only what is played has streams
-      if (!item->IsFolder() && !tag.HasStreamDetails() && !m_prefetched.contains(item))
-      {
-        auto& loaded{m_prefetched[item]};
-        loaded = std::make_unique<CVideoInfoTag>();
-        backendTags[{reference->backend, reference->type.Name()}].emplace_back(reference->id,
-                                                                               loaded.get());
-      }
+      const std::set<LIBRARIES::Detail> lacking{LackingDetails(*item)};
+      if (lacking.empty())
+        continue;
+      auto& loaded{m_prefetched[item]};
+      loaded = std::make_unique<CVideoInfoTag>();
+      LibraryTags& wanted{libraryTags[{reference->backend, reference->type.Name()}]};
+      wanted.details.insert(lacking.begin(), lacking.end());
+      wanted.tags.emplace_back(reference->id, loaded.get());
       continue;
     }
 
-    AddArtIds(*item, artIds);
-    if (!tag.HasStreamDetails() && tag.m_iFileId >= 0 && !m_prefetched.contains(item))
+    // A file of no library has the streams the video database keeps for it
+    const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+    if (!tag.HasStreamDetails() && tag.m_iFileId >= 0)
     {
       // loaded aside for LoadItemCached(), as another thread may hold the item until then
       auto& loaded{m_prefetched[item]};
@@ -212,22 +258,10 @@ void CVideoThumbLoader::Prefetch(const std::vector<CFileItem*>& items)
       loaded->m_iFileId = tag.m_iFileId;
       streamTags.push_back(loaded.get());
     }
-
-    const MEDIA::TYPE type{tag.GetMediaType()};
-    if (tag.m_iDbId > 0 && !(tag.m_parsedDetails & listDetails) &&
-        (type == MEDIA::TYPE::MOVIE || type == MEDIA::TYPE::TV_SHOW ||
-         type == MEDIA::TYPE::EPISODE || type == MEDIA::TYPE::MUSIC_VIDEO))
-    {
-      auto& loaded{m_prefetched[item]};
-      if (!loaded)
-        loaded = std::make_unique<CVideoInfoTag>();
-      loaded->m_iDbId = tag.m_iDbId;
-      listTags[type].push_back(loaded.get());
-    }
   }
   lock.unlock();
 
-  PrefetchFromBackends(backendTags);
+  PrefetchFromLibraries(libraryTags);
   PrefetchArt(std::move(artIds));
   // after a failed query each item loads its own, as without a prefetch
   if (!m_videoDatabase->AddStreamDetailsForList(streamTags))
@@ -235,9 +269,6 @@ void CVideoThumbLoader::Prefetch(const std::vector<CFileItem*>& items)
     for (CVideoInfoTag* tag : streamTags)
       tag->m_iFileId = -1;
   }
-
-  for (const auto& [type, tags] : listTags)
-    m_videoDatabase->GetDetailsForList(tags, type, listDetails);
 }
 
 void CVideoThumbLoader::PrefetchArt(std::map<std::string, std::vector<int>> artIds)
@@ -420,23 +451,38 @@ bool CVideoThumbLoader::LoadItemCached(CFileItem* pItem)
 {
   PrefetchFrom(*pItem);
   const auto prefetched{m_prefetched.extract(pItem)};
-  const CVideoInfoTag* const loaded{prefetched.empty() ? nullptr : prefetched.mapped().get()};
+  const CVideoInfoTag* loaded{prefetched.empty() ? nullptr : prefetched.mapped().get()};
 
   if (pItem->IsShareOrDrive() || pItem->IsParentFolder())
     return false;
 
   m_videoDatabase->Open();
 
-  if (loaded && LIBRARIES::CLibraryManager::IsBackendItem(*pItem))
+  // What a library item's backend gave of the details it lacked
+  const bool libraryItem{LIBRARIES::CLibraryManager::IsLibraryItem(*pItem)};
+  std::unique_ptr<CVideoInfoTag> loadedAlone;
+  if (libraryItem && !loaded && pItem->HasVideoInfoTag())
+  {
+    loadedAlone = LoadLackingDetails(*pItem);
+    loaded = loadedAlone.get();
+  }
+  if (loaded && libraryItem)
   {
     CVideoInfoTag& tag{*pItem->GetVideoInfoTag()};
-    if (loaded->HasStreamDetails())
+    if (loaded->HasStreamDetails() && !tag.HasStreamDetails())
+    {
       tag.m_streamDetails = loaded->m_streamDetails;
+      if (const int duration{tag.m_streamDetails.GetVideoDuration()}; duration > 0)
+        tag.SetDuration(duration);
+    }
+    if (loaded->HasContentGeometry())
+      tag.m_contentGeometry = loaded->m_contentGeometry;
     MergeListDetails(tag, *loaded);
     pItem->SetInvalid();
+    loaded = nullptr;
   }
 
-  if (!pItem->HasVideoInfoTag() || !pItem->GetVideoInfoTag()->HasStreamDetails()) // no stream details
+  if (!libraryItem && (!pItem->HasVideoInfoTag() || !pItem->GetVideoInfoTag()->HasStreamDetails()))
   {
     if ((pItem->HasVideoInfoTag() &&
          pItem->GetVideoInfoTag()->m_iFileId >= 0) // file (or maybe folder) is in the database

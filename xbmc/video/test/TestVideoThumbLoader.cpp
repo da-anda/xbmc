@@ -7,9 +7,17 @@
  */
 
 #include "FileItem.h"
+#include "ServiceBroker.h"
 #include "cores/VideoPlayer/DVDFileInfo.h"
 #include "imagefiles/ImageFileURL.h"
+#include "library/LibraryManager.h"
+#include "library/test/FakeLibraryBackend.h"
+#include "media/LibraryItemReference.h"
+#include "video/VideoDatabase.h"
+#include "video/VideoInfoTag.h"
 #include "video/VideoThumbLoader.h"
+
+#include <memory>
 
 #include <gtest/gtest.h>
 
@@ -43,4 +51,30 @@ TEST(TestVideoThumbLoader, ABackendItemHasNoFileToReadArtOrDetailsFrom)
   EXPECT_TRUE(item.SkipLocalArt());
   EXPECT_FALSE(CDVDFileInfo::CanExtract(item));
   EXPECT_FALSE(CVideoThumbLoader::CanExtractEmbeddedThumb(item));
+}
+
+TEST(TestVideoThumbLoader, ALibraryItemAsksItsBackendForOnlyTheDetailsItLacks)
+{
+  using namespace KODI;
+  const std::string id{"library.backend.fake/thumbs"};
+  const auto backend{std::make_shared<LIBRARIES::TEST::CFakeLibraryBackend>(id)};
+  CServiceBroker::GetLibraryManager().Register(backend);
+
+  CFileItem item{"media://backends/library.backend.fake/thumbs/items/movie/m1", false};
+  MEDIA::SetReference(item, {id, MEDIA::TYPE::MOVIE, "m1"});
+  CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  tag.SetMediaType(MEDIA::TYPE::MOVIE);
+  // It came with its ratings and external ids, but without its tags and streams
+  tag.m_parsedDetails = VideoDbDetailsRating | VideoDbDetailsUniqueID;
+
+  CVideoThumbLoader loader;
+  loader.LoadItemCached(&item);
+  CServiceBroker::GetLibraryManager().Unregister(id);
+
+  ASSERT_EQ(1u, backend->requests.size());
+  const LIBRARIES::ListRequest& request{backend->requests[0]};
+  EXPECT_TRUE(request.detailsOnly);
+  EXPECT_EQ(std::vector<std::string>{"m1"}, request.ids);
+  EXPECT_EQ((std::set{LIBRARIES::Detail::TAGS, LIBRARIES::Detail::STREAM_DETAILS}),
+            request.details);
 }
