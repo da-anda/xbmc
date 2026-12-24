@@ -25,7 +25,7 @@ TEST(TestLibraryItemReference, LocalVideoItem)
   ASSERT_TRUE(reference);
   EXPECT_TRUE(reference->IsLocal());
   EXPECT_EQ(TYPE::MOVIE, reference->type);
-  EXPECT_EQ(7, reference->LocalId());
+  EXPECT_EQ("7", reference->id);
 }
 
 TEST(TestLibraryItemReference, LocalMusicItem)
@@ -66,7 +66,6 @@ TEST(TestLibraryItemReference, BackendItem)
   const std::optional<ItemReference> reference{ReferenceOf(item)};
   EXPECT_EQ(set, reference);
   EXPECT_FALSE(reference->IsLocal());
-  EXPECT_FALSE(reference->LocalId());
 
   // Stays with copies, as the item is passed on to players and dialogs
   const CFileItem copy{item};

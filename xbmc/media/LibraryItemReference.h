@@ -41,9 +41,6 @@ constexpr bool IsLocalLibrary(std::string_view backend)
   return backend == LOCAL_VIDEO_LIBRARY || backend == LOCAL_MUSIC_LIBRARY;
 }
 
-//! \brief The local database that keeps items of a type: music for artists, albums and songs.
-std::string_view LocalLibraryOf(TYPE type);
-
 /*!
  * \brief Which library item a list item is: the backend instance that owns it, its kind and the id
  * the backend gives it. Ids are unique only within one backend instance and kind.
@@ -57,16 +54,13 @@ struct ItemReference
 
   bool IsLocal() const { return IsLocalLibrary(backend); }
 
-  //! \brief The database id of an item of the local libraries. Nullopt for any other item.
-  std::optional<int> LocalId() const;
-
   bool operator==(const ItemReference&) const = default;
 };
 
 /*!
  * \brief The library item \p item is. A backend sets it on the items it lists; an item of the local
- * libraries has one from its database id. Nullopt for any other item, such as a plugin listing,
- * whatever database id it claims.
+ * libraries has the one the database backend names it by (LIBRARIES::CDatabaseBackend::ReferenceOf()).
+ * Nullopt for any other item.
  */
 std::optional<ItemReference> ReferenceOf(const CFileItem& item);
 

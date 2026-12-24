@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 class CFileItem;
 
@@ -65,6 +66,19 @@ public:
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details) override;
   std::optional<bool> HasContent(Content content) override;
+
+  /*!
+   * \brief The local library item \p item is: the databases name their items by their database
+   * id. Nullopt for an item of no local library, such as a plugin listing, whatever database id it
+   * claims.
+   */
+  static std::optional<MEDIA::ItemReference> ReferenceOf(const CFileItem& item);
+
+  //! \brief The database id of an item of the local libraries; nullopt for any other item.
+  static std::optional<int> IdOf(const MEDIA::ItemReference& reference);
+
+  //! \brief The local database that keeps items of a type: music for artists, albums and songs.
+  static std::string_view LibraryOf(MEDIA::TYPE type);
 
   /*!
    * \brief The database path that lists what a request asks for: the items of a type or their

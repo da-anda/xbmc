@@ -304,6 +304,50 @@ void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
     changes->ItemsRemoved(m_id, {{m_id, remove->type, std::to_string(remove->id)}});
 }
 
+std::optional<MEDIA::ItemReference> CDatabaseBackend::ReferenceOf(const CFileItem& item)
+{
+  const auto local{[](MEDIA::TYPE type, int id) -> std::optional<MEDIA::ItemReference>
+                   {
+                     if (id <= 0)
+                       return std::nullopt;
+                     return MEDIA::ItemReference{std::string{LibraryOf(type)}, type,
+                                                 std::to_string(id)};
+                   }};
+  if (item.HasVideoInfoTag())
+  {
+    const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+    // A refreshed library item's path is its file, which may be a plugin path
+    if (item.IsPlugin() && item.GetPath() != tag.m_strFileNameAndPath)
+      return std::nullopt;
+    return local(tag.GetMediaType(), tag.m_iDbId);
+  }
+  if (item.HasMusicInfoTag())
+  {
+    if (item.IsPlugin())
+      return std::nullopt;
+    const MUSIC_INFO::CMusicInfoTag& tag{*item.GetMusicInfoTag()};
+    return local(tag.GetMediaType(), tag.GetDatabaseId());
+  }
+  return std::nullopt;
+}
+
+std::optional<int> CDatabaseBackend::IdOf(const MEDIA::ItemReference& reference)
+{
+  int id{0};
+  if (!reference.IsLocal() ||
+      std::from_chars(reference.id.data(), reference.id.data() + reference.id.size(), id).ec !=
+          std::errc{})
+    return std::nullopt;
+  return id;
+}
+
+std::string_view CDatabaseBackend::LibraryOf(MEDIA::TYPE type)
+{
+  using enum MEDIA::TYPE;
+  return type == ARTIST || type == ALBUM || type == SONG ? MEDIA::LOCAL_MUSIC_LIBRARY
+                                                         : MEDIA::LOCAL_VIDEO_LIBRARY;
+}
+
 const std::string& CDatabaseBackend::GetId() const
 {
   return m_id;
@@ -410,7 +454,7 @@ bool CDatabaseBackend::Stores(MEDIA::Capability capability) const
 
 bool CDatabaseBackend::Keeps(MEDIA::TYPE type) const
 {
-  return MEDIA::LocalLibraryOf(type) == m_id;
+  return LibraryOf(type) == m_id;
 }
 
 std::string CDatabaseBackend::GetName() const
@@ -679,7 +723,7 @@ std::optional<bool> CDatabaseBackend::HasContent(Content content)
 std::optional<std::string> CDatabaseBackend::ChildrenPathOf(const CFileItem& item)
 {
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
-  const std::optional<int> id{reference ? reference->LocalId() : std::nullopt};
+  const std::optional<int> id{reference ? IdOf(*reference) : std::nullopt};
   if (!id)
     return std::nullopt;
 
