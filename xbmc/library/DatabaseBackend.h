@@ -127,6 +127,10 @@ private:
   bool Keeps(MEDIA::TYPE type) const;
   bool StorePlayState(const MEDIA::ItemReference& reference, const ItemChanges& changes);
   bool StoreUserRating(MEDIA::TYPE type, int id, int rating) const;
+  //! Lists videos by their ids with only the details asked for, which the database loads at once
+  bool ListVideoDetailsOnly(const ListRequest& request, CFileItemList& items) const;
+  //! Loads the details asked for of listed videos at once
+  void LoadVideoListDetails(const std::set<Detail>& details, CFileItemList& items) const;
   //! Loads a video's details as the video database keeps them
   void LoadVideoDetails(const MEDIA::ItemReference& reference,
                         const std::set<Detail>& details,

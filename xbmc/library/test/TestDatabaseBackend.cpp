@@ -376,6 +376,41 @@ TEST(TestDatabaseBackend, GivesTheDetailsAskedFor)
   EXPECT_EQ(idMovie, withCast->GetVideoInfoTag()->m_iDbId);
 }
 
+TEST(TestDatabaseBackend, GivesOnlyTheDetailsOfItemsKodiHas)
+{
+  CTestLibrary library{"TestDatabaseBackendDetailsOnly"};
+  CVideoInfoTag details{
+      TEST::VideoTag(library.Video(), "/videos/movies/Movie one.mkv", "Movie one")};
+  details.m_tags = {"Favourite"};
+  details.SetUniqueID("tt0000001", "imdb", true);
+  const int idMovie{library.Video().SetDetailsForMovie(details, ART::Artwork{})};
+  ASSERT_GT(idMovie, 0);
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  ListRequest request{Request(Kind{MOVIE}, MOVIE)};
+  request.ids = {std::to_string(idMovie)};
+  request.details = {Detail::TAGS, Detail::EXTERNAL_IDS};
+  request.detailsOnly = true;
+  CFileItemList items;
+  ASSERT_TRUE(video.List(request, items));
+  ASSERT_EQ(1, items.Size());
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", MOVIE, std::to_string(idMovie)}),
+            MEDIA::ReferenceOf(*items[0]));
+  const CVideoInfoTag& tag{*items[0]->GetVideoInfoTag()};
+  EXPECT_EQ(std::vector<std::string>{"Favourite"}, tag.m_tags);
+  EXPECT_EQ("tt0000001", tag.GetUniqueID("imdb"));
+  EXPECT_TRUE(tag.m_strTitle.empty()) << "nothing of the base set";
+  EXPECT_GT(tag.m_iFileId, 0) << "its file, for its streams";
+
+  request.detailsOnly = false;
+  CFileItemList listed;
+  ASSERT_TRUE(video.List(request, listed));
+  ASSERT_EQ(1, listed.Size());
+  EXPECT_EQ("Movie one", listed[0]->GetVideoInfoTag()->m_strTitle);
+  EXPECT_EQ(std::vector<std::string>{"Favourite"}, listed[0]->GetVideoInfoTag()->m_tags)
+      << "a listing by ids gives the details asked for too";
+}
+
 TEST(TestDatabaseBackend, StoresAUserRating)
 {
   CTestLibrary library{"TestDatabaseBackendRating"};

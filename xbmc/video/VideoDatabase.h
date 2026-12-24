@@ -746,6 +746,12 @@ public:
    */
   bool AddStreamDetailsForList(const std::vector<CVideoInfoTag*>& tags);
   /*!
+   * \brief Fill in the file of many items of one media type by their ids, and for episodes their
+   * TV show, as the batch loaders above need them.
+   * \return false if the database isn't open or the query failed.
+   */
+  bool AddFilesForList(const std::vector<CVideoInfoTag*>& tags, KODI::MEDIA::TYPE mediaType);
+  /*!
    * \brief Get the art of many items of one media type; items without art get no entry.
    * \return false if the database isn't open or the query failed, leaving the art incomplete.
    */

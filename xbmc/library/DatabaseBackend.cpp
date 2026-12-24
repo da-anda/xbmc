@@ -803,6 +803,8 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
 
   if (!request.ids.empty())
   {
+    if (request.detailsOnly && m_database == Database::VIDEO)
+      return ListVideoDetailsOnly(request, items);
     std::vector<int> ids;
     std::vector<int> versions;
     for (const std::string& id : request.ids)
@@ -817,11 +819,17 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
     }
     if (!versions.empty() && !ListAssets(request.of, versions, items))
       return false;
-    if (ids.empty())
-      return true;
-    const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
-    return type && MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(),
-                                                   ids, items);
+    if (!ids.empty())
+    {
+      const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{
+          MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
+      if (!type || !MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(),
+                                                    ids, items))
+        return false;
+    }
+    if (m_database == Database::VIDEO)
+      LoadVideoListDetails(request.details, items);
+    return true;
   }
 
   if (const std::optional<bool> listed{ListAddedLast(request, items)})
@@ -869,7 +877,9 @@ std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference&
   request.kind = Kind{reference.type};
   request.of = reference.type;
   request.ids = {reference.id};
-  request.details = details;
+  // A video's details come with all of the item, as its info getters load them
+  if (m_database != Database::VIDEO)
+    request.details = details;
   CFileItemList items;
   if (!List(request, items) || items.IsEmpty())
     return nullptr;
@@ -877,6 +887,70 @@ std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference&
   if (!details.empty() && m_database == Database::VIDEO)
     LoadVideoDetails(reference, details, *item);
   return item;
+}
+
+bool CDatabaseBackend::ListVideoDetailsOnly(const ListRequest& request, CFileItemList& items) const
+{
+  // The details are kept by the item's database id, those of a version or an extra by its movie's,
+  // and the streams by the file the item plays
+  for (const std::string& id : request.ids)
+  {
+    const MEDIA::ItemReference reference{m_id, request.of, id};
+    const std::optional<int> dbId{ItemIdOf(reference)};
+    if (!dbId)
+      return false;
+    auto item{std::make_shared<CFileItem>()};
+    CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+    tag.SetMediaType(AssetKeyOf(reference) ? MEDIA::TYPE::MOVIE : MEDIA::TYPE{reference.type});
+    tag.m_iDbId = *dbId;
+    tag.m_iFileId = AssetKeyOf(reference).value_or(-1);
+    MEDIA::SetReference(*item, reference);
+    items.Add(item);
+  }
+  LoadVideoListDetails(request.details, items);
+  return true;
+}
+
+void CDatabaseBackend::LoadVideoListDetails(const std::set<Detail>& details,
+                                            CFileItemList& items) const
+{
+  static constexpr std::array<std::pair<Detail, int>, 4> FLAGS{{
+      {Detail::PEOPLE, VideoDbDetailsCast},
+      {Detail::RATINGS, VideoDbDetailsRating},
+      {Detail::TAGS, VideoDbDetailsTag},
+      {Detail::EXTERNAL_IDS, VideoDbDetailsUniqueID},
+  }};
+  int flags{VideoDbDetailsNone};
+  for (const auto& [detail, flag] : FLAGS)
+  {
+    if (details.contains(detail))
+      flags |= flag;
+  }
+  const bool streams{details.contains(Detail::STREAM_DETAILS)};
+  if (flags == VideoDbDetailsNone && !streams)
+    return;
+
+  std::map<MEDIA::TYPE, std::vector<CVideoInfoTag*>> byType;
+  for (const auto& item : items)
+  {
+    if (item->HasVideoInfoTag() && item->GetVideoInfoTag()->m_iDbId > 0)
+      byType[item->GetVideoInfoTag()->GetMediaType()].push_back(item->GetVideoInfoTag());
+  }
+  CVideoDatabase db;
+  if (byType.empty() || !db.Open())
+    return;
+  for (const auto& [type, tags] : byType)
+  {
+    // Items given by their ids alone don't know their files yet
+    std::vector<CVideoInfoTag*> withoutFile;
+    std::ranges::copy_if(tags, std::back_inserter(withoutFile),
+                         [](const CVideoInfoTag* tag) { return tag->m_iFileId < 0; });
+    db.AddFilesForList(withoutFile, type);
+    if (flags != VideoDbDetailsNone)
+      db.GetDetailsForList(tags, type, flags);
+    if (streams)
+      db.AddStreamDetailsForList(tags);
+  }
 }
 
 void CDatabaseBackend::LoadVideoDetails(const MEDIA::ItemReference& reference,

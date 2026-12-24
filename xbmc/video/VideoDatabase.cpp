@@ -6734,6 +6734,68 @@ void CVideoDatabase::GetDetailsForList(const std::vector<CVideoInfoTag*>& tags,
     tag->m_parsedDetails = getDetails;
 }
 
+bool CVideoDatabase::AddFilesForList(const std::vector<CVideoInfoTag*>& tags, MEDIA::TYPE mediaType)
+{
+  const char* sql{nullptr};
+  switch (mediaType)
+  {
+    using enum MEDIA::TYPE;
+    case MOVIE:
+      sql = "SELECT idMovie, idFile FROM movie WHERE idMovie IN (%s)";
+      break;
+    case EPISODE:
+      sql = "SELECT idEpisode, idFile, idShow FROM episode WHERE idEpisode IN (%s)";
+      break;
+    case MUSIC_VIDEO:
+      sql = "SELECT idMVideo, idFile FROM musicvideo WHERE idMVideo IN (%s)";
+      break;
+    default:
+      return true;
+  }
+  std::map<int, std::vector<CVideoInfoTag*>> byId;
+  for (CVideoInfoTag* tag : tags)
+  {
+    if (tag->m_iDbId > 0)
+      byId[tag->m_iDbId].push_back(tag);
+  }
+  if (byId.empty())
+    return true;
+  if (!m_pDB || !m_pDS2)
+    return false;
+
+  try
+  {
+    for (auto it = byId.begin(); it != byId.end();)
+    {
+      std::string list;
+      for (size_t n = 0; n < LIST_DETAILS_CHUNK && it != byId.end(); ++n, ++it)
+      {
+        if (!list.empty())
+          list += ',';
+        list += std::to_string(it->first);
+      }
+      m_pDS2->query(PrepareSQL(sql, list.c_str()));
+      while (!m_pDS2->eof())
+      {
+        for (CVideoInfoTag* tag : byId[m_pDS2->fv(0).get_asInt()])
+        {
+          tag->m_iFileId = m_pDS2->fv(1).get_asInt();
+          if (mediaType == MEDIA::TYPE::EPISODE)
+            tag->m_iIdShow = m_pDS2->fv(2).get_asInt();
+        }
+        m_pDS2->next();
+      }
+      m_pDS2->close();
+    }
+    return true;
+  }
+  catch (...)
+  {
+    CLog::LogF(LOGERROR, "failed");
+  }
+  return false;
+}
+
 bool CVideoDatabase::AddStreamDetailsForList(const std::vector<CVideoInfoTag*>& tags)
 {
   std::map<int, std::vector<CVideoInfoTag*>> byFile;
