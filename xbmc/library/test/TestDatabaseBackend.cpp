@@ -442,6 +442,27 @@ TEST(TestDatabaseBackend, StoresThePlayStateOfAnItemOrOfItsVersion)
   EXPECT_EQ(3, music.GetItem(song, {})->GetMusicInfoTag()->GetPlayCount());
 }
 
+TEST(TestDatabaseBackend, RemovesAVersionOrAnItem)
+{
+  CTestLibrary library{"TestDatabaseBackendRemove"};
+  const int idMovie{library.AddMovie("Movie one")};
+  const int cut{library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
+                                                    VideoAssetType::VERSION)};
+  CFileItem version{"/videos/movies/Movie one DC.mkv", false};
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, idMovie, cut,
+                                            VideoAssetType::VERSION, version));
+  const MEDIA::ItemReference movie{"database/video", MOVIE, std::to_string(idMovie)};
+  const MEDIA::ItemReference variant{
+      "database/video", MOVIE, "variant:" + std::to_string(library.Video().GetFileId(version))};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  EXPECT_TRUE(video.RemoveItem(variant));
+  EXPECT_FALSE(video.GetItem(variant, {}));
+  EXPECT_TRUE(video.GetItem(movie, {})) << "the movie keeps its other versions";
+  EXPECT_TRUE(video.RemoveItem(movie));
+  EXPECT_FALSE(video.GetItem(movie, {}));
+}
+
 namespace
 {
 namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;

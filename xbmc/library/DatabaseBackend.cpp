@@ -439,8 +439,12 @@ bool CanVideo(const CFileItem& item, MEDIA::Capability capability)
     case REFRESH:
       return type == VIDEO_COLLECTION || MEDIA::CanByPath(item, capability);
     case DELETE:
-      return !isAsset &&
-             IsOneOf(type, {MOVIE, TV_SHOW, EPISODE, MUSIC_VIDEO, VIDEO_COLLECTION, TAG});
+      // A version other than the default one, or an extra, is removed from its movie
+      if (isAsset)
+        return !tag.IsDefaultVideoVersion() &&
+               (tag.GetAssetInfo().GetType() == VideoAssetType::VERSION ||
+                tag.GetAssetInfo().GetType() == VideoAssetType::EXTRA);
+      return IsOneOf(type, {MOVIE, TV_SHOW, EPISODE, MUSIC_VIDEO, VIDEO_COLLECTION, TAG});
     case SETS:
       return (type == MOVIE && !isAsset) || (type == VIDEO_COLLECTION && item.IsFolder());
     case TAGS:
@@ -542,6 +546,18 @@ bool CDatabaseBackend::UpdateItem(const MEDIA::ItemReference& reference, const I
       return false;
   }
   return true;
+}
+
+bool CDatabaseBackend::RemoveItem(const MEDIA::ItemReference& reference)
+{
+  if (m_database != Database::VIDEO || !Keeps(reference.type) ||
+      CVideoLibraryQueue::GetInstance().IsScanningLibrary())
+    return false;
+  if (const std::optional<int> version{AssetKeyOf(reference)})
+    return VIDEO::LIBRARY::RemoveVideoAsset(*version);
+  const std::optional<int> id{IdOf(reference)};
+  const VideoDbContentType content{DatabaseUtils::VideoContentTypeFromMediaType(reference.type)};
+  return id && content != VideoDbContentType::UNKNOWN && VIDEO::LIBRARY::DeleteItem(content, *id);
 }
 
 std::optional<int> CDatabaseBackend::ItemIdOf(const MEDIA::ItemReference& reference) const

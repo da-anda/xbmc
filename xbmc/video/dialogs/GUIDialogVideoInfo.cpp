@@ -26,8 +26,6 @@
 #include "dialogs/ImageChoices.h"
 #include "filesystem/Directory.h"
 #include "filesystem/SpecialProtocol.h"
-#include "filesystem/VideoDatabaseDirectory.h"
-#include "filesystem/VideoDatabaseDirectory/QueryParams.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIImage.h"
 #include "guilib/GUIKeyboardFactory.h"
@@ -87,12 +85,12 @@
 #include "video/windows/GUIWindowVideoNav.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 
-using namespace XFILE::VIDEODATABASEDIRECTORY;
 using namespace XFILE;
 using namespace KODI;
 using namespace KODI::MESSAGING;
@@ -1313,20 +1311,36 @@ bool IsRemovableVideoAsset(const CFileItem& item)
          (type == VideoAssetType::VERSION || type == VideoAssetType::EXTRA);
 }
 
-//! Remove a version or an extra from its movie, as Manage versions and Manage extras do
-bool DeleteVideoAssetFromDatabase(const CFileItem& item, bool unavailable)
+//! Asks whether to remove an item from its library, in the words of its kind
+bool ConfirmRemoval(const CFileItem& item, bool unavailable)
 {
   const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
-  const bool extra{tag.GetAssetInfo().GetType() == VideoAssetType::EXTRA};
   const CLocalizeStrings& strings{CServiceBroker::GetResourcesComponent().GetLocalizeStrings()};
-  if (!CGUIDialogYesNo::ShowAndGetInput(
-          extra ? 40039 : 40018, unavailable
-                                     ? strings.Get(662)
-                                     : StringUtils::Format(strings.Get(extra ? 40040 : 40020),
-                                                           tag.GetAssetInfo().GetTitle())))
-    return false;
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const bool extra{reference && reference->type == MEDIA::TYPE::EXTRA};
+  // A variant shows itself as a version other than the default one, whatever its backend
+  const bool variant{tag.GetAssetInfo().GetType() == VideoAssetType::VERSION &&
+                     !tag.IsDefaultVideoVersion()};
+  if (extra || variant)
+    return CGUIDialogYesNo::ShowAndGetInput(
+        extra ? 40039 : 40018, unavailable ? strings.Get(662)
+                                           : StringUtils::Format(strings.Get(extra ? 40040 : 40020),
+                                                                 tag.GetAssetInfo().GetTitle()));
 
-  return VIDEO::LIBRARY::RemoveVideoAsset(tag.m_iFileId);
+  static constexpr std::array<std::pair<MEDIA::TYPE, int>, 5> HEADINGS{{
+      {MEDIA::TYPE::MOVIE, 432},
+      {MEDIA::TYPE::EPISODE, 20362},
+      {MEDIA::TYPE::TV_SHOW, 20363},
+      {MEDIA::TYPE::MUSIC_VIDEO, 20392},
+      {MEDIA::TYPE::VIDEO_COLLECTION, 646},
+  }};
+  const auto heading{
+      std::ranges::find(HEADINGS, tag.GetMediaType(), &std::pair<MEDIA::TYPE, int>::first)};
+  return CGUIDialogYesNo::ShowAndGetInput(
+      heading != HEADINGS.end() ? heading->second : 646,
+      unavailable ? CVariant{strings.Get(662) + "[CR]" + strings.Get(663)}
+                  : CVariant{StringUtils::Format(strings.Get(item.HasVideoVersions() ? 40021 : 433),
+                                                 item.GetLabel())});
 }
 
 //! Whether the folder a disc lies in is the disc's own, and not one of videos that it lies among.
@@ -1358,108 +1372,28 @@ bool IsDiscsOwnFolder(const std::string& folder)
 }
 } // namespace
 
-bool CGUIDialogVideoInfo::CanDeleteVideoItem(const std::shared_ptr<CFileItem>& item)
+bool CGUIDialogVideoInfo::DeleteVideoItemFromDatabase(const std::shared_ptr<CFileItem>& item,
+                                                      bool unavailable /* = false */)
 {
   if (item == nullptr || !item->HasVideoInfoTag())
     return false;
 
-  if (item->GetVideoInfoTag()->GetMediaType() == MEDIA::TYPE::TAG)
-    return true;
-
-  CQueryParams params;
-  CVideoDatabaseDirectory::GetQueryParams(item->GetPath(), params);
-
-  return params.GetMovieId() != -1 || params.GetEpisodeId() != -1 || params.GetMVideoId() != -1 ||
-         params.GetSetId() != -1 || params.GetVideoVersionId() != -1 ||
-         (params.GetTvShowId() != -1 && params.GetSeason() <= -1 &&
-          !CVideoDatabaseDirectory::IsAllItem(item->GetPath()));
-}
-
-bool CGUIDialogVideoInfo::DeleteVideoItemFromDatabase(const std::shared_ptr<CFileItem>& item,
-                                                      bool unavailable /* = false */)
-{
-  if (item == nullptr || !item->HasVideoInfoTag() ||
-      !CanDeleteVideoItem(item))
-    return false;
-
-  // dont allow update while scanning
-  if (CVideoLibraryQueue::GetInstance().IsScanningLibrary())
+  const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+  // A tag is a value of the database rather than an item of the library
+  if (tag.GetMediaType() == MEDIA::TYPE::TAG)
   {
-    HELPERS::ShowOKDialogText(CVariant{257}, CVariant{14057});
-    return false;
-  }
-
-  if (IsRemovableVideoAsset(*item))
-    return DeleteVideoAssetFromDatabase(*item, unavailable);
-
-  CGUIDialogYesNo* pDialog = CServiceBroker::GetGUI()->GetWindowManager().GetWindow<CGUIDialogYesNo>(WINDOW_DIALOG_YES_NO);
-  if (pDialog == nullptr)
-    return false;
-
-  int heading = -1;
-  VideoDbContentType type = item->GetVideoContentType();
-  const MEDIA::TYPE subtype{item->GetVideoInfoTag()->GetMediaType()};
-  if (subtype != MEDIA::TYPE::TAG)
-  {
-    switch (type)
-    {
-      case VideoDbContentType::MOVIES:
-        heading = 432;
-        break;
-      case VideoDbContentType::EPISODES:
-        heading = 20362;
-        break;
-      case VideoDbContentType::TVSHOWS:
-        heading = 20363;
-        break;
-      case VideoDbContentType::MUSICVIDEOS:
-        heading = 20392;
-        break;
-      case VideoDbContentType::MOVIE_SETS:
-        heading = 646;
-        break;
-      default:
-        return false;
-    }
-  }
-  else
-  {
-    heading = 10058;
-  }
-
-  pDialog->SetHeading(CVariant{heading});
-
-  if (unavailable)
-  {
-    pDialog->SetLine(
-        0, CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(662)});
-    pDialog->SetLine(
-        1, CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(663)});
-  }
-  else
-  {
-    pDialog->SetLine(0, CVariant{StringUtils::Format(
-                            CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(
-                                item->HasVideoVersions() ? 40021 : 433),
-                            item->GetLabel())});
-    pDialog->SetLine(1, CVariant{""});
-  }
-  pDialog->SetLine(2, CVariant{""});
-  pDialog->Open();
-
-  if (!pDialog->IsConfirmed())
-    return false;
-
-  if (item->GetVideoInfoTag()->m_iDbId < 0)
-    return false;
-
-  if (subtype == MEDIA::TYPE::TAG)
-  {
-    VIDEO::LIBRARY::DeleteTag(item->GetVideoInfoTag()->m_iDbId, type);
+    if (!MEDIA::Can(*item, MEDIA::Capability::DELETE) || tag.m_iDbId < 0 ||
+        !CGUIDialogYesNo::ShowAndGetInput(
+            10058, StringUtils::Format(
+                       CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(433),
+                       item->GetLabel())))
+      return false;
+    VIDEO::LIBRARY::DeleteTag(tag.m_iDbId, item->GetVideoContentType());
     return true;
   }
 
-  return VIDEO::LIBRARY::DeleteItem(type, item->GetVideoInfoTag()->m_iDbId);
+  return MEDIA::Can(*item, MEDIA::Capability::DELETE) && ConfirmRemoval(*item, unavailable) &&
+         LIBRARIES::RemoveItemWaiting(*item);
 }
 
 bool CGUIDialogVideoInfo::DeleteVideoItem(const std::shared_ptr<CFileItem>& item,
@@ -1468,17 +1402,7 @@ bool CGUIDialogVideoInfo::DeleteVideoItem(const std::shared_ptr<CFileItem>& item
   if (item == nullptr)
     return false;
 
-  // Its backend removes it, and decides what happens to its files
-  if (LIBRARIES::CLibraryManager::IsBackendItem(*item))
-    return MEDIA::Can(*item, MEDIA::Capability::DELETE) &&
-           CGUIDialogYesNo::ShowAndGetInput(
-               CVariant{646},
-               CVariant{StringUtils::Format(
-                   CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(433),
-                   item->GetLabel())}) &&
-           LIBRARIES::RemoveItemWaiting(*item);
-
-  // delete the video item from the database
+  // Its backend removes it from its library; deleting its files is asked after, for local ones
   if (!DeleteVideoItemFromDatabase(item, unavailable))
     return false;
 

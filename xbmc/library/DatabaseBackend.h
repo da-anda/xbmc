@@ -61,6 +61,8 @@ public:
   bool Can(const CFileItem& item, MEDIA::Capability capability) const override;
   bool Stores(MEDIA::Capability capability) const override;
   bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
+  //! \brief Removes one of its videos from the video library; its files stay.
+  bool RemoveItem(const MEDIA::ItemReference& reference) override;
 
   bool List(const ListRequest& request, CFileItemList& items) override;
   //! \brief One of its items by its database id, as a listing by that id gives it.

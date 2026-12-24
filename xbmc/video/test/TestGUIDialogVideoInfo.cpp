@@ -18,6 +18,10 @@
 #include "guilib/GUIWindowManager.h"
 #include "guilib/test/TestGUIStubs.h"
 #include "interfaces/AnnouncementManager.h"
+#include "library/LibraryChanges.h"
+#include "library/LibraryManager.h"
+#include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "media/MediaSection.h"
 #include "messaging/ApplicationMessenger.h"
 #include "settings/MediaSourceSettings.h"
@@ -94,6 +98,20 @@ protected:
 
   void TearDown() override
   {
+    // The removals are announced to this test's announcement manager, which the database backend
+    // doesn't hear, so the items would stay busy with their removal for the tests after this one
+    auto& changes{CServiceBroker::GetLibraryManager().Changes()};
+    const auto endRemoval{
+        [&changes](MEDIA::TYPE type, int id)
+        {
+          changes.EndWrite({std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, type, std::to_string(id)},
+                           {MEDIA::Capability::DELETE});
+        }};
+    for (const int idMovie : m_movies)
+      endRemoval(MEDIA::TYPE::MOVIE, idMovie);
+    if (m_idShow > 0)
+      endRemoval(MEDIA::TYPE::TV_SHOW, m_idShow);
+
     for (const int idMovie : m_movies)
       m_db.DeleteMovie(idMovie);
     if (m_idShow > 0)
