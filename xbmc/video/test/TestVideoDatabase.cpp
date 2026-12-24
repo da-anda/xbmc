@@ -17,6 +17,7 @@
 #include "addons/addoninfo/AddonType.h"
 #include "cores/VideoSettings.h"
 #include "filesystem/Directory.h"
+#include "media/LibraryItemReference.h"
 #ifdef HAVE_LIBBLURAY
 #include "filesystem/DiscDirectoryHelper.h"
 #endif
@@ -2629,6 +2630,38 @@ TEST_F(TestPlayStateAnnouncements, ClearingAResumePointAnnouncesItOnlyWhenOneWas
   ASSERT_EQ(1u, files.size());
   EXPECT_EQ("OnResumePointChanged", files[0].message);
   EXPECT_EQ(0.0, files[0].data["resume"]["position"].asDouble());
+}
+
+TEST_F(TestPlayStateAnnouncements, AResumePointIsAnnouncedForTheItemsPlayingTheFile)
+{
+  const MovieWithVersion movie{AddMovieWithVersion(KODI::ART::Artwork{}, KODI::ART::Artwork{})};
+  ASSERT_GT(movie.versionFileId, 0);
+  CBookmark resumePoint;
+  resumePoint.timeInSeconds = 600.0;
+  resumePoint.totalTimeInSeconds = 3600.0;
+
+  ASSERT_TRUE(m_db.AddBookMarkToFile("/movies/Movie (2010)/Movie (2010) Standard Edition.mkv",
+                                     resumePoint, CBookmark::RESUME));
+  const auto* update{m_announcements->LastUpdate()};
+  ASSERT_NE(nullptr, update);
+  ASSERT_NE(nullptr, update->item);
+  EXPECT_EQ(movie.movieId, update->id);
+  EXPECT_EQ((KODI::MEDIA::ItemReference{"database/video", KODI::MEDIA::TYPE::MOVIE,
+                                        "variant:" + std::to_string(movie.versionFileId)}),
+            KODI::MEDIA::ReferenceOf(*update->item))
+      << "a version other than the default one";
+  ASSERT_TRUE(update->properties);
+  EXPECT_EQ(600.0, (*update->properties)["resume"]["position"].asDouble());
+
+  ASSERT_TRUE(m_db.ClearBookMarksOfFile("/movies/Movie (2010)/Movie (2010) Extended Edition.mkv",
+                                        CBookmark::RESUME, true));
+  update = m_announcements->LastUpdate();
+  ASSERT_NE(nullptr, update);
+  ASSERT_NE(nullptr, update->item);
+  EXPECT_EQ((KODI::MEDIA::ItemReference{"database/video", KODI::MEDIA::TYPE::MOVIE,
+                                        std::to_string(movie.movieId)}),
+            KODI::MEDIA::ReferenceOf(*update->item))
+      << "the default version is the movie";
 }
 
 TEST_F(TestPlayStateAnnouncements, UpdatingTheLastPlayedDateAnnouncesNoPlayCount)

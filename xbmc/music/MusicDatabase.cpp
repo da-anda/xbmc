@@ -4147,6 +4147,9 @@ void CMusicDatabase::IncrementPlayCount(const CFileItem& item)
                                  "WHERE idSong=%i",
                                  strDateNow.c_str(), idSong);
     m_pDS->exec(sql);
+    CVariant changed{CVariant::VariantTypeObject};
+    changed["lastplayed"] = strDateNow;
+    AnnounceUpdate(MEDIA::TYPE::SONG, idSong, false, changed);
   }
   catch (...)
   {

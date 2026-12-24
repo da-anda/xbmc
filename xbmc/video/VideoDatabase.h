@@ -1764,6 +1764,9 @@ private:
   //! are not announced
   void AnnounceItemChanged(KODI::MEDIA::TYPE type, int id);
 
+  //! \brief Announce a changed resume point as a change of the library items playing the file
+  void AnnounceResumeOfItems(int idFile, const CBookmark& resumePoint);
+
   //! \brief SetPlayCount, without announcing the count
   CDateTime WritePlayCount(const CFileItem& item, int count, const CDateTime& date);
 

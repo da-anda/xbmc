@@ -292,14 +292,18 @@ void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
     // Files and plugin items of no library are announced without an id
     if (update->id <= 0)
       return;
+    // An item given with it may be a version or an extra, which its own reference names
+    std::optional<MEDIA::ItemReference> reference{update->item ? MEDIA::ReferenceOf(*update->item)
+                                                               : std::nullopt};
+    if (!reference || reference->backend != m_id)
+      reference = MEDIA::ItemReference{m_id, update->type, std::to_string(update->id)};
     // A type it has no name for may be anything
     if (update->type == MEDIA::TYPE::NONE)
       changes->ContentChanged(m_id, "");
     else if (update->added)
-      changes->ItemsAdded(m_id, {{m_id, update->type, std::to_string(update->id)}});
+      changes->ItemsAdded(m_id, {*reference});
     else
-      changes->ItemsChanged(m_id, {{m_id, update->type, std::to_string(update->id)}},
-                            AspectsOf(*update));
+      changes->ItemsChanged(m_id, {*reference}, AspectsOf(*update));
   }
   else if (const auto* remove = std::get_if<LIBRARY::Remove>(&event))
     changes->ItemsRemoved(m_id, {{m_id, remove->type, std::to_string(remove->id)}});

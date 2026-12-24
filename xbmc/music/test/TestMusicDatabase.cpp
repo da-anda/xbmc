@@ -130,6 +130,22 @@ TEST(TestMusicDatabaseAnnouncements, ChangedUserRatingsAndArtAreAnnounced)
   EXPECT_EQ(2, announcements->CountAudioUpdated(KODI::MEDIA::TYPE::SONG, idSong));
 }
 
+TEST(TestMusicDatabaseAnnouncements, APlayedSongIsAnnounced)
+{
+  CTestLibrary library{"TestMusicDatabasePlayCount"};
+  const int idSong{library.AddSong("Song", "Album", "Artist")};
+  ASSERT_GT(idSong, 0);
+  const auto announcements{std::make_shared<CQueuedAnnouncements>()};
+  const CScopedAnnouncementManager registered{announcements};
+
+  CFileItem song{"/music/song.mp3", false};
+  song.GetMusicInfoTag()->SetDatabaseId(idSong, KODI::MEDIA::TYPE::SONG);
+  library.Music().IncrementPlayCount(song);
+  EXPECT_EQ(1, announcements->CountAudioUpdated(KODI::MEDIA::TYPE::SONG, idSong));
+  ASSERT_TRUE(announcements->LastUpdate()->properties);
+  EXPECT_TRUE(announcements->LastUpdate()->properties->isMember("lastplayed"));
+}
+
 TEST_F(TestMusicDatabase, ExportSongHistory)
 {
   ASSERT_TRUE(m_db.ExecuteQuery("INSERT INTO album (idAlbum, strAlbum, strMusicBrainzAlbumID, "

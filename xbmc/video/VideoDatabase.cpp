@@ -4893,9 +4893,10 @@ bool CVideoDatabase::AddBookMarkToFile(const std::string& strFilenameAndPath,
                                        const CBookmark& bookmark,
                                        CBookmark::EType type /*= CBookmark::STANDARD*/)
 {
+  int idFile{-1};
   try
   {
-    int idFile = AddFile(strFilenameAndPath);
+    idFile = AddFile(strFilenameAndPath);
     if (idFile < 0)
       return false;
     if (nullptr == m_pDB)
@@ -4947,7 +4948,10 @@ bool CVideoDatabase::AddBookMarkToFile(const std::string& strFilenameAndPath,
     return false;
   }
   if (type == CBookmark::RESUME && m_announceFileChanges)
+  {
     AnnounceResumePointChanged(strFilenameAndPath, bookmark);
+    AnnounceResumeOfItems(idFile, bookmark);
+  }
   return true;
 }
 
@@ -4977,7 +4981,10 @@ void CVideoDatabase::ClearBookMarkOfFile(const std::string& strFilenameAndPath,
       strSQL=PrepareSQL("delete from bookmark where idBookmark=%i",idBookmark);
       m_pDS->exec(strSQL);
       if (type == CBookmark::RESUME && m_announceFileChanges)
+      {
         AnnounceResumePointChanged(strFilenameAndPath, {});
+        AnnounceResumeOfItems(idFile, {});
+      }
       if (type == CBookmark::EPISODE)
       {
         strSQL=PrepareSQL("update episode set c%02d=-1 where idFile=%i and c%02d=%i", VIDEODB_ID_EPISODE_BOOKMARK, idFile, VIDEODB_ID_EPISODE_BOOKMARK, idBookmark);
@@ -5006,7 +5013,10 @@ bool CVideoDatabase::ClearBookMarksOfFile(const std::string& strFilenameAndPath,
     return false;
 
   if (type == CBookmark::RESUME && (held || shownResumePoint) && m_announceFileChanges)
+  {
     AnnounceResumePointChanged(strFilenameAndPath, {});
+    AnnounceResumeOfItems(idFile, {});
+  }
   return idFile >= 0;
 }
 
@@ -14010,6 +14020,77 @@ void CVideoDatabase::AnnounceItemChanged(MEDIA::TYPE type, int id)
   // Widgets reload on the announcement
   CUtil::DeleteVideoDatabaseDirectoryCache();
   AnnounceUpdate(type, id);
+}
+
+void CVideoDatabase::AnnounceResumeOfItems(int idFile, const CBookmark& resumePoint)
+{
+  if (idFile < 0 || !m_pDB || !m_pDS2)
+    return;
+
+  CVariant resume{CVariant::VariantTypeObject};
+  resume["position"] = resumePoint.timeInSeconds;
+  resume["total"] = resumePoint.totalTimeInSeconds;
+  CVariant properties{CVariant::VariantTypeObject};
+  properties["resume"] = resume;
+  const bool scanning{CVideoLibraryQueue::GetInstance().IsScanningLibrary()};
+  const auto announce{
+      [&](MEDIA::TYPE type, int id, std::shared_ptr<const CFileItem> item)
+      {
+        CServiceBroker::GetAnnouncementManager()->Announce(ANNOUNCEMENT::VideoLibraryEvent{
+            ANNOUNCEMENT::EVENT::LIBRARY::Update{.type = type,
+                                                 .id = id,
+                                                 .item = std::move(item),
+                                                 .transaction = scanning,
+                                                 .properties = properties}});
+      }};
+
+  try
+  {
+    // A movie's versions and extras are told apart by their file, which their item carries
+    m_pDS2->query(PrepareSQL("SELECT videoversion.idMedia, videoversion.itemType, movie.idFile "
+                             "FROM videoversion JOIN movie ON movie.idMovie = videoversion.idMedia "
+                             "WHERE videoversion.media_type = '%s' AND videoversion.idFile = %i",
+                             NameOf(MEDIA::TYPE::MOVIE).c_str(), idFile));
+    std::vector<std::shared_ptr<const CFileItem>> movies;
+    while (!m_pDS2->eof())
+    {
+      auto item{std::make_shared<CFileItem>()};
+      CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+      tag.SetMediaType(MEDIA::TYPE::MOVIE);
+      tag.m_iDbId = m_pDS2->fv(0).get_asInt();
+      tag.m_iFileId = idFile;
+      tag.GetAssetInfo().SetType(static_cast<VideoAssetType>(m_pDS2->fv(1).get_asInt()));
+      tag.SetIsDefaultVideoVersion(m_pDS2->fv(2).get_asInt() == idFile);
+      movies.push_back(std::move(item));
+      m_pDS2->next();
+    }
+    m_pDS2->close();
+    for (auto& movie : movies)
+    {
+      const int id{movie->GetVideoInfoTag()->m_iDbId};
+      announce(MEDIA::TYPE::MOVIE, id, std::move(movie));
+    }
+
+    for (const auto& [type, table, column] :
+         {std::tuple{MEDIA::TYPE::EPISODE, "episode", "idEpisode"},
+          std::tuple{MEDIA::TYPE::MUSIC_VIDEO, "musicvideo", "idMVideo"}})
+    {
+      m_pDS2->query(PrepareSQL("SELECT %s FROM %s WHERE idFile = %i", column, table, idFile));
+      std::vector<int> ids;
+      while (!m_pDS2->eof())
+      {
+        ids.push_back(m_pDS2->fv(0).get_asInt());
+        m_pDS2->next();
+      }
+      m_pDS2->close();
+      for (const int id : ids)
+        announce(type, id, nullptr);
+    }
+  }
+  catch (...)
+  {
+    CLog::LogF(LOGERROR, "failed for file {}", idFile);
+  }
 }
 
 bool CVideoDatabase::GetItemsForPath(const std::string& content,

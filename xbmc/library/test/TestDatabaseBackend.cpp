@@ -394,6 +394,33 @@ TEST_F(TestDatabaseBackendReports, AChangedItemIsListedAgainWithItsOwnPath)
   EXPECT_EQ(std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MEDIA::ReferenceOf(*update->item)->backend);
 }
 
+TEST_F(TestDatabaseBackendReports, AVersionsChangeIsReportedForItsVariant)
+{
+  const int idMovie{m_library.AddMovie("Movie one")};
+  const int cut{m_library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
+                                                      VideoAssetType::VERSION)};
+  CFileItem version{"/videos/movies/Movie one DC.mkv", false};
+  ASSERT_TRUE(m_library.Video().AddVideoAsset(VideoDbContentType::MOVIES, idMovie, cut,
+                                              VideoAssetType::VERSION, version));
+  const int file{m_library.Video().GetFileId(version)};
+
+  auto written{std::make_shared<CFileItem>()};
+  CVideoInfoTag& tag{*written->GetVideoInfoTag()};
+  tag.SetMediaType(MOVIE);
+  tag.m_iDbId = idMovie;
+  tag.m_iFileId = file;
+  tag.GetAssetInfo().SetType(VideoAssetType::VERSION);
+  m_backend->Report(LIBRARY::Update{.type = MOVIE, .id = idMovie, .item = written});
+
+  const auto events{Flushed()};
+  ASSERT_EQ(1u, events.size());
+  const auto* update{std::get_if<LIBRARY::Update>(&events[0])};
+  ASSERT_NE(nullptr, update);
+  ASSERT_NE(nullptr, update->item);
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", MOVIE, "variant:" + std::to_string(file)}),
+            MEDIA::ReferenceOf(*update->item));
+}
+
 TEST_F(TestDatabaseBackendReports, AnAnnouncedRatingAffectsOnlyTheItemsType)
 {
   const int idMovie{m_library.AddMovie("Movie one", "Saga")};
