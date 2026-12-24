@@ -574,6 +574,12 @@ public:
    \param item CFileItem to increment the playcount for
    */
   void IncrementPlayCount(const CFileItem& item);
+
+  /*!
+   \brief Sets the play count and last played date of a song
+   \param lastPlayed invalid for none
+   */
+  bool SetSongPlayCount(int idSong, int count, const CDateTime& lastPlayed);
   bool CleanupOrphanedItems();
 
   /////////////////////////////////////////////////

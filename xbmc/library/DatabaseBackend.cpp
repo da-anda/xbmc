@@ -515,13 +515,15 @@ bool CDatabaseBackend::UpdateItem(const MEDIA::ItemReference& reference, const I
   const MEDIA::MediaType type{AssetKeyOf(reference) ? MEDIA::MediaType{MEDIA::TYPE::MOVIE}
                                                     : reference.type};
   const std::optional<int> id{ItemIdOf(reference)};
-  if (!id || !Keeps(reference.type) || changes.HasPlayState() || !changes.art.empty())
+  if (!id || !Keeps(reference.type) || !changes.art.empty())
     return false;
   // Only videos have titles to edit, and a scan may write them meanwhile
   if ((changes.title || changes.sortTitle) &&
       (m_database != Database::VIDEO || CVideoLibraryQueue::GetInstance().IsScanningLibrary()))
     return false;
 
+  if (changes.HasPlayState() && !StorePlayState(reference, changes))
+    return false;
   if (changes.userRating && !StoreUserRating(type, *id, *changes.userRating))
     return false;
   if (changes.title)
@@ -554,6 +556,52 @@ std::optional<int> CDatabaseBackend::ItemIdOf(const MEDIA::ItemReference& refere
       db.PrepareSQL("SELECT idMedia FROM videoversion WHERE idFile = %i AND media_type = '%s'",
                     *version, MEDIA::NameOf(MEDIA::TYPE::MOVIE).c_str()))};
   return movie > 0 ? std::optional<int>{movie} : std::nullopt;
+}
+
+bool CDatabaseBackend::StorePlayState(const MEDIA::ItemReference& reference,
+                                      const ItemChanges& changes)
+{
+  // A holder's play state is that of the items it holds
+  if (MEDIA::IsContainer(reference.type))
+    return false;
+  // The database keeps it by the file the item plays, which its listing names
+  const std::shared_ptr<CFileItem> item{GetItem(reference, {})};
+  if (!item)
+    return false;
+
+  if (m_database == Database::MUSIC)
+  {
+    const std::optional<int> id{IdOf(reference)};
+    CMusicDatabase db;
+    return !changes.resume && id && db.Open() &&
+           db.SetSongPlayCount(*id,
+                               changes.playCount.value_or(item->GetMusicInfoTag()->GetPlayCount()),
+                               changes.lastPlayed.value_or(CDateTime{}));
+  }
+
+  CVideoDatabase db;
+  if (!db.Open())
+    return false;
+  if (changes.playCount)
+  {
+    if (!db.SetPlayCount(*item, *changes.playCount, changes.lastPlayed.value_or(CDateTime{}))
+             .IsValid())
+      return false;
+  }
+  else if (changes.lastPlayed && !db.UpdateLastPlayed(*item).IsValid())
+    return false;
+  if (changes.resume)
+  {
+    const std::string file{item->GetVideoInfoTag()->GetPath()};
+    if (changes.resume->position <= 0.0)
+      return db.ClearBookMarksOfFile(file, CBookmark::RESUME,
+                                     item->GetVideoInfoTag()->GetResumePoint().IsPartWay());
+    CBookmark resumePoint;
+    resumePoint.timeInSeconds = changes.resume->position;
+    resumePoint.totalTimeInSeconds = changes.resume->total;
+    return db.AddBookMarkToFile(file, resumePoint, CBookmark::RESUME);
+  }
+  return true;
 }
 
 bool CDatabaseBackend::StoreUserRating(MEDIA::TYPE type, int id, int rating) const

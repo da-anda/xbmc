@@ -4118,6 +4118,20 @@ bool CMusicDatabase::GetRecentlyAddedAlbumSongs(const std::string& strBaseDir,
   return false;
 }
 
+bool CMusicDatabase::SetSongPlayCount(int idSong, int count, const CDateTime& lastPlayed)
+{
+  const std::string date{lastPlayed.IsValid()
+                             ? PrepareSQL("'%s'", lastPlayed.GetAsDBDateTime().c_str())
+                             : std::string{"NULL"}};
+  if (!ExecuteQuery(PrepareSQL("UPDATE song SET iTimesPlayed = %i, lastplayed = ", count) + date +
+                    PrepareSQL(" WHERE idSong = %i", idSong)))
+    return false;
+  CVariant changed{CVariant::VariantTypeObject};
+  changed["playcount"] = count;
+  AnnounceUpdate(MEDIA::TYPE::SONG, idSong, false, changed);
+  return true;
+}
+
 void CMusicDatabase::IncrementPlayCount(const CFileItem& item)
 {
   try

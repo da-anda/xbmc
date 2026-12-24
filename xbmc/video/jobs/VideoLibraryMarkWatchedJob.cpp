@@ -14,6 +14,7 @@
 #include "Util.h"
 #include "filesystem/Directory.h"
 #include "library/LibraryManager.h"
+#include "media/LibraryItemReference.h"
 #include "messaging/ApplicationMessenger.h"
 #ifdef HAS_UPNP
 #include "network/upnp/UPnP.h"
@@ -52,10 +53,11 @@ bool CVideoLibraryMarkWatchedJob::Equals(const CJob* job) const
 
 bool CVideoLibraryMarkWatchedJob::Work(CVideoDatabase &db)
 {
-  const std::shared_ptr<CProfileManager> profileManager = CServiceBroker::GetSettingsComponent()->GetProfileManager();
-
-  if (!profileManager->GetCurrentProfile().canWriteDatabases())
-    return false;
+  // For the items of no library; the library manager answers for library items
+  const bool canWriteDatabases{CServiceBroker::GetSettingsComponent()
+                                   ->GetProfileManager()
+                                   ->GetCurrentProfile()
+                                   .canWriteDatabases()};
 
   CFileItemList items;
   items.Add(std::make_shared<CFileItem>(*m_item));
@@ -77,10 +79,11 @@ bool CVideoLibraryMarkWatchedJob::Work(CVideoDatabase &db)
     if (item->HasVideoInfoTag() && m_mark == (item->GetVideoInfoTag()->GetPlayCount() > 0))
       continue;
 
-    // The backend marks the items of a folder, with their resume points reset
-    if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*item))
+    // A library item's backend marks it, with its resume point reset; a holder is marked through
+    // the items it holds
+    if (KODI::LIBRARIES::CLibraryManager::IsLibraryItem(*item))
     {
-      if (item->IsFolder() || notStored)
+      if (KODI::MEDIA::IsContainer(KODI::MEDIA::ReferenceOf(*item)->type) || notStored)
         continue;
       KODI::LIBRARIES::ItemChanges changes;
       changes.playCount = m_mark ? item->GetVideoInfoTag()->GetPlayCount() + 1 : 0;
@@ -95,6 +98,9 @@ bool CVideoLibraryMarkWatchedJob::Work(CVideoDatabase &db)
       continue;
     }
     m_reportsItsChanges = false;
+
+    if (!canWriteDatabases)
+      continue;
 
 #ifdef HAS_UPNP
     if (URIUtils::IsUPnP(item->GetPath()) && UPNP::CUPnP::MarkWatched(*item, m_mark))

@@ -122,6 +122,7 @@ private:
 
   //! Whether items of a type are kept in its database
   bool Keeps(MEDIA::TYPE type) const;
+  bool StorePlayState(const MEDIA::ItemReference& reference, const ItemChanges& changes);
   bool StoreUserRating(MEDIA::TYPE type, int id, int rating) const;
   //! The database id of an item, or of the movie a version or an extra is of
   std::optional<int> ItemIdOf(const MEDIA::ItemReference& reference) const;

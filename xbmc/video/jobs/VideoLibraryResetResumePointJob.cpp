@@ -14,6 +14,7 @@
 #include "Util.h"
 #include "filesystem/IDirectory.h"
 #include "library/LibraryManager.h"
+#include "media/LibraryItemReference.h"
 
 #include <vector>
 #ifdef HAS_UPNP
@@ -47,10 +48,11 @@ bool CVideoLibraryResetResumePointJob::Equals(const CJob* job) const
 
 bool CVideoLibraryResetResumePointJob::Work(CVideoDatabase &db)
 {
-  const std::shared_ptr<CProfileManager> profileManager = CServiceBroker::GetSettingsComponent()->GetProfileManager();
-
-  if (!profileManager->GetCurrentProfile().canWriteDatabases())
-    return false;
+  // For the items of no library; the library manager answers for library items
+  const bool canWriteDatabases{CServiceBroker::GetSettingsComponent()
+                                   ->GetProfileManager()
+                                   ->GetCurrentProfile()
+                                   .canWriteDatabases()};
 
   CFileItemList items;
   items.Add(std::make_shared<CFileItem>(*m_item));
@@ -64,9 +66,10 @@ bool CVideoLibraryResetResumePointJob::Work(CVideoDatabase &db)
   std::vector<CFileItemPtr> resetItems;
   for (const auto& item : items)
   {
-    if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*item))
+    // A library item's backend resets it; a holder through the items it holds
+    if (KODI::LIBRARIES::CLibraryManager::IsLibraryItem(*item))
     {
-      if (item->IsFolder() || notStored)
+      if (KODI::MEDIA::IsContainer(KODI::MEDIA::ReferenceOf(*item)->type) || notStored)
         continue;
       KODI::LIBRARIES::ItemChanges changes;
       changes.resume.emplace();
@@ -78,6 +81,9 @@ bool CVideoLibraryResetResumePointJob::Work(CVideoDatabase &db)
       continue;
     }
     m_reportsItsChanges = false;
+
+    if (!canWriteDatabases)
+      continue;
 
 #ifdef HAS_UPNP
     if (URIUtils::IsUPnP(item->GetPath()) && UPNP::CUPnP::SaveFileState(*item, CBookmark(), false /* updatePlayCount */))

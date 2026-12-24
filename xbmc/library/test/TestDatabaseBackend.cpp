@@ -9,6 +9,7 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "URL.h"
+#include "XBDateTime.h"
 #include "interfaces/AnnouncementEvents.h"
 #include "library/DatabaseBackend.h"
 #include "library/LibraryChanges.h"
@@ -400,6 +401,45 @@ TEST(TestDatabaseBackend, StoresATitleAndASortTitle)
   CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
   EXPECT_FALSE(music.UpdateItem(
       {std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG, std::to_string(idSong)}, changes));
+}
+
+TEST(TestDatabaseBackend, StoresThePlayStateOfAnItemOrOfItsVersion)
+{
+  CTestLibrary library{"TestDatabaseBackendPlayState"};
+  const int idMovie{library.AddMovie("Movie one")};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  const int cut{library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
+                                                    VideoAssetType::VERSION)};
+  CFileItem version{"/videos/movies/Movie one DC.mkv", false};
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, idMovie, cut,
+                                            VideoAssetType::VERSION, version));
+  const MEDIA::ItemReference movie{"database/video", MOVIE, std::to_string(idMovie)};
+  const MEDIA::ItemReference variant{
+      "database/video", MOVIE, "variant:" + std::to_string(library.Video().GetFileId(version))};
+  const MEDIA::ItemReference song{"database/music", SONG, std::to_string(idSong)};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  ItemChanges watched;
+  watched.playCount = 1;
+  watched.lastPlayed = CDateTime::GetCurrentDateTime();
+  watched.resume.emplace();
+  EXPECT_TRUE(video.UpdateItem(movie, watched));
+  ItemChanges resumed;
+  resumed.resume = ItemChanges::Resume{600.0, 3600.0};
+  EXPECT_TRUE(video.UpdateItem(variant, resumed));
+
+  EXPECT_EQ(1, video.GetItem(movie, {})->GetVideoInfoTag()->GetPlayCount());
+  EXPECT_FALSE(video.GetItem(movie, {})->GetVideoInfoTag()->GetResumePoint().IsPartWay());
+  const auto listed{video.GetItem(variant, {})};
+  EXPECT_EQ(0, listed->GetVideoInfoTag()->GetPlayCount()) << "a version keeps its own";
+  EXPECT_EQ(600.0, listed->GetVideoInfoTag()->GetResumePoint().timeInSeconds);
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  ItemChanges played;
+  played.playCount = 3;
+  played.lastPlayed = CDateTime::GetCurrentDateTime();
+  EXPECT_TRUE(music.UpdateItem(song, played));
+  EXPECT_EQ(3, music.GetItem(song, {})->GetMusicInfoTag()->GetPlayCount());
 }
 
 namespace
