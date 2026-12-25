@@ -278,7 +278,7 @@ TEST_F(TestItemCapabilities, LibrarySong)
 TEST_F(TestItemCapabilities, SongOutsideTheLibrary)
 {
   const CFileItem item{MusicItem("/music/a.mp3", TYPE::NONE, -1)};
-  EXPECT_EQ(CapabilitiesOf(item), (std::set{C::PROGRESS, C::RESUME, C::USER_RATING}));
+  EXPECT_EQ(CapabilitiesOf(item), PLAY_AND_RESUME) << "keeps no rating, as a video of no library";
 }
 
 TEST_F(TestItemCapabilities, PluginSong)

@@ -26,7 +26,6 @@ public:
   void SetArtTypeList(CFileItemList& artlist);
   bool OnAction(const CAction& action) override;
   bool OnBack(int actionID) override;
-  bool HasUpdatedUserrating() const { return m_hasUpdatedUserrating; }
 
   bool HasListItems() const override { return true; }
   CFileItemPtr GetCurrentListItem(int offset = 0) override;
@@ -49,7 +48,6 @@ protected:
   CEvent m_event;
   int m_startUserrating;
   bool m_cancelled;
-  bool m_hasUpdatedUserrating;
   long m_albumId = -1;
 
 };

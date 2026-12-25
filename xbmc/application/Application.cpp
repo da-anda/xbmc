@@ -83,7 +83,6 @@
 #include "guilib/GUIWindowManager.h"
 #include "guilib/StereoscopicsManager.h"
 #include "guilib/TextureManager.h"
-#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/InertialScrollingHandler.h"
 #include "input/InputManager.h"
 #include "input/actions/Action.h"
@@ -1115,64 +1114,34 @@ bool CApplication::OnAction(const CAction &action)
 
   if (action.GetID() == ACTION_SET_RATING && appPlayer->IsPlayingAudio())
   {
-    int userrating = MUSIC_UTILS::ShowSelectRatingDialog(m_itemCurrentFile->GetMusicInfoTag()->GetUserrating());
-    if (userrating < 0) // Nothing selected, so user rating unchanged
+    // The item shows the new rating once its library reports it stored
+    if (!MEDIA::Can(*m_itemCurrentFile, MEDIA::Capability::USER_RATING))
       return true;
-    userrating = std::min(userrating, 10);
-    if (userrating != m_itemCurrentFile->GetMusicInfoTag()->GetUserrating())
+    const int rating{m_itemCurrentFile->GetMusicInfoTag()->GetUserrating()};
+    const int chosen{MUSIC_UTILS::ShowSelectRatingDialog(rating)};
+    if (chosen >= 0 && chosen != rating) // Nothing selected leaves the rating as it is
     {
-      m_itemCurrentFile->GetMusicInfoTag()->SetUserrating(userrating);
-      // Mirror changes to GUI item
-      CServiceBroker::GetGUI()->GetInfoManager().SetCurrentItem(*m_itemCurrentFile);
-
-      // Asynchronously update song userrating in music library
-      MUSIC_UTILS::UpdateSongRatingJob(m_itemCurrentFile, userrating);
-
-      // The playlist and windows show it; the library reports its own items
-      CGUILibraryAnnouncementHandler::UpdateItem(m_itemCurrentFile);
+      LIBRARIES::ItemChanges changes;
+      changes.userRating = std::min(chosen, 10);
+      LIBRARIES::UpdateItemInBackground(*m_itemCurrentFile, changes);
     }
     return true;
   }
 
   else if ((action.GetID() == ACTION_INCREASE_RATING || action.GetID() == ACTION_DECREASE_RATING) &&
-           appPlayer->IsPlayingAudio())
-  {
-    int userrating = m_itemCurrentFile->GetMusicInfoTag()->GetUserrating();
-    bool needsUpdate(false);
-    if (userrating > 0 && action.GetID() == ACTION_DECREASE_RATING)
-    {
-      m_itemCurrentFile->GetMusicInfoTag()->SetUserrating(userrating - 1);
-      needsUpdate = true;
-    }
-    else if (userrating < 10 && action.GetID() == ACTION_INCREASE_RATING)
-    {
-      m_itemCurrentFile->GetMusicInfoTag()->SetUserrating(userrating + 1);
-      needsUpdate = true;
-    }
-    if (needsUpdate)
-    {
-      // Mirror changes to current GUI item
-      CServiceBroker::GetGUI()->GetInfoManager().SetCurrentItem(*m_itemCurrentFile);
-
-      // Asynchronously update song userrating in music library
-      MUSIC_UTILS::UpdateSongRatingJob(m_itemCurrentFile, m_itemCurrentFile->GetMusicInfoTag()->GetUserrating());
-
-      // The playlist and windows show it; the library reports its own items
-      CGUILibraryAnnouncementHandler::UpdateItem(m_itemCurrentFile);
-    }
-
-    return true;
-  }
-  else if ((action.GetID() == ACTION_INCREASE_RATING || action.GetID() == ACTION_DECREASE_RATING) &&
-           appPlayer->IsPlayingVideo())
+           (appPlayer->IsPlayingAudio() || appPlayer->IsPlayingVideo()))
   {
     // The item shows the new rating once its library reports it stored. Until then the rating
     // can't change again, so quick presses count once; counting each would need a debounce.
     if (!MEDIA::Can(*m_itemCurrentFile, MEDIA::Capability::USER_RATING))
       return true;
-    const int rating{m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating};
+    const bool audio{appPlayer->IsPlayingAudio()};
+    const int rating{audio ? m_itemCurrentFile->GetMusicInfoTag()->GetUserrating()
+                           : m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating};
+    // A song can be rated down to none, a video to 1
+    const int lowest{audio ? 0 : 1};
     LIBRARIES::ItemChanges changes;
-    if (rating > 1 && action.GetID() == ACTION_DECREASE_RATING)
+    if (rating > lowest && action.GetID() == ACTION_DECREASE_RATING)
       changes.userRating = rating - 1;
     else if (rating < 10 && action.GetID() == ACTION_INCREASE_RATING)
       changes.userRating = rating + 1;

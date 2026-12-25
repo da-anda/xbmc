@@ -62,12 +62,6 @@ void UpdateArtJob(const std::shared_ptr<CFileItem>& pItem,
   */
 int ShowSelectRatingDialog(int iSelected);
 
-/*! \brief Helper function to asynchronously update the user rating of a song
-  \param pItem pointer to song item being rated
-  \param userrating the userrating 0 = no rating, 1 to 10
-  */
-void UpdateSongRatingJob(const std::shared_ptr<CFileItem>& pItem, int userrating);
-
 /*! \brief Get the types of art for an artist or album that are to be
   automatically fetched from local files during scanning
   \param mediaType [in] artist or album

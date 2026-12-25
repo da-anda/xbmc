@@ -13,7 +13,6 @@
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "media/MediaType.h"
-#include "music/tags/MusicInfoTag.h"
 #include "utils/StringUtils.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoFileItemClassify.h"
@@ -86,14 +85,6 @@ bool CanByPath(const CFileItem& item, Capability capability)
              !(type == TYPE::MOVIE && tag.m_iDbId > 0 && !tag.IsDefaultVideoVersion()) &&
              (type == TYPE::NONE || (IsMedia(type) && type != TYPE::VIDEO_VERSION)) &&
              CVideoDatabase::HasFolderScraper(item);
-    }
-    case Capability::USER_RATING:
-    {
-      // A song is rated by its path
-      if (item.HasVideoInfoTag() || !item.HasMusicInfoTag())
-        return false;
-      const TYPE type{item.GetMusicInfoTag()->GetMediaType()};
-      return !item.IsPlugin() && (type == TYPE::SONG || (type == TYPE::NONE && !item.IsFolder()));
     }
     default:
       return false;

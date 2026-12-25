@@ -51,7 +51,6 @@
 #include "utils/Artwork.h"
 #include "utils/FileUtils.h"
 #include "utils/ItemProperties.h"
-#include "utils/LibraryItemUpdateJob.h"
 #include "utils/PlaceholderPaths.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
@@ -184,34 +183,6 @@ public:
     }
 
     db.Close();
-    return true;
-  }
-};
-
-class CSetSongRatingJob : public CJob
-{
-  std::string strPath;
-  int iUserrating;
-
-public:
-  CSetSongRatingJob(const std::string& filePath, int userrating)
-    : strPath(filePath),
-      iUserrating(userrating)
-  {
-  }
-
-  ~CSetSongRatingJob(void) override = default;
-
-  bool DoWork(void) override
-  {
-    // Asynchronously update song userrating in library
-    CMusicDatabase db;
-    if (db.Open())
-    {
-      db.SetSongUserrating(strPath, iUserrating);
-      db.Close();
-    }
-
     return true;
   }
 };
@@ -385,18 +356,6 @@ int ShowSelectRatingDialog(int iSelected)
     return userrating;
   }
   return -1;
-}
-
-void UpdateSongRatingJob(const std::shared_ptr<CFileItem>& pItem, int userrating)
-{
-  LIBRARIES::ItemChanges changes;
-  changes.userRating = userrating;
-  if (LIBRARIES::UpdateItemInBackground(*pItem, changes))
-    return;
-
-  // A song outside the library is rated by its path
-  CServiceBroker::GetJobManager()->AddJob(new CSetSongRatingJob(pItem->GetPath(), userrating),
-                                          nullptr);
 }
 
 std::vector<std::string> GetArtTypesToScan(MEDIA::TYPE mediaType)

@@ -27,9 +27,10 @@
 #include "media/ItemCapabilities.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicFileItemClassify.h"
+#include "music/MusicInfoLoader.h"
+#include "music/MusicThumbLoader.h"
 #include "music/MusicUtils.h"
 #include "music/tags/MusicInfoTag.h"
-#include "music/windows/GUIWindowMusicBase.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/MediaSourceSettings.h"
@@ -39,6 +40,7 @@
 #include "utils/Artwork.h"
 #include "utils/DefaultArt.h"
 #include "utils/FileUtils.h"
+#include "utils/LibraryItemUpdateJob.h"
 
 using namespace KODI;
 using KODI::MEDIA::MediaSection;
@@ -123,7 +125,6 @@ CGUIDialogSongInfo::CGUIDialogSongInfo(void)
     , m_song(new CFileItem)
 {
   m_cancelled = false;
-  m_hasUpdatedUserrating = false;
   m_startUserrating = -1;
   m_artTypeList.Clear();
   SetLoadType(KEEP_IN_MEMORY);
@@ -140,13 +141,9 @@ bool CGUIDialogSongInfo::OnMessage(CGUIMessage& message)
       m_artTypeList.Clear();
       if (m_startUserrating != m_song->GetMusicInfoTag()->GetUserrating())
       {
-        m_hasUpdatedUserrating = true;
-
-        // Asynchronously update song userrating in library
-        MUSIC_UTILS::UpdateSongRatingJob(m_song, m_song->GetMusicInfoTag()->GetUserrating());
-
-        // The library reports its own items once the rating is stored
-        CGUILibraryAnnouncementHandler::UpdateItem(m_song);
+        LIBRARIES::ItemChanges changes;
+        changes.userRating = m_song->GetMusicInfoTag()->GetUserrating();
+        LIBRARIES::UpdateItemWaiting(*m_song, changes);
       }
       CGUIMessage msg(GUI_MSG_LABEL_RESET, GetID(), CONTROL_LIST);
       OnMessage(msg);
@@ -299,7 +296,6 @@ bool CGUIDialogSongInfo::SetSong(CFileItem* item)
 
   // Store initial userrating
   m_startUserrating = m_song->GetMusicInfoTag()->GetUserrating();
-  m_hasUpdatedUserrating = false;
   return true;
 }
 
@@ -524,15 +520,7 @@ void CGUIDialogSongInfo::ShowFor(CFileItem* pItem)
   if (dialog)
   {
     if (dialog->SetSong(pItem))  // Fetch full song info asynchronously
-    {
       dialog->Open();
-      if (dialog->HasUpdatedUserrating())
-      {
-        auto window = CServiceBroker::GetGUI()->GetWindowManager().GetWindow<CGUIWindowMusicBase>(WINDOW_MUSIC_NAV);
-        if (window)
-          window->RefreshContent("songs");
-      }
-    }
   }
 }
 

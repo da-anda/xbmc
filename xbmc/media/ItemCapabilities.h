@@ -70,8 +70,7 @@ bool Can(const CFileItem& item, Capability capability, bool userCanWrite);
 
 /*!
  * \brief What Kodi supports for \p item by its path, whether it is in a library or not, whatever
- * the profile: play state kept by file, refreshing through the scraper of its folder, rating a
- * song by its path.
+ * the profile: play state kept by file, refreshing through the scraper of its folder.
  */
 bool CanByPath(const CFileItem& item, Capability capability);
 
