@@ -15,45 +15,13 @@
 
 using namespace KODI::MEDIA;
 
-TEST(TestLibraryItemReference, LocalVideoItem)
+TEST(TestLibraryItemReference, ADatabaseIdAloneNamesNoItem)
 {
+  // The database backend names its items where they are listed or looked up
   CFileItem item{"videodb://movies/titles/7", false};
   item.GetVideoInfoTag()->SetMediaType(TYPE::MOVIE);
   item.GetVideoInfoTag()->m_iDbId = 7;
-
-  const std::optional<ItemReference> reference{ReferenceOf(item)};
-  ASSERT_TRUE(reference);
-  EXPECT_TRUE(reference->IsLocal());
-  EXPECT_EQ(TYPE::MOVIE, reference->type);
-  EXPECT_EQ("7", reference->id);
-}
-
-TEST(TestLibraryItemReference, LocalMusicItem)
-{
-  CFileItem item{"musicdb://albums/3/", true};
-  item.GetMusicInfoTag()->SetDatabaseId(3, TYPE::ALBUM);
-
-  EXPECT_EQ((ItemReference{std::string{LOCAL_MUSIC_LIBRARY}, TYPE::ALBUM, "3"}), ReferenceOf(item));
-}
-
-TEST(TestLibraryItemReference, NoDatabaseId)
-{
-  CFileItem item{"/movies/a.mkv", false};
-  item.GetVideoInfoTag()->SetMediaType(TYPE::MOVIE);
   EXPECT_FALSE(ReferenceOf(item));
-  EXPECT_FALSE(ReferenceOf(CFileItem{"/movies/", true}));
-}
-
-TEST(TestLibraryItemReference, PluginListingClaimingDatabaseId)
-{
-  CFileItem video{"plugin://plugin.video.test/movie/1", false};
-  video.GetVideoInfoTag()->SetMediaType(TYPE::MOVIE);
-  video.GetVideoInfoTag()->m_iDbId = 1;
-  EXPECT_FALSE(ReferenceOf(video));
-
-  CFileItem song{"plugin://plugin.audio.test/song/1", false};
-  song.GetMusicInfoTag()->SetDatabaseId(1, TYPE::SONG);
-  EXPECT_FALSE(ReferenceOf(song));
 }
 
 TEST(TestLibraryItemReference, BackendItem)
@@ -70,15 +38,6 @@ TEST(TestLibraryItemReference, BackendItem)
   // Stays with copies, as the item is passed on to players and dialogs
   const CFileItem copy{item};
   EXPECT_EQ(set, ReferenceOf(copy));
-}
-
-TEST(TestLibraryItemReference, LibraryItemWithPluginFile)
-{
-  CFileItem item{"plugin://plugin.video.test/movie/1", false};
-  item.GetVideoInfoTag()->SetMediaType(TYPE::MOVIE);
-  item.GetVideoInfoTag()->m_iDbId = 1;
-  item.GetVideoInfoTag()->m_strFileNameAndPath = item.GetPath();
-  EXPECT_TRUE(ReferenceOf(item));
 }
 
 TEST(TestLibraryItemReference, ABackendsOwnTypeIsPartOfTheReference)

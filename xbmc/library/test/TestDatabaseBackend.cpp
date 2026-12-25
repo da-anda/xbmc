@@ -358,6 +358,57 @@ TEST(TestDatabaseBackend, ListsItemsByTheirIds)
   EXPECT_FALSE(music.GetItem({std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG, "not an id"}, {}));
 }
 
+TEST(TestDatabaseBackend, NamesALocalVideoByItsDatabaseId)
+{
+  CFileItem item{"videodb://movies/titles/7", false};
+  item.GetVideoInfoTag()->SetMediaType(MOVIE);
+  item.GetVideoInfoTag()->m_iDbId = 7;
+
+  const std::optional<MEDIA::ItemReference> reference{CDatabaseBackend::ReferenceOf(item)};
+  ASSERT_TRUE(reference);
+  EXPECT_TRUE(reference->IsLocal());
+  EXPECT_EQ(MOVIE, reference->type);
+  EXPECT_EQ("7", reference->id);
+}
+
+TEST(TestDatabaseBackend, NamesALocalMusicItemByItsDatabaseId)
+{
+  CFileItem item{"musicdb://albums/3/", true};
+  item.GetMusicInfoTag()->SetDatabaseId(3, ALBUM);
+
+  EXPECT_EQ((MEDIA::ItemReference{std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, ALBUM, "3"}),
+            CDatabaseBackend::ReferenceOf(item));
+}
+
+TEST(TestDatabaseBackend, NamesNoItemWithoutADatabaseId)
+{
+  CFileItem item{"/movies/a.mkv", false};
+  item.GetVideoInfoTag()->SetMediaType(MOVIE);
+  EXPECT_FALSE(CDatabaseBackend::ReferenceOf(item));
+  EXPECT_FALSE(CDatabaseBackend::ReferenceOf(CFileItem{"/movies/", true}));
+}
+
+TEST(TestDatabaseBackend, NamesNoPluginListingClaimingADatabaseId)
+{
+  CFileItem video{"plugin://plugin.video.test/movie/1", false};
+  video.GetVideoInfoTag()->SetMediaType(MOVIE);
+  video.GetVideoInfoTag()->m_iDbId = 1;
+  EXPECT_FALSE(CDatabaseBackend::ReferenceOf(video));
+
+  CFileItem song{"plugin://plugin.audio.test/song/1", false};
+  song.GetMusicInfoTag()->SetDatabaseId(1, SONG);
+  EXPECT_FALSE(CDatabaseBackend::ReferenceOf(song));
+}
+
+TEST(TestDatabaseBackend, NamesALibraryItemWithAPluginFile)
+{
+  CFileItem item{"plugin://plugin.video.test/movie/1", false};
+  item.GetVideoInfoTag()->SetMediaType(MOVIE);
+  item.GetVideoInfoTag()->m_iDbId = 1;
+  item.GetVideoInfoTag()->m_strFileNameAndPath = item.GetPath();
+  EXPECT_TRUE(CDatabaseBackend::ReferenceOf(item));
+}
+
 TEST(TestDatabaseBackend, NamesItsItemsWithTheItemsHoldingThem)
 {
   CTestLibrary library{"TestDatabaseBackendNames"};

@@ -8,6 +8,7 @@
 
 #include "FileItem.h"
 #include "GUIInfoManager.h"
+#include "library/DatabaseBackend.h"
 #include "media/MediaType.h"
 #include "video/VideoInfoTag.h"
 
@@ -24,6 +25,7 @@ std::shared_ptr<CFileItem> LibraryMovie()
   auto item{std::make_shared<CFileItem>("videodb://movies/titles/1", false)};
   item->GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::MOVIE);
   item->GetVideoInfoTag()->m_iDbId = 1;
+  LIBRARIES::CDatabaseBackend::NameItem(*item);
   return item;
 }
 } // namespace

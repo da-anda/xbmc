@@ -8,6 +8,7 @@
 
 #include "FileItem.h"
 #include "ServiceBroker.h"
+#include "library/DatabaseBackend.h"
 #include "library/LibraryManager.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/ItemCapabilities.h"
@@ -51,6 +52,8 @@ CFileItem VideoItem(const std::string& path, TYPE type, int dbId, bool folder = 
   // A movie the database lists is its default version
   if (type == TYPE::MOVIE && dbId > 0)
     item.GetVideoInfoTag()->SetIsDefaultVideoVersion(true);
+  // As the database names the items it lists or finds
+  KODI::LIBRARIES::CDatabaseBackend::NameItem(item);
   return item;
 }
 
@@ -58,6 +61,7 @@ CFileItem MusicItem(const std::string& path, TYPE type, int dbId, bool folder = 
 {
   CFileItem item{path, folder};
   item.GetMusicInfoTag()->SetDatabaseId(dbId, type);
+  KODI::LIBRARIES::CDatabaseBackend::NameItem(item);
   return item;
 }
 
@@ -118,6 +122,7 @@ TEST_F(TestItemCapabilities, LibraryMovieOpenedByItsPluginFile)
   CFileItem item{VideoItem("plugin://plugin.video.example/?movie=1", TYPE::MOVIE, 1)};
   item.GetVideoInfoTag()->SetFileNameAndPath("plugin://plugin.video.example/?movie=1");
   item.GetVideoInfoTag()->m_strPath = "plugin://plugin.video.example/movies/";
+  KODI::LIBRARIES::CDatabaseBackend::NameItem(item);
   CVideoDatabase::RememberFolderScraper("plugin://plugin.video.example/movies/", true);
   EXPECT_EQ(CapabilitiesOf(item),
             CapabilitiesOf(VideoItem("videodb://movies/titles/1", TYPE::MOVIE, 1)));
@@ -136,6 +141,7 @@ TEST_F(TestItemCapabilities, ExtraIsNotListedForItsExtras)
   CFileItem item{VideoItem("videodb://movies/titles/1?assetType=2", TYPE::MOVIE, 1)};
   item.GetVideoInfoTag()->SetHasVideoExtras(true);
   item.GetVideoInfoTag()->GetAssetInfo().SetType(VideoAssetType::EXTRA);
+  KODI::LIBRARIES::CDatabaseBackend::NameItem(item);
   EXPECT_FALSE(Can(item, C::EXTRAS_LIST, true));
 }
 

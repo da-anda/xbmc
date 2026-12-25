@@ -17,6 +17,7 @@
 #include "addons/addoninfo/AddonType.h"
 #include "cores/VideoSettings.h"
 #include "filesystem/Directory.h"
+#include "library/DatabaseBackend.h"
 #include "media/LibraryItemReference.h"
 #ifdef HAVE_LIBBLURAY
 #include "filesystem/DiscDirectoryHelper.h"
@@ -2648,7 +2649,7 @@ TEST_F(TestPlayStateAnnouncements, AResumePointIsAnnouncedForTheItemsPlayingTheF
   EXPECT_EQ(movie.movieId, update->id);
   EXPECT_EQ((KODI::MEDIA::ItemReference{"database/video", KODI::MEDIA::TYPE::MOVIE,
                                         "variant:" + std::to_string(movie.versionFileId)}),
-            KODI::MEDIA::ReferenceOf(*update->item))
+            KODI::LIBRARIES::CDatabaseBackend::ReferenceOf(*update->item))
       << "a version other than the default one";
   ASSERT_TRUE(update->properties);
   EXPECT_EQ(600.0, (*update->properties)["resume"]["position"].asDouble());
@@ -2660,7 +2661,7 @@ TEST_F(TestPlayStateAnnouncements, AResumePointIsAnnouncedForTheItemsPlayingTheF
   ASSERT_NE(nullptr, update->item);
   EXPECT_EQ((KODI::MEDIA::ItemReference{"database/video", KODI::MEDIA::TYPE::MOVIE,
                                         std::to_string(movie.movieId)}),
-            KODI::MEDIA::ReferenceOf(*update->item))
+            KODI::LIBRARIES::CDatabaseBackend::ReferenceOf(*update->item))
       << "the default version is the movie";
 }
 

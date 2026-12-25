@@ -300,7 +300,7 @@ void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
     if (update->id <= 0)
       return;
     // An item given with it may be a version or an extra, which its own reference names
-    std::optional<MEDIA::ItemReference> reference{update->item ? MEDIA::ReferenceOf(*update->item)
+    std::optional<MEDIA::ItemReference> reference{update->item ? ReferenceOf(*update->item)
                                                                : std::nullopt};
     if (!reference || reference->backend != m_id)
       reference = MEDIA::ItemReference{m_id, update->type, std::to_string(update->id)};
@@ -1070,7 +1070,7 @@ bool CDatabaseBackend::ListPeopleOf(const ListRequest& request, CFileItemList& i
     std::shared_ptr<CFileItem> item;
     for (const auto& artist : listed)
     {
-      const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*artist)};
+      const std::optional<MEDIA::ItemReference> reference{ReferenceOf(*artist)};
       if (reference && IdOf(*reference) == person.id)
       {
         item = std::make_shared<CFileItem>(*artist);
@@ -1205,7 +1205,7 @@ bool CDatabaseBackend::ListItemsOf(const ListRequest& request, CFileItemList& it
   {
     for (const auto& item : listed)
     {
-      const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+      const std::optional<MEDIA::ItemReference> reference{ReferenceOf(*item)};
       if (!reference || IdOf(*reference) != itemId)
         continue;
       auto credited{std::make_shared<CFileItem>(*item)};

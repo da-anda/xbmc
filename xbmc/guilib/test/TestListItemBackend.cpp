@@ -12,6 +12,7 @@
 #include "guilib/guiinfo/GUIInfo.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
 #include "guilib/guiinfo/LibraryGUIInfo.h"
+#include "library/DatabaseBackend.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryVariants.h"
 #include "library/test/FakeLibraryBackend.h"
@@ -85,6 +86,7 @@ TEST(TestListItemBackend, ALocalItemIsOfTheDatabase)
   CFileItem item{"videodb://movies/titles/1", false};
   item.GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::MOVIE);
   item.GetVideoInfoTag()->m_iDbId = 1;
+  LIBRARIES::CDatabaseBackend::NameItem(item);
   EXPECT_EQ("database/video", Label(item, LISTITEM_BACKEND));
   EXPECT_EQ("database", Label(item, LISTITEM_BACKEND_PROVIDER));
 }
@@ -101,6 +103,7 @@ TEST(TestListItemBackend, TheLibraryPathListsALocalItemsChildren)
   CFileItem show{"videodb://inprogresstvshows/7/", true};
   show.GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::TV_SHOW);
   show.GetVideoInfoTag()->m_iDbId = 7;
+  LIBRARIES::CDatabaseBackend::NameItem(show);
   EXPECT_EQ("videodb://tvshows/titles/7/", Label(show, LISTITEM_LIBRARY_PATH));
 
   CFileItem season{"videodb://tvshows/titles/7/2/", true};
@@ -108,15 +111,18 @@ TEST(TestListItemBackend, TheLibraryPathListsALocalItemsChildren)
   season.GetVideoInfoTag()->m_iDbId = 30;
   season.GetVideoInfoTag()->m_iIdShow = 7;
   season.GetVideoInfoTag()->m_iSeason = 2;
+  LIBRARIES::CDatabaseBackend::NameItem(season);
   EXPECT_EQ("videodb://tvshows/titles/7/2/", Label(season, LISTITEM_LIBRARY_PATH));
 
   CFileItem album{"special://skin/playlists/random_albums.xsp/12/", true};
   album.GetMusicInfoTag()->SetDatabaseId(12, MEDIA::TYPE::ALBUM);
+  LIBRARIES::CDatabaseBackend::NameItem(album);
   EXPECT_EQ("musicdb://albums/12/", Label(album, LISTITEM_LIBRARY_PATH));
 
   CFileItem movie{"videodb://movies/titles/1", false};
   movie.GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::MOVIE);
   movie.GetVideoInfoTag()->m_iDbId = 1;
+  LIBRARIES::CDatabaseBackend::NameItem(movie);
   EXPECT_EQ("", Label(movie, LISTITEM_LIBRARY_PATH));
 }
 

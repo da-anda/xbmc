@@ -58,9 +58,9 @@ struct ItemReference
 };
 
 /*!
- * \brief The library item \p item is. A backend sets it on the items it lists; an item of the local
- * libraries has the one the database backend names it by (LIBRARIES::CDatabaseBackend::ReferenceOf()).
- * Nullopt for any other item.
+ * \brief The library item \p item is. A backend sets it on the items it lists; the database backend
+ * also on the items Kodi finds in the local databases by their path
+ * (LIBRARIES::CDatabaseBackend::NameItem()). Nullopt for any other item.
  */
 std::optional<ItemReference> ReferenceOf(const CFileItem& item);
 

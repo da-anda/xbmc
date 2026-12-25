@@ -9,7 +9,6 @@
 #include "LibraryItemReference.h"
 
 #include "FileItem.h"
-#include "library/DatabaseBackend.h"
 #include "utils/Variant.h"
 
 
@@ -33,8 +32,7 @@ std::optional<ItemReference> ReferenceOf(const CFileItem& item)
     if (!reference.backend.empty() && !reference.id.empty())
       return reference;
   }
-
-  return LIBRARIES::CDatabaseBackend::ReferenceOf(item);
+  return std::nullopt;
 }
 
 void SetReference(CFileItem& item, const ItemReference& reference)
