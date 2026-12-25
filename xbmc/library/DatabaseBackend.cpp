@@ -385,6 +385,38 @@ std::optional<MEDIA::ItemReference> CDatabaseBackend::ReferenceOf(const CFileIte
   return std::nullopt;
 }
 
+void CDatabaseBackend::NameItem(CFileItem& item)
+{
+  const std::optional<MEDIA::ItemReference> reference{ReferenceOf(item)};
+  if (!reference)
+    return;
+  MEDIA::SetReference(item, *reference);
+
+  std::vector<MEDIA::ItemReference> holders;
+  const auto hold{[&holders](MEDIA::TYPE type, int id)
+                  {
+                    if (id > 0)
+                      holders.push_back({std::string{LibraryOf(type)}, type, std::to_string(id)});
+                  }};
+  using enum MEDIA::TYPE;
+  if (item.HasVideoInfoTag())
+  {
+    const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+    if (reference->type == EPISODE)
+    {
+      hold(SEASON, tag.m_iIdSeason);
+      hold(TV_SHOW, tag.m_iIdShow);
+    }
+    else if (reference->type == SEASON)
+      hold(TV_SHOW, tag.m_iIdShow);
+    else if (reference->type == MOVIE && !AssetKeyOf(*reference))
+      hold(VIDEO_COLLECTION, tag.m_set.GetID());
+  }
+  else if (reference->type == SONG)
+    hold(ALBUM, item.GetMusicInfoTag()->GetAlbumId());
+  MEDIA::SetHolders(item, holders);
+}
+
 std::optional<int> CDatabaseBackend::IdOf(const MEDIA::ItemReference& reference)
 {
   if (!reference.IsLocal() || AssetKeyOf(reference))
@@ -791,6 +823,18 @@ std::optional<std::string> CDatabaseBackend::PathOf(const ListRequest& request)
 }
 
 bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
+{
+  if (!ListOwn(request, items))
+    return false;
+  for (const auto& item : items)
+  {
+    if (!item->HasProperty(MEDIA::PROPERTY_BACKEND))
+      NameItem(*item);
+  }
+  return true;
+}
+
+bool CDatabaseBackend::ListOwn(const ListRequest& request, CFileItemList& items)
 {
   // A value as the parent, such as a genre by its text, is a rule of the database's query
   if (request.parent && !FieldOf(request.parent->kind).empty())

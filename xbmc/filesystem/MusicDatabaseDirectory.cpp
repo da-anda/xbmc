@@ -15,6 +15,7 @@
 #include "ServiceBroker.h"
 #include "filesystem/File.h"
 #include "guilib/TextureManager.h"
+#include "library/DatabaseBackend.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbUrl.h"
 #include "resources/LocalizeStrings.h"
@@ -96,6 +97,7 @@ bool CMusicDatabaseDirectory::GetDirectory(const CURL& url, CFileItemList &items
       if (!strImage.empty() && CServiceBroker::GetGUI()->GetTextureManager().HasTexture(strImage))
         item->SetArt(KODI::ART::TYPE::ICON, strImage);
     }
+    KODI::LIBRARIES::CDatabaseBackend::NameItem(*item);
   }
   if (items.GetLabel().empty())
     items.SetLabel(pNode->GetLocalizedName());

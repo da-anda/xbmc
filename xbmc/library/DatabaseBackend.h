@@ -81,6 +81,13 @@ public:
   static std::optional<MEDIA::ItemReference> ReferenceOf(const CFileItem& item);
 
   /*!
+   * \brief Marks \p item as the local library item it is (ReferenceOf()), with the items holding it:
+   * the season and the show of an episode, the show of a season, the set of a movie, the album of a
+   * song. Leaves any other item as it is.
+   */
+  static void NameItem(CFileItem& item);
+
+  /*!
    * \brief The database id of a local item, such as 123 for the movie with idMovie 123. Nullopt for
    * movie versions and extras, which have no table of their own (see AssetKeyOf()), and for items
    * of other backends.
@@ -126,6 +133,8 @@ private:
 
   //! Whether items of a type are kept in its database
   bool Keeps(MEDIA::TYPE type) const;
+  //! Lists its items, before they are named
+  bool ListOwn(const ListRequest& request, CFileItemList& items);
   bool StorePlayState(const MEDIA::ItemReference& reference, const ItemChanges& changes);
   bool StoreUserRating(MEDIA::TYPE type, int id, int rating) const;
   //! Lists the people credited on one of its items, each with its credit

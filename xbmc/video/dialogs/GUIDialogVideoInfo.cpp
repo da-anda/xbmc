@@ -34,6 +34,7 @@
 #include "imagefiles/ImageFileURL.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
+#include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryNode.h"
@@ -490,7 +491,10 @@ void CGUIDialogVideoInfo::SetMovie(const CFileItem *item)
     m_castList->Sort(SortBy::SORT_TITLE, SortOrder::DESCENDING);
     CVideoThumbLoader loader;
     for (auto& item : *m_castList)
+    {
+      LIBRARIES::CDatabaseBackend::NameItem(*item);
       loader.LoadItem(item.get());
+    }
   }
   else
   { // movie/show/season/episode

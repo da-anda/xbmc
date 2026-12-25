@@ -37,6 +37,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
+#include "library/DatabaseBackend.h"
 #include "media/LibraryQuery.h"
 #include "messaging/helpers/DialogOKHelper.h"
 #include "music/dialogs/GUIDialogMusicInfo.h"
@@ -714,6 +715,7 @@ bool CGUIWindowVideoBase::UpdateMovieListItem(const std::string& listItemPath,
           m_database.GetMoviesByWhere(dbPath, filter, items) && items.Size() == 1)
       {
         newItem = items.Get(0);
+        LIBRARIES::CDatabaseBackend::NameItem(*newItem);
         newItem->SetProperty(ITEM::PROPERTY::PARENT_PATH,
                              listItem->GetProperty(ITEM::PROPERTY::PARENT_PATH));
         // the program count holds the order of a smart playlist
@@ -1586,6 +1588,12 @@ void CGUIWindowVideoBase::GetGroupedItems(CFileItemList &items)
       GroupAttribute groupAttributes = settings->GetBool(CSettings::SETTING_VIDEOLIBRARY_GROUPSINGLEITEMSETS) ? GroupAttributeNone : GroupAttributeIgnoreSingleItems;
       if (GroupUtils::GroupAndMix(GroupBySet, m_strFilterPath, items, groupedItems, groupAttributes))
       {
+        // The sets the grouping makes are the local library's, as the movies they hold
+        for (const auto& item : groupedItems)
+        {
+          if (!KODI::MEDIA::ReferenceOf(*item))
+            KODI::LIBRARIES::CDatabaseBackend::NameItem(*item);
+        }
         items.ClearItems();
         items.Append(groupedItems);
       }

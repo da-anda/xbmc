@@ -11,6 +11,7 @@
 #include "FileItemList.h"
 #include "MediaSource.h"
 #include "ServiceBroker.h"
+#include "library/DatabaseBackend.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryReferences.h"
 #include "music/MusicDatabase.h"
@@ -209,20 +210,35 @@ std::vector<CMediaSource> PathSourcesOf(TYPE type)
   return sources;
 }
 
+namespace
+{
+//! The databases' items as the local library items they are
+bool Named(bool listed, CFileItemList& items)
+{
+  if (listed)
+  {
+    for (const auto& item : items)
+      LIBRARIES::CDatabaseBackend::NameItem(*item);
+  }
+  return listed;
+}
+} // namespace
+
 bool ListItems(const Source& source,
                const std::string& path,
                const SortDescription& sorting,
                CFileItemList& items)
 {
-  return WithDatabase(source,
-                      [&](auto& db) -> bool
-                      {
-                        // The two databases take the filter and the sort in opposite orders
-                        if constexpr (IS_MUSIC_DATABASE<decltype(db)>)
-                          return db.GetItems(path, items, sorting, CDatabase::Filter{});
-                        else
-                          return db.GetItems(path, items, CDatabase::Filter{}, sorting);
-                      });
+  return Named(WithDatabase(source,
+                            [&](auto& db) -> bool
+                            {
+                              // The two databases take the filter and the sort in opposite orders
+                              if constexpr (IS_MUSIC_DATABASE<decltype(db)>)
+                                return db.GetItems(path, items, sorting, CDatabase::Filter{});
+                              else
+                                return db.GetItems(path, items, CDatabase::Filter{}, sorting);
+                            }),
+               items);
 }
 
 bool BrowseValues(const Source& source,
@@ -232,13 +248,15 @@ bool BrowseValues(const Source& source,
                   bool countOnly,
                   CFileItemList& items)
 {
-  return WithDatabase(source,
-                      [&](auto& db) -> bool
-                      {
-                        const std::optional<std::string> where{WhereOf(db, source, query, nullptr)};
-                        return where && BrowseValues(db, browse, source.itemType, baseDir,
-                                                     CDatabase::Filter(*where), countOnly, items);
-                      });
+  return Named(
+      WithDatabase(source,
+                   [&](auto& db) -> bool
+                   {
+                     const std::optional<std::string> where{WhereOf(db, source, query, nullptr)};
+                     return where && BrowseValues(db, browse, source.itemType, baseDir,
+                                                  CDatabase::Filter(*where), countOnly, items);
+                   }),
+      items);
 }
 
 std::optional<std::pair<int, int>> RangeOf(const Source& source,
@@ -324,8 +342,9 @@ std::optional<std::vector<int>> IdsOf(const Source& source,
 
 bool ItemsById(const Source& source, const std::vector<int>& ids, CFileItemList& items)
 {
-  return WithDatabase(source, [&](auto& db) -> bool
-                      { return ItemsById(db, source.itemType, IdList(ids), items); });
+  return Named(WithDatabase(source, [&](auto& db) -> bool
+                            { return ItemsById(db, source.itemType, IdList(ids), items); }),
+               items);
 }
 
 } // namespace KODI::MEDIA::LIBRARY_QUERY

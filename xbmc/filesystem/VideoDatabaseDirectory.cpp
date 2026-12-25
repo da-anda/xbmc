@@ -15,6 +15,7 @@
 #include "VideoDatabaseDirectory/DirectoryNode.h"
 #include "VideoDatabaseDirectory/QueryParams.h"
 #include "guilib/TextureManager.h"
+#include "library/DatabaseBackend.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/Settings.h"
@@ -125,6 +126,7 @@ bool CVideoDatabaseDirectory::GetDirectory(const CURL& url, CFileItemList &items
     {
       item->SetDynPath(item->GetVideoInfoTag()->GetPath());
     }
+    KODI::LIBRARIES::CDatabaseBackend::NameItem(*item);
   }
   if (items.HasProperty(KODI::ITEM::PROPERTY::CUSTOM_TITLE))
     items.SetLabel(items.GetProperty(KODI::ITEM::PROPERTY::CUSTOM_TITLE).asString());

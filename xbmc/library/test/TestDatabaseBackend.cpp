@@ -10,6 +10,7 @@
 #include "FileItemList.h"
 #include "URL.h"
 #include "XBDateTime.h"
+#include "filesystem/Directory.h"
 #include "interfaces/AnnouncementEvents.h"
 #include "library/DatabaseBackend.h"
 #include "library/LibraryChanges.h"
@@ -355,6 +356,40 @@ TEST(TestDatabaseBackend, ListsItemsByTheirIds)
   ASSERT_TRUE(movie);
   EXPECT_EQ("Movie one", movie->GetLabel());
   EXPECT_FALSE(music.GetItem({std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG, "not an id"}, {}));
+}
+
+TEST(TestDatabaseBackend, NamesItsItemsWithTheItemsHoldingThem)
+{
+  CTestLibrary library{"TestDatabaseBackendNames"};
+  const int idShow{library.AddTvShow("Show")};
+  const int idEpisode{library.AddEpisode(idShow, "Show", "Pilot", 1)};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idEpisode, 0);
+  ASSERT_GT(idSong, 0);
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  const auto episode{video.GetItem({"database/video", EPISODE, std::to_string(idEpisode)}, {})};
+  ASSERT_TRUE(episode);
+  EXPECT_TRUE(episode->HasProperty(MEDIA::PROPERTY_BACKEND)) << "named on the item itself";
+  const std::vector<MEDIA::ItemReference> holders{MEDIA::HoldersOf(*episode)};
+  ASSERT_EQ(2u, holders.size());
+  EXPECT_EQ(SEASON, holders[0].type);
+  EXPECT_EQ(std::to_string(episode->GetVideoInfoTag()->m_iIdSeason), holders[0].id);
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", TV_SHOW, std::to_string(idShow)}), holders[1]);
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  const auto song{music.GetItem({"database/music", SONG, std::to_string(idSong)}, {})};
+  ASSERT_TRUE(song);
+  EXPECT_EQ((std::vector<MEDIA::ItemReference>{
+                {"database/music", ALBUM, std::to_string(song->GetMusicInfoTag()->GetAlbumId())}}),
+            MEDIA::HoldersOf(*song));
+
+  CFileItemList songs;
+  ASSERT_TRUE(
+      XFILE::CDirectory::GetDirectory("musicdb://songs/", songs, "", XFILE::DIR_FLAG_DEFAULTS));
+  ASSERT_EQ(1, songs.Size());
+  EXPECT_EQ("database/music", songs[0]->GetProperty(MEDIA::PROPERTY_BACKEND).asString())
+      << "the database's own listings name their items too";
 }
 
 TEST(TestDatabaseBackend, GivesAnArtistOrAnAlbumWithItsInformation)
