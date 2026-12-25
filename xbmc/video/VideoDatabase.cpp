@@ -6779,6 +6779,47 @@ bool CVideoDatabase::GetCreditsOfItem(MEDIA::TYPE mediaType,
   return false;
 }
 
+bool CVideoDatabase::GetCreditsOfPerson(int idPerson,
+                                        MEDIA::TYPE mediaType,
+                                        std::vector<Credit>& credits)
+{
+  if (!m_pDB || !m_pDS2)
+    return false;
+  try
+  {
+    const std::string media{NameOf(mediaType)};
+    m_pDS2->query(
+        PrepareSQL("SELECT media_id, role, cast_order FROM actor_link WHERE actor_id = %i "
+                   "AND media_type = '%s'",
+                   idPerson, media.c_str()));
+    while (!m_pDS2->eof())
+    {
+      credits.push_back({m_pDS2->fv(0).get_asInt(), "", MEDIA::TYPE::ACTOR,
+                         m_pDS2->fv(1).get_asString(), m_pDS2->fv(2).get_asInt()});
+      m_pDS2->next();
+    }
+    m_pDS2->close();
+    for (const auto& [table, role] : {std::pair{"director_link", MEDIA::TYPE::DIRECTOR},
+                                      std::pair{"writer_link", MEDIA::TYPE::WRITER}})
+    {
+      m_pDS2->query(PrepareSQL("SELECT media_id FROM %s WHERE actor_id = %i AND media_type = '%s'",
+                               table, idPerson, media.c_str()));
+      while (!m_pDS2->eof())
+      {
+        credits.push_back({m_pDS2->fv(0).get_asInt(), "", role, "", -1});
+        m_pDS2->next();
+      }
+      m_pDS2->close();
+    }
+    return true;
+  }
+  catch (...)
+  {
+    CLog::LogF(LOGERROR, "failed for {} of {}", mediaType, idPerson);
+  }
+  return false;
+}
+
 bool CVideoDatabase::AddFilesForList(const std::vector<CVideoInfoTag*>& tags, MEDIA::TYPE mediaType)
 {
   const char* sql{nullptr};

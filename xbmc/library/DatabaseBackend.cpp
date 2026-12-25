@@ -804,8 +804,9 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
   if (!Keeps(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type))
     return false;
 
-  if (ListsCredits(request) && request.kind.facet == Facet::PERSON)
-    return ListPeopleOf(request, items);
+  if (ListsCredits(request))
+    return request.kind.facet == Facet::PERSON ? ListPeopleOf(request, items)
+                                               : ListItemsOf(request, items);
 
   if (!request.ids.empty())
   {
@@ -1010,6 +1011,81 @@ bool CDatabaseBackend::ListPeopleOf(const ListRequest& request, CFileItemList& i
       continue;
     SetCredit(*item, person.credit);
     items.Add(item);
+  }
+  return true;
+}
+
+bool CDatabaseBackend::ListItemsOf(const ListRequest& request, CFileItemList& items) const
+{
+  const MEDIA::ItemReference& person{request.parent->reference};
+  const std::optional<int> id{IdOf(person)};
+  // Narrowed further or asked recursively, it can't be answered by the links alone
+  if (!id || person.backend != m_id || request.query || request.recursive || !Keeps(request.of))
+    return false;
+
+  // The items the person is credited on, by their ids, each with its credit
+  std::vector<std::pair<int, Credit>> credits;
+  if (m_database == Database::MUSIC)
+  {
+    CMusicDatabase db;
+    std::vector<CMusicDatabase::Credit> found;
+    if (person.type != MEDIA::TYPE::ARTIST || !db.Open() ||
+        !db.GetCreditsOfArtist(*id, request.of, found))
+      return false;
+    for (const CMusicDatabase::Credit& credit : found)
+      credits.emplace_back(credit.idMedia, Credit{credit.role, "", credit.order});
+  }
+  else
+  {
+    CVideoDatabase db;
+    std::vector<CVideoDatabase::Credit> found;
+    if (!db.Open() || !db.GetCreditsOfPerson(*id, request.of, found))
+      return false;
+    for (const CVideoDatabase::Credit& credit : found)
+      credits.emplace_back(credit.idPerson,
+                           Credit{MEDIA::NameOf(credit.role), credit.character, credit.order});
+  }
+  const std::string requested{RequestedRoleOf(request)};
+  std::erase_if(credits,
+                [&requested](const auto& credit) {
+                  return !requested.empty() && !StringUtils::EqualsNoCase(credit.second.role, requested);
+                });
+  if (credits.empty())
+    return true;
+
+  std::vector<int> ids;
+  for (const auto& [item, credit] : credits)
+    ids.push_back(item);
+  const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
+  CFileItemList listed;
+  if (!type ||
+      !MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(), ids, listed))
+    return false;
+  // Once per credit, so an item the person has several roles on is listed once for each
+  for (const auto& [itemId, credit] : credits)
+  {
+    for (const auto& item : listed)
+    {
+      const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+      if (!reference || IdOf(*reference) != itemId)
+        continue;
+      auto credited{std::make_shared<CFileItem>(*item)};
+      SetCredit(*credited, credit);
+      items.Add(credited);
+      break;
+    }
+  }
+  items.Sort(request.sorting);
+  const SortDescription& page{request.sorting};
+  if (page.limitEnd > 0 || page.limitStart > 0)
+  {
+    const int total{items.Size()};
+    CFileItemList paged;
+    for (int i = page.limitStart; i < total && (page.limitEnd <= 0 || i < page.limitEnd); ++i)
+      paged.Add(items.Get(i));
+    items.Clear();
+    items.Append(paged);
+    SetTotal(items, total);
   }
   return true;
 }

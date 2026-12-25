@@ -482,6 +482,70 @@ TEST(TestDatabaseBackend, ListsThePeopleOfAVideoWithTheirCredits)
   EXPECT_EQ("A Director", directors[0]->GetLabel());
 }
 
+TEST(TestDatabaseBackend, ListsThePersonsItemsWithTheirCredits)
+{
+  CTestLibrary library{"TestDatabaseBackendFilmography"};
+  CVideoInfoTag details{
+      TEST::VideoTag(library.Video(), "/videos/movies/Movie one.mkv", "Movie one")};
+  SActorInfo actor;
+  actor.strName = "Someone";
+  actor.strRole = "A Captain";
+  actor.order = 2;
+  details.m_cast.push_back(actor);
+  details.m_director = {"Someone"};
+  const int idMovie{library.Video().SetDetailsForMovie(details, ART::Artwork{})};
+  ASSERT_GT(idMovie, 0);
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  ListRequest people;
+  people.kind = Kind{Facet::PERSON, "actor"};
+  people.of = MOVIE;
+  people.parent = Node{{"database/video", MOVIE, std::to_string(idMovie)}, Kind{MOVIE}};
+  CFileItemList cast;
+  ASSERT_TRUE(video.List(people, cast));
+  ASSERT_EQ(1, cast.Size());
+  const MEDIA::ItemReference someone{*MEDIA::ReferenceOf(*cast[0])};
+
+  ListRequest request{Request(Kind{MOVIE}, MOVIE)};
+  request.parent = Node{someone, Kind{Facet::PERSON}};
+  CFileItemList filmography;
+  ASSERT_TRUE(video.List(request, filmography));
+  ASSERT_EQ(2, filmography.Size()) << "once as actor, once as director";
+  EXPECT_EQ("Movie one", filmography[0]->GetLabel());
+
+  request.parent->kind.subtype = "actor";
+  CFileItemList asActor;
+  ASSERT_TRUE(video.List(request, asActor));
+  ASSERT_EQ(1, asActor.Size());
+  EXPECT_EQ((Credit{"actor", "A Captain", 2}), CreditOf(*asActor[0]));
+}
+
+TEST(TestDatabaseBackend, ListsAnArtistsAlbumsAndSongsWithTheirCredits)
+{
+  CTestLibrary library{"TestDatabaseBackendDiscography"};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idSong, 0);
+  CSong song;
+  ASSERT_TRUE(library.Music().GetSong(idSong, song));
+  const MEDIA::ItemReference artist{"database/music", ARTIST,
+                                    std::to_string(song.artistCredits[0].GetArtistId())};
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  ListRequest albums{Request(Kind{ALBUM}, ALBUM)};
+  albums.parent = Node{artist, Kind{Facet::PERSON, "albumartist"}};
+  CFileItemList listed;
+  ASSERT_TRUE(music.List(albums, listed));
+  ASSERT_EQ(1, listed.Size());
+  EXPECT_EQ("albumartist", CreditOf(*listed[0])->role);
+
+  ListRequest songs{Request(Kind{SONG}, SONG)};
+  songs.parent = Node{artist, Kind{Facet::PERSON}};
+  CFileItemList credited;
+  ASSERT_TRUE(music.List(songs, credited));
+  ASSERT_EQ(1, credited.Size());
+  EXPECT_EQ("Artist", CreditOf(*credited[0])->role) << "as the music database names the role";
+}
+
 TEST(TestDatabaseBackend, StoresAUserRating)
 {
   CTestLibrary library{"TestDatabaseBackendRating"};

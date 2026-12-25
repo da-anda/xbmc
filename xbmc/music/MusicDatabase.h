@@ -580,6 +580,19 @@ public:
    \param lastPlayed invalid for none
    */
   bool SetSongPlayCount(int idSong, int count, const CDateTime& lastPlayed);
+
+  //! \brief An item an artist is credited on: its id, the role and the artist's place in it
+  struct Credit
+  {
+    int idMedia{-1};
+    std::string role;
+    int order{-1};
+  };
+  /*!
+   \brief The albums (as album artist) or the songs (in every role) an artist is credited on
+   \return false if the database isn't open or the query failed
+   */
+  bool GetCreditsOfArtist(int idArtist, KODI::MEDIA::TYPE mediaType, std::vector<Credit>& credits);
   bool CleanupOrphanedItems();
 
   /////////////////////////////////////////////////

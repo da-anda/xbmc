@@ -770,6 +770,12 @@ public:
    */
   bool GetCreditsOfItem(KODI::MEDIA::TYPE mediaType, int idMedia, std::vector<Credit>& credits);
   /*!
+   * \brief The items of a type a person is credited on, as credits with the item's id in place of
+   * the person's.
+   * \return false if the database isn't open or a query failed.
+   */
+  bool GetCreditsOfPerson(int idPerson, KODI::MEDIA::TYPE mediaType, std::vector<Credit>& credits);
+  /*!
    * \brief Get the art of many items of one media type; items without art get no entry.
    * \return false if the database isn't open or the query failed, leaving the art incomplete.
    */

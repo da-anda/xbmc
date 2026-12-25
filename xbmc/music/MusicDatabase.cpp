@@ -4118,6 +4118,42 @@ bool CMusicDatabase::GetRecentlyAddedAlbumSongs(const std::string& strBaseDir,
   return false;
 }
 
+bool CMusicDatabase::GetCreditsOfArtist(int idArtist,
+                                        MEDIA::TYPE mediaType,
+                                        std::vector<Credit>& credits)
+{
+  std::string sql;
+  if (mediaType == MEDIA::TYPE::ALBUM)
+    sql = PrepareSQL("SELECT idAlbum, 'albumartist', iOrder FROM album_artist WHERE idArtist = %i",
+                     idArtist);
+  else if (mediaType == MEDIA::TYPE::SONG)
+    sql =
+        PrepareSQL("SELECT song_artist.idSong, role.strRole, song_artist.iOrder FROM song_artist "
+                   "JOIN role ON role.idRole = song_artist.idRole WHERE song_artist.idArtist = %i",
+                   idArtist);
+  else
+    return false;
+  if (!m_pDB || !m_pDS)
+    return false;
+  try
+  {
+    m_pDS->query(sql);
+    while (!m_pDS->eof())
+    {
+      credits.push_back(
+          {m_pDS->fv(0).get_asInt(), m_pDS->fv(1).get_asString(), m_pDS->fv(2).get_asInt()});
+      m_pDS->next();
+    }
+    m_pDS->close();
+    return true;
+  }
+  catch (...)
+  {
+    CLog::LogF(LOGERROR, "failed for {} of {}", mediaType, idArtist);
+  }
+  return false;
+}
+
 bool CMusicDatabase::SetSongPlayCount(int idSong, int count, const CDateTime& lastPlayed)
 {
   const std::string date{lastPlayed.IsValid()
