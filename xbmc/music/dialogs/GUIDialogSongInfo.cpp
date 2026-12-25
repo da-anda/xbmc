@@ -23,8 +23,12 @@
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
+#include "library/DatabaseBackend.h"
+#include "library/LibraryCredits.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryNode.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/MusicInfoLoader.h"
@@ -41,6 +45,10 @@
 #include "utils/DefaultArt.h"
 #include "utils/FileUtils.h"
 #include "utils/LibraryItemUpdateJob.h"
+#include "utils/StringUtils.h"
+
+#include <algorithm>
+#include <string_view>
 
 using namespace KODI;
 using KODI::MEDIA::MediaSection;
@@ -54,6 +62,19 @@ using KODI::MEDIA::MediaSection;
 #define CONTROL_LIST              50
 
 #define TIME_TO_BUSY_DIALOG 500
+
+namespace
+{
+//! Shows on a song the information of its album or artist: the item's properties of a prefix
+void ShowInformationOf(const CFileItem& item, std::string_view prefix, CFileItem& song)
+{
+  for (const auto& [name, value] : item.GetProperties())
+  {
+    if (name.starts_with(prefix))
+      song.SetProperty(name, value);
+  }
+}
+} // namespace
 
 class CGetSongInfoJob : public CJob
 {
@@ -80,19 +101,56 @@ public:
     }
     if (dialog->IsCancelled())
       return false;
-    // Fetch album and primary song artist data from library as properties
-    // and lyrics by scanning tags from file
-    MUSIC_INFO::CMusicInfoLoader::LoadAdditionalTagInfo(m_song.get());
+    // The song's album and its first artist as its library has them: the dialog shows their
+    // information, and the album opens from it. A song of no library reads its lyrics from its file.
+    std::shared_ptr<CFileItem> album;
+    CFileItemList people;
+    const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*m_song)};
+    if (reference)
+    {
+      const LIBRARIES::CLibraryManager& manager{CServiceBroker::GetLibraryManager()};
+      for (const MEDIA::ItemReference& holder : MEDIA::HoldersOf(*m_song))
+      {
+        if (holder.type == MEDIA::TYPE::ALBUM && (album = manager.GetItem(holder)))
+        {
+          ShowInformationOf(*album, "album_", *m_song);
+          break;
+        }
+      }
+      manager.ListPeopleOf(*reference, "", people);
+      const auto artist{std::ranges::find_if(
+          people,
+          [](const auto& person)
+          {
+            const std::optional<LIBRARIES::Credit> credit{LIBRARIES::CreditOf(*person)};
+            return credit && StringUtils::EqualsNoCase(credit->role, LIBRARIES::ROLE::ARTIST);
+          })};
+      if (artist != people.end())
+      {
+        const std::optional<MEDIA::ItemReference> person{MEDIA::ReferenceOf(**artist)};
+        if (const std::shared_ptr<CFileItem> loaded{person ? manager.GetItem(*person) : nullptr})
+          ShowInformationOf(*loaded, "artist_", *m_song);
+      }
+    }
+    else
+      MUSIC_INFO::CMusicInfoLoader::LoadAdditionalTagInfo(m_song.get());
+    dialog->SetAlbum(album);
+    dialog->SetPeople(people);
     if (dialog->IsCancelled())
       return false;
 
-    // Get album path (for use in browsing art selection)
-    std::string albumpath;
-    CMusicDatabase db;
-    db.Open();
-    db.GetAlbumPath(m_song->GetMusicInfoTag()->GetAlbumId(), albumpath);
-    m_song->SetProperty("album_path", albumpath);
-    db.Close();
+    // The album folder to browse for art; the local databases give no art yet
+    if (album && reference->IsLocal())
+    {
+      std::string albumpath;
+      CMusicDatabase db;
+      const std::optional<MEDIA::ItemReference> albumReference{MEDIA::ReferenceOf(*album)};
+      if (const std::optional<int> id{
+              albumReference ? LIBRARIES::CDatabaseBackend::IdOf(*albumReference) : std::nullopt};
+          id && db.Open())
+        db.GetAlbumPath(*id, albumpath);
+      m_song->SetProperty("album_path", albumpath);
+    }
     if (dialog->IsCancelled())
       return false;
 
@@ -164,7 +222,11 @@ bool CGUIDialogSongInfo::OnMessage(CGUIMessage& message)
       }
       else if (iControl == CONTROL_ALBUMINFO)
       {
-        CGUIDialogMusicInfo::ShowForAlbum(m_albumId);
+        if (m_album)
+        {
+          CFileItem album{*m_album};
+          CGUIDialogMusicInfo::ShowFor(&album);
+        }
         return true;
       }
       else if (iControl == CONTROL_BTN_GET_THUMB)
@@ -180,11 +242,10 @@ bool CGUIDialogSongInfo::OnMessage(CGUIMessage& message)
           CGUIMessage msg(GUI_MSG_ITEM_SELECTED, GetID(), iControl);
           CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
           int iItem = msg.GetParam1();
-          if (iItem < 0 || iItem >= static_cast<int>(m_song->GetMusicInfoTag()->GetContributors().size()))
+          if (iItem < 0 || iItem >= m_people.Size())
             break;
-          int idArtist = m_song->GetMusicInfoTag()->GetContributors()[iItem].GetArtistId();
-          if (idArtist > 0)
-            CGUIDialogMusicInfo::ShowForArtist(idArtist);
+          CFileItem person{*m_people[iItem]};
+          CGUIDialogMusicInfo::ShowFor(&person);
           return true;
         }
       }
@@ -233,9 +294,7 @@ void CGUIDialogSongInfo::FetchComplete()
 void CGUIDialogSongInfo::OnInitWindow()
 {
   // Enable album info button when we know album
-  m_albumId = m_song->GetMusicInfoTag()->GetAlbumId();
-
-  CONTROL_ENABLE_ON_CONDITION(CONTROL_ALBUMINFO, m_albumId > 0);
+  CONTROL_ENABLE_ON_CONDITION(CONTROL_ALBUMINFO, m_album != nullptr);
 
   CONTROL_ENABLE_ON_CONDITION(CONTROL_USERRATING,
                               MEDIA::Can(*m_song, MEDIA::Capability::USER_RATING));
@@ -253,16 +312,34 @@ void CGUIDialogSongInfo::OnInitWindow()
 
 void CGUIDialogSongInfo::Update()
 {
+  // The role as the label, the person as the second
   CFileItemList items;
-  for (const auto& contributor : m_song->GetMusicInfoTag()->GetContributors())
+  for (const auto& person : m_people)
   {
-    auto item = std::make_shared<CFileItem>(contributor.GetRoleDesc());
-    item->SetLabel2(contributor.GetArtist());
-    item->GetMusicInfoTag()->SetDatabaseId(contributor.GetArtistId(), MEDIA::TYPE::ARTIST);
+    auto item{std::make_shared<CFileItem>(*person)};
+    item->SetLabel(LIBRARIES::CreditOf(*person)->role);
+    item->SetLabel2(person->GetLabel());
     items.Add(std::move(item));
   }
   CGUIMessage message(GUI_MSG_LABEL_BIND, GetID(), CONTROL_LIST, 0, 0, &items);
   OnMessage(message);
+}
+
+void CGUIDialogSongInfo::SetAlbum(const std::shared_ptr<CFileItem>& album)
+{
+  m_album = album;
+}
+
+void CGUIDialogSongInfo::SetPeople(const CFileItemList& people)
+{
+  m_people.Clear();
+  // The song's artists show as the song's own
+  for (const auto& person : people)
+  {
+    const std::optional<LIBRARIES::Credit> credit{LIBRARIES::CreditOf(*person)};
+    if (credit && !StringUtils::EqualsNoCase(credit->role, LIBRARIES::ROLE::ARTIST))
+      m_people.Add(person);
+  }
 }
 
 void CGUIDialogSongInfo::SetUserrating(int userrating)

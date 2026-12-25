@@ -33,6 +33,9 @@ public:
   //const CFileItemList& CurrentDirectory() const { return m_artTypeList; }
   bool IsCancelled() const { return m_cancelled; }
   void FetchComplete();
+  //! \brief The song's album as its library has it; null if it has none.
+  void SetAlbum(const std::shared_ptr<CFileItem>& album);
+  void SetPeople(const CFileItemList& people);
 
   static void ShowFor(CFileItem* pItem);
 protected:
@@ -45,9 +48,10 @@ protected:
 
   CFileItemPtr m_song;
   CFileItemList m_artTypeList;
+  //! The people credited on the song besides its artists, each with its credit
+  CFileItemList m_people;
   CEvent m_event;
   int m_startUserrating;
   bool m_cancelled;
-  long m_albumId = -1;
-
+  std::shared_ptr<CFileItem> m_album;
 };
