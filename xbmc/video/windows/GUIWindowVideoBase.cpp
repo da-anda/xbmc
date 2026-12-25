@@ -1052,6 +1052,8 @@ void CGUIWindowVideoBase::LoadVideoInfo(CFileItemList& items,
     if (match)
     {
       pItem->UpdateInfo(*match, replaceLabels, MultipleEpisodes::GROUP_MULTIPLE_EPISODES);
+      // A file the library holds is that library item
+      LIBRARIES::CDatabaseBackend::NameItem(*pItem);
 
       if (match->HasProperty("episodes") && !pItem->GetPath().empty())
       {

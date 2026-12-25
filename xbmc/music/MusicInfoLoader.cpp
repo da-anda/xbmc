@@ -18,6 +18,7 @@
 #include "filesystem/File.h"
 #include "filesystem/MusicDatabaseDirectory/DirectoryNode.h"
 #include "filesystem/MusicDatabaseDirectory/QueryParams.h"
+#include "library/DatabaseBackend.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/tags/MusicInfoTag.h"
 #include "music/tags/MusicInfoTagLoaderFactory.h"
@@ -272,6 +273,8 @@ bool CMusicInfoLoader::LoadItemLookup(CFileItem* pItem)
 
       m_strPrevPath = strPath;
     }
+    // A file the library holds is that library item
+    LIBRARIES::CDatabaseBackend::NameItem(*pItem);
   }
 
   return true;

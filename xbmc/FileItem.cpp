@@ -25,6 +25,7 @@
 #include "filesystem/VideoDatabaseDirectory/QueryParams.h"
 #include "games/GameUtils.h"
 #include "games/tags/GameInfoTag.h"
+#include "library/DatabaseBackend.h"
 #include "media/MediaType.h"
 #include "music/Album.h"
 #include "music/Artist.h"
@@ -2185,6 +2186,7 @@ bool CFileItem::LoadMusicTag()
     if (musicDatabase.GetSongByFileName(m_strPath, song, GetStartOffset()))
     {
       GetMusicInfoTag()->SetSong(song);
+      KODI::LIBRARIES::CDatabaseBackend::NameItem(*this);
       return true;
     }
     musicDatabase.Close();
@@ -2289,6 +2291,7 @@ bool CFileItem::LoadDetails()
     {
       const CFileItem loadedItem{*tag};
       UpdateInfo(loadedItem);
+      KODI::LIBRARIES::CDatabaseBackend::NameItem(*this);
     }
     return ret;
   }
@@ -2331,6 +2334,7 @@ bool CFileItem::LoadDetails()
     {
       const CFileItem loadedItem{*tag};
       UpdateInfo(loadedItem);
+      KODI::LIBRARIES::CDatabaseBackend::NameItem(*this);
       return true;
     }
 
@@ -2351,6 +2355,7 @@ bool CFileItem::LoadDetails()
         {
           UpdateInfo(*item);
           *GetVideoInfoTag() = tag;
+          KODI::LIBRARIES::CDatabaseBackend::NameItem(*this);
           return true;
         }
       }
@@ -2359,6 +2364,7 @@ bool CFileItem::LoadDetails()
         if (item->LoadMusicTag())
         {
           UpdateInfo(*item);
+          KODI::LIBRARIES::CDatabaseBackend::NameItem(*this);
           return true;
         }
       }
@@ -2393,6 +2399,7 @@ bool CFileItem::LoadDetails()
       if (db.GetSong(params.GetSongId(), song))
       {
         GetMusicInfoTag()->SetSong(song);
+        KODI::LIBRARIES::CDatabaseBackend::NameItem(*this);
         return true;
       }
     }
@@ -2403,6 +2410,7 @@ bool CFileItem::LoadDetails()
       if (db.GetAlbum(params.GetAlbumId(), album, false))
       {
         GetMusicInfoTag()->SetAlbum(album);
+        KODI::LIBRARIES::CDatabaseBackend::NameItem(*this);
         return true;
       }
     }
@@ -2413,6 +2421,7 @@ bool CFileItem::LoadDetails()
       if (db.GetArtist(params.GetArtistId(), artist, false))
       {
         GetMusicInfoTag()->SetArtist(artist);
+        KODI::LIBRARIES::CDatabaseBackend::NameItem(*this);
         return true;
       }
     }

@@ -17,6 +17,7 @@
 #include "cores/playercorefactory/PlayerCoreFactory.h"
 #include "filesystem/DirectoryFactory.h"
 #include "filesystem/DiscDirectoryHelper.h"
+#include "library/DatabaseBackend.h"
 #include "music/MusicFileItemClassify.h"
 #include "playlists/PlayList.h"
 #include "playlists/PlayListFileItemClassify.h"
@@ -134,6 +135,7 @@ void CApplicationPlay::GetOptionsAndUpdateItem()
     // Note that we need to load the tag from database also if the item already has a tag,
     // because for example the (full) video info for strm files will be loaded here.
     db.LoadVideoInfo(path, *m_item.GetVideoInfoTag());
+    LIBRARIES::CDatabaseBackend::NameItem(m_item);
 
     if (m_item.GetStartOffset() == STARTOFFSET_RESUME)
     {
