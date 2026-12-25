@@ -10,6 +10,7 @@
 
 #include "interfaces/IAnnouncer.h"
 #include "library/ILibraryBackend.h"
+#include "library/LibraryCredits.h"
 #include "media/MediaType.h"
 
 #include <memory>
@@ -127,6 +128,8 @@ private:
   bool Keeps(MEDIA::TYPE type) const;
   bool StorePlayState(const MEDIA::ItemReference& reference, const ItemChanges& changes);
   bool StoreUserRating(MEDIA::TYPE type, int id, int rating) const;
+  //! Lists the people credited on one of its items, each with its credit
+  bool ListPeopleOf(const ListRequest& request, CFileItemList& items) const;
   //! Lists videos by their ids with only the details asked for, which the database loads at once
   bool ListVideoDetailsOnly(const ListRequest& request, CFileItemList& items) const;
   //! Loads the details asked for of listed videos at once

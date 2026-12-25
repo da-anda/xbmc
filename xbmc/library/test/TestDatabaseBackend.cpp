@@ -13,10 +13,12 @@
 #include "interfaces/AnnouncementEvents.h"
 #include "library/DatabaseBackend.h"
 #include "library/LibraryChanges.h"
+#include "library/LibraryCredits.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryTotals.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
+#include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
 #include "test/TestLibrary.h"
 #include "utils/Variant.h"
@@ -409,6 +411,75 @@ TEST(TestDatabaseBackend, GivesOnlyTheDetailsOfItemsKodiHas)
   EXPECT_EQ("Movie one", listed[0]->GetVideoInfoTag()->m_strTitle);
   EXPECT_EQ(std::vector<std::string>{"Favourite"}, listed[0]->GetVideoInfoTag()->m_tags)
       << "a listing by ids gives the details asked for too";
+}
+
+TEST(TestDatabaseBackend, ListsThePeopleOfASongOrAnAlbumWithTheirCredits)
+{
+  CTestLibrary library{"TestDatabaseBackendCredits"};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idSong, 0);
+  CSong song;
+  ASSERT_TRUE(library.Music().GetSong(idSong, song));
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  ListRequest request;
+  request.kind = Kind{Facet::PERSON};
+  request.of = SONG;
+  request.parent = Node{{"database/music", SONG, std::to_string(idSong)}, Kind{SONG}};
+  CFileItemList people;
+  ASSERT_TRUE(music.List(request, people));
+  ASSERT_EQ(1, people.Size());
+  EXPECT_EQ("Artist one", people[0]->GetLabel());
+  EXPECT_EQ((Credit{"artist", "", 0}), CreditOf(*people[0]));
+
+  request.of = ALBUM;
+  request.parent = Node{{"database/music", ALBUM, std::to_string(song.idAlbum)}, Kind{ALBUM}};
+  request.kind = Kind{Facet::PERSON, "albumartist"};
+  CFileItemList albumArtists;
+  ASSERT_TRUE(music.List(request, albumArtists));
+  ASSERT_EQ(1, albumArtists.Size());
+  EXPECT_EQ("albumartist", CreditOf(*albumArtists[0])->role);
+
+  request.kind = Kind{Facet::PERSON, "composer"};
+  CFileItemList composers;
+  ASSERT_TRUE(music.List(request, composers));
+  EXPECT_TRUE(composers.IsEmpty()) << "nobody in a role the album has none in";
+}
+
+TEST(TestDatabaseBackend, ListsThePeopleOfAVideoWithTheirCredits)
+{
+  CTestLibrary library{"TestDatabaseBackendVideoCredits"};
+  CVideoInfoTag details{
+      TEST::VideoTag(library.Video(), "/videos/movies/Movie one.mkv", "Movie one")};
+  SActorInfo actor;
+  actor.strName = "An Actor";
+  actor.strRole = "A Captain";
+  actor.order = 0;
+  details.m_cast.push_back(actor);
+  details.m_director = {"A Director"};
+  details.m_writingCredits = {"A Writer"};
+  const int idMovie{library.Video().SetDetailsForMovie(details, ART::Artwork{})};
+  ASSERT_GT(idMovie, 0);
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  ListRequest request;
+  request.kind = Kind{Facet::PERSON};
+  request.of = MOVIE;
+  request.parent = Node{{"database/video", MOVIE, std::to_string(idMovie)}, Kind{MOVIE}};
+  CFileItemList people;
+  ASSERT_TRUE(video.List(request, people));
+  ASSERT_EQ(3, people.Size());
+  EXPECT_EQ("An Actor", people[0]->GetLabel());
+  EXPECT_EQ((Credit{"actor", "A Captain", 0}), CreditOf(*people[0]));
+  EXPECT_EQ((Credit{"director", "", 0}), CreditOf(*people[1]));
+  EXPECT_EQ((Credit{"writer", "", 0}), CreditOf(*people[2]));
+  EXPECT_EQ(MEDIA::TYPE::DIRECTOR, MEDIA::ReferenceOf(*people[1])->type);
+
+  request.kind = Kind{Facet::PERSON, "director"};
+  CFileItemList directors;
+  ASSERT_TRUE(video.List(request, directors));
+  ASSERT_EQ(1, directors.Size());
+  EXPECT_EQ("A Director", directors[0]->GetLabel());
 }
 
 TEST(TestDatabaseBackend, StoresAUserRating)

@@ -16,6 +16,7 @@
 #include "interfaces/AnnouncementEvents.h"
 #include "interfaces/AnnouncementManager.h"
 #include "library/LibraryChanges.h"
+#include "library/LibraryCredits.h"
 #include "library/LibraryTotals.h"
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
@@ -23,9 +24,11 @@
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryDatabase.h"
 #include "music/Album.h"
+#include "music/Artist.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbPaths.h"
 #include "music/MusicLibraryQueue.h"
+#include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
@@ -801,6 +804,9 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
   if (!Keeps(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type))
     return false;
 
+  if (ListsCredits(request) && request.kind.facet == Facet::PERSON)
+    return ListPeopleOf(request, items);
+
   if (!request.ids.empty())
   {
     if (request.detailsOnly && m_database == Database::VIDEO)
@@ -887,6 +893,125 @@ std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference&
   if (!details.empty() && m_database == Database::VIDEO)
     LoadVideoDetails(reference, details, *item);
   return item;
+}
+
+bool CDatabaseBackend::ListPeopleOf(const ListRequest& request, CFileItemList& items) const
+{
+  const MEDIA::ItemReference& parent{request.parent->reference};
+  const std::optional<int> id{IdOf(parent)};
+  if (!id || parent.backend != m_id)
+    return false;
+
+  // Who is credited on the item, in the order of their role
+  struct Credited
+  {
+    int id;
+    MEDIA::TYPE type;
+    std::string name;
+    Credit credit;
+  };
+  std::vector<Credited> credited;
+  std::map<std::string, int, std::less<>> positions;
+  const auto add{
+      [&credited, &positions](int person, MEDIA::TYPE type, std::string name, std::string role,
+                              std::string label = {}, std::optional<int> position = {})
+      {
+        const int next{positions[role]++};
+        credited.push_back({person, type, std::move(name),
+                            Credit{std::move(role), std::move(label), position.value_or(next)}});
+      }};
+  if (m_database == Database::MUSIC)
+  {
+    CMusicDatabase db;
+    if (!db.Open())
+      return false;
+    if (parent.type == MEDIA::TYPE::SONG)
+    {
+      CSong song;
+      if (!db.GetSong(*id, song))
+        return false;
+      for (const CArtistCredit& artist : song.artistCredits)
+        add(artist.GetArtistId(), MEDIA::TYPE::ARTIST, artist.GetArtist(),
+            std::string{ROLE::ARTIST});
+      for (const CMusicRole& role : song.GetContributors())
+        add(role.GetArtistId(), MEDIA::TYPE::ARTIST, role.GetArtist(), role.GetRoleDesc());
+    }
+    else if (parent.type == MEDIA::TYPE::ALBUM)
+    {
+      CAlbum album;
+      if (!db.GetAlbum(*id, album, false))
+        return false;
+      for (const CArtistCredit& artist : album.artistCredits)
+        add(artist.GetArtistId(), MEDIA::TYPE::ARTIST, artist.GetArtist(),
+            std::string{ROLE::ALBUM_ARTIST});
+    }
+    else
+      return false;
+  }
+  else
+  {
+    CVideoDatabase db;
+    std::vector<CVideoDatabase::Credit> credits;
+    if (!db.Open() || !db.GetCreditsOfItem(parent.type, *id, credits))
+      return false;
+    for (const CVideoDatabase::Credit& credit : credits)
+      add(credit.idPerson, credit.role, credit.name, MEDIA::NameOf(credit.role), credit.character,
+          credit.role == MEDIA::TYPE::ACTOR ? std::optional<int>{credit.order} : std::nullopt);
+  }
+
+  const std::string requested{RequestedRoleOf(request)};
+  std::erase_if(
+      credited, [&requested](const Credited& person)
+      {
+        return person.id <= 0 ||
+               (!requested.empty() && !StringUtils::EqualsNoCase(person.credit.role, requested));
+      });
+  if (credited.empty())
+    return true;
+
+  // The music database lists its artists by id; the video database has no such listing of its
+  // people, who get the path that names them, as a listing of people outside a directory gives it
+  CFileItemList listed;
+  if (m_database == Database::MUSIC)
+  {
+    std::vector<int> ids;
+    for (const Credited& person : credited)
+      ids.push_back(person.id);
+    const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{
+        MEDIA::LIBRARY_QUERY::TypeOf(MEDIA::TYPE::ARTIST)};
+    if (!type || !MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(),
+                                                  ids, listed))
+      return false;
+  }
+  // Once per credit, so someone in several roles is listed once for each
+  for (const Credited& person : credited)
+  {
+    std::shared_ptr<CFileItem> item;
+    for (const auto& artist : listed)
+    {
+      const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*artist)};
+      if (reference && IdOf(*reference) == person.id)
+      {
+        item = std::make_shared<CFileItem>(*artist);
+        break;
+      }
+    }
+    if (!item && m_database == Database::VIDEO)
+    {
+      const MEDIA::ItemReference reference{m_id, person.type, std::to_string(person.id)};
+      item = std::make_shared<CFileItem>(CMediaPath::IdentityPath(reference, true), true);
+      item->SetLabel(person.name);
+      CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+      tag.SetMediaType(person.type);
+      tag.m_iDbId = person.id;
+      tag.m_strTitle = person.name;
+    }
+    if (!item)
+      continue;
+    SetCredit(*item, person.credit);
+    items.Add(item);
+  }
+  return true;
 }
 
 bool CDatabaseBackend::ListVideoDetailsOnly(const ListRequest& request, CFileItemList& items) const

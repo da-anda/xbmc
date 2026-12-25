@@ -751,6 +751,24 @@ public:
    * \return false if the database isn't open or the query failed.
    */
   bool AddFilesForList(const std::vector<CVideoInfoTag*>& tags, KODI::MEDIA::TYPE mediaType);
+
+  //! \brief Someone credited on an item, as the actor, director and writer links keep them.
+  struct Credit
+  {
+    int idPerson{-1};
+    std::string name;
+    //! ACTOR, DIRECTOR or WRITER
+    KODI::MEDIA::TYPE role{KODI::MEDIA::TYPE::ACTOR};
+    //! Of an actor, the character played
+    std::string character;
+    //! Of an actor, the place in the cast
+    int order{-1};
+  };
+  /*!
+   * \brief The people credited on an item: its cast in order, its directors and its writers.
+   * \return false if the database isn't open or a query failed.
+   */
+  bool GetCreditsOfItem(KODI::MEDIA::TYPE mediaType, int idMedia, std::vector<Credit>& credits);
   /*!
    * \brief Get the art of many items of one media type; items without art get no entry.
    * \return false if the database isn't open or the query failed, leaving the art incomplete.

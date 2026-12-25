@@ -6734,6 +6734,51 @@ void CVideoDatabase::GetDetailsForList(const std::vector<CVideoInfoTag*>& tags,
     tag->m_parsedDetails = getDetails;
 }
 
+bool CVideoDatabase::GetCreditsOfItem(MEDIA::TYPE mediaType,
+                                      int idMedia,
+                                      std::vector<Credit>& credits)
+{
+  if (!m_pDB || !m_pDS2)
+    return false;
+  try
+  {
+    const std::string media{NameOf(mediaType)};
+    m_pDS2->query(PrepareSQL("SELECT actor.actor_id, actor.name, actor_link.role, "
+                             "actor_link.cast_order FROM actor_link JOIN actor ON actor.actor_id = "
+                             "actor_link.actor_id WHERE actor_link.media_id = %i AND "
+                             "actor_link.media_type = '%s' ORDER BY actor_link.cast_order",
+                             idMedia, media.c_str()));
+    while (!m_pDS2->eof())
+    {
+      credits.push_back({m_pDS2->fv(0).get_asInt(), m_pDS2->fv(1).get_asString(),
+                         MEDIA::TYPE::ACTOR, m_pDS2->fv(2).get_asString(),
+                         m_pDS2->fv(3).get_asInt()});
+      m_pDS2->next();
+    }
+    m_pDS2->close();
+    for (const auto& [table, role] : {std::pair{"director_link", MEDIA::TYPE::DIRECTOR},
+                                      std::pair{"writer_link", MEDIA::TYPE::WRITER}})
+    {
+      m_pDS2->query(PrepareSQL("SELECT actor.actor_id, actor.name FROM %s JOIN actor ON "
+                               "actor.actor_id = %s.actor_id WHERE %s.media_id = %i AND "
+                               "%s.media_type = '%s'",
+                               table, table, table, idMedia, table, media.c_str()));
+      while (!m_pDS2->eof())
+      {
+        credits.push_back({m_pDS2->fv(0).get_asInt(), m_pDS2->fv(1).get_asString(), role, "", -1});
+        m_pDS2->next();
+      }
+      m_pDS2->close();
+    }
+    return true;
+  }
+  catch (...)
+  {
+    CLog::LogF(LOGERROR, "failed for {} {}", mediaType, idMedia);
+  }
+  return false;
+}
+
 bool CVideoDatabase::AddFilesForList(const std::vector<CVideoInfoTag*>& tags, MEDIA::TYPE mediaType)
 {
   const char* sql{nullptr};
