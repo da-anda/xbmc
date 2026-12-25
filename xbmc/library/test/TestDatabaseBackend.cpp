@@ -224,6 +224,52 @@ TEST(TestDatabaseBackend, NamesALocalVersionOrExtraByItsVersion)
       MEDIA::ItemReference{"x.backend/1", MEDIA::TYPE::MOVIE, "variant:12"}));
 }
 
+TEST(TestDatabaseBackend, ListsTheExtrasOfAMovie)
+{
+  CTestLibrary library{"TestDatabaseBackendExtras"};
+  const int movie{library.AddMovie("Movie one")};
+  const int other{library.AddMovie("Movie two")};
+  ASSERT_GT(movie, 0);
+  ASSERT_GT(other, 0);
+  const int trailer{library.Video().AddVideoVersionType("Trailer", VideoAssetTypeOwner::USER,
+                                                        VideoAssetType::EXTRA)};
+  CFileItem extra{"/videos/movies/Movie one trailer.mkv", false};
+  CFileItem otherExtra{"/videos/movies/Movie two trailer.mkv", false};
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, movie, trailer,
+                                            VideoAssetType::EXTRA, extra));
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, other, trailer,
+                                            VideoAssetType::EXTRA, otherExtra));
+  const int extraFile{library.Video().GetFileId(extra)};
+
+  CDatabaseBackend backend{CDatabaseBackend::Database::VIDEO};
+  ListRequest request{Request(Kind{EXTRA}, EXTRA)};
+  request.parent = Node{{"database/video", MOVIE, std::to_string(movie)}, Kind{MOVIE}};
+  request.relation = Relation{true};
+  CFileItemList extras;
+  ASSERT_TRUE(backend.List(request, extras));
+  ASSERT_EQ(1, extras.Size()) << "only the movie's own";
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", EXTRA, std::to_string(extraFile)}),
+            MEDIA::ReferenceOf(*extras[0]));
+  EXPECT_EQ(std::string{RELATED::EXTRA}, RelatedTypeOf(*extras[0]));
+
+  request.relation = Relation{true, std::string{RELATED::TRAILER}};
+  CFileItemList trailers;
+  ASSERT_TRUE(backend.List(request, trailers));
+  EXPECT_TRUE(trailers.IsEmpty()) << "the database names no other related type for its extras";
+
+  // A version's extras are its movie's
+  const int cut{library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
+                                                    VideoAssetType::VERSION)};
+  CFileItem version{"/videos/movies/Movie one DC.mkv", false};
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, movie, cut,
+                                            VideoAssetType::VERSION, version));
+  request.parent->reference.id = "variant:" + std::to_string(library.Video().GetFileId(version));
+  request.relation = Relation{true};
+  CFileItemList ofVersion;
+  ASSERT_TRUE(backend.List(request, ofVersion));
+  EXPECT_EQ(1, ofVersion.Size());
+}
+
 TEST(TestDatabaseBackend, ListsVersionsAndExtrasByTheirIds)
 {
   CTestLibrary library{"TestDatabaseBackendVersionIds"};

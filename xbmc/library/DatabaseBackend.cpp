@@ -944,7 +944,7 @@ bool CDatabaseBackend::ListOwn(const ListRequest& request, CFileItemList& items)
 
   // Related items can be of any type
   if (request.relation)
-    return ListDiscography(request, items);
+    return request.relation->owned ? ListExtras(request, items) : ListDiscography(request, items);
 
   if (!Keeps(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type))
     return false;
@@ -1183,6 +1183,27 @@ bool CDatabaseBackend::ListPeopleOf(const ListRequest& request, CFileItemList& i
     SetCredit(*item, person.credit);
     items.Add(item);
   }
+  return true;
+}
+
+bool CDatabaseBackend::ListExtras(const ListRequest& request, CFileItemList& items) const
+{
+  // A version's extras are its movie's
+  const MEDIA::ItemReference& movie{request.parent->reference};
+  const std::optional<int> id{ItemIdOf(movie)};
+  if (m_database != Database::VIDEO || movie.type != MEDIA::TYPE::MOVIE || !id)
+    return false;
+  // The database names no other related type for an extra than that
+  if (!request.relation->type.empty() && request.relation->type != RELATED::EXTRA)
+    return true;
+  CVideoDatabase db;
+  if (!db.Open() ||
+      !db.GetMoviesByWhere(StringUtils::Format("{}?assetType={}", VIDEO::DB_PATH::MOVIE_TITLES,
+                                               static_cast<int>(VideoAssetType::EXTRA)),
+                           CDatabase::Filter(db.PrepareSQL("idMovie = %i", *id)), items))
+    return false;
+  for (const auto& item : items)
+    SetRelatedType(*item, std::string{RELATED::EXTRA});
   return true;
 }
 
