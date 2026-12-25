@@ -377,6 +377,31 @@ TEST(TestDatabaseBackend, StoresAUserRating)
   EXPECT_FALSE(video.UpdateItem(song, changes));
 }
 
+TEST(TestDatabaseBackend, StoresATitleAndASortTitle)
+{
+  CTestLibrary library{"TestDatabaseBackendTitles"};
+  const int idMovie{library.AddMovie("Movie one")};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idMovie, 0);
+  const MEDIA::ItemReference movie{std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MOVIE,
+                                   std::to_string(idMovie)};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  ItemChanges changes;
+  changes.title = "Renamed";
+  changes.sortTitle = "Sorted";
+  EXPECT_TRUE(video.UpdateItem(movie, changes));
+  const auto stored{video.GetItem(movie, {})};
+  ASSERT_TRUE(stored);
+  EXPECT_EQ("Renamed", stored->GetVideoInfoTag()->m_strTitle);
+  EXPECT_EQ("Sorted", stored->GetVideoInfoTag()->m_strSortTitle);
+
+  // Songs have no title to edit
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  EXPECT_FALSE(music.UpdateItem(
+      {std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG, std::to_string(idSong)}, changes));
+}
+
 namespace
 {
 namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;

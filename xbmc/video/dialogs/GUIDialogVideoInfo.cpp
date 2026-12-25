@@ -1289,43 +1289,17 @@ bool CGUIDialogVideoInfo::UpdateVideoItemTitle(const std::shared_ptr<CFileItem>&
   if (pItem == nullptr || !pItem->HasVideoInfoTag())
     return false;
 
-  if (LIBRARIES::CLibraryManager::IsBackendItem(*pItem))
-  {
-    LIBRARIES::ItemChanges changes;
-    changes.title = pItem->GetVideoInfoTag()->m_strTitle;
-    if (!CGUIKeyboardFactory::ShowAndGetInput(
-            *changes.title,
-            CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16105)},
-            false) ||
-        !LIBRARIES::UpdateItemWaiting(*pItem, changes))
-      return false;
-    pItem->GetVideoInfoTag()->SetTitle(*changes.title);
-    pItem->SetLabel(*changes.title);
-    return true;
-  }
-
-  // dont allow update while scanning
-  if (CVideoLibraryQueue::GetInstance().IsScanningLibrary())
-  {
-    HELPERS::ShowOKDialogText(CVariant{257}, CVariant{14057});
-    return false;
-  }
-
-  const CVideoInfoTag& tag{*pItem->GetVideoInfoTag()};
-  CVideoInfoTag detail;
-  VIDEO::LIBRARY::GetDetailsOfItem(tag, detail, VideoDbDetailsNone);
-  // A season's name is held as its sort title
-  std::string title{tag.GetMediaType() == MEDIA::TYPE::SEASON && !detail.m_strSortTitle.empty()
-                        ? detail.m_strSortTitle
-                        : detail.m_strTitle};
-
-  // get the new title
+  LIBRARIES::ItemChanges changes;
+  changes.title = pItem->GetVideoInfoTag()->m_strTitle;
   if (!CGUIKeyboardFactory::ShowAndGetInput(
-          title, CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16105)},
-          false))
+          *changes.title,
+          CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16105)},
+          false) ||
+      !LIBRARIES::UpdateItemWaiting(*pItem, changes))
     return false;
-
-  return VIDEO::LIBRARY::SetItemTitle(tag, title);
+  pItem->GetVideoInfoTag()->SetTitle(*changes.title);
+  pItem->SetLabel(*changes.title);
+  return true;
 }
 
 namespace
@@ -2092,46 +2066,17 @@ std::string CGUIDialogVideoInfo::GetLocalizedVideoType(const std::string &strTyp
 
 bool CGUIDialogVideoInfo::UpdateVideoItemSortTitle(const std::shared_ptr<CFileItem>& pItem)
 {
-  if (LIBRARIES::CLibraryManager::IsBackendItem(*pItem))
-  {
-    const CVideoInfoTag& tag{*pItem->GetVideoInfoTag()};
-    LIBRARIES::ItemChanges changes;
-    changes.sortTitle = tag.m_strSortTitle.empty() ? tag.m_strTitle : tag.m_strSortTitle;
-    if (!CGUIKeyboardFactory::ShowAndGetInput(
-            *changes.sortTitle,
-            CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16107)},
-            false) ||
-        !LIBRARIES::UpdateItemWaiting(*pItem, changes))
-      return false;
-    pItem->GetVideoInfoTag()->SetSortTitle(*changes.sortTitle);
-    return true;
-  }
-
-  // dont allow update while scanning
-  if (CVideoLibraryQueue::GetInstance().IsScanningLibrary())
-  {
-    HELPERS::ShowOKDialogText(CVariant{257}, CVariant{14057});
-    return false;
-  }
-
-  int iDbId = pItem->GetVideoInfoTag()->m_iDbId;
-  CVideoInfoTag detail;
-  VideoDbContentType iType = pItem->GetVideoContentType();
-  VIDEO::LIBRARY::GetDetailsOfItem(*pItem->GetVideoInfoTag(), detail, VideoDbDetailsNone);
-
-  std::string currentTitle;
-  if (detail.m_strSortTitle.empty())
-    currentTitle = detail.m_strTitle;
-  else
-    currentTitle = detail.m_strSortTitle;
-
-  // get the new sort title
+  const CVideoInfoTag& tag{*pItem->GetVideoInfoTag()};
+  LIBRARIES::ItemChanges changes;
+  changes.sortTitle = tag.m_strSortTitle.empty() ? tag.m_strTitle : tag.m_strSortTitle;
   if (!CGUIKeyboardFactory::ShowAndGetInput(
-          currentTitle,
-          CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16107)}, false))
+          *changes.sortTitle,
+          CVariant{CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(16107)},
+          false) ||
+      !LIBRARIES::UpdateItemWaiting(*pItem, changes))
     return false;
-
-  return VIDEO::LIBRARY::UpdateVideoSortTitle(iDbId, currentTitle, iType);
+  pItem->GetVideoInfoTag()->SetSortTitle(*changes.sortTitle);
+  return true;
 }
 
 bool CGUIDialogVideoInfo::LinkMovieToTvShow(const std::shared_ptr<CFileItem>& item,

@@ -29,6 +29,7 @@
 #include "music/tags/MusicInfoTag.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
+#include "utils/DatabaseUtils.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
 #include "video/VideoDatabase.h"
@@ -514,11 +515,30 @@ bool CDatabaseBackend::UpdateItem(const MEDIA::ItemReference& reference, const I
   const MEDIA::MediaType type{AssetKeyOf(reference) ? MEDIA::MediaType{MEDIA::TYPE::MOVIE}
                                                     : reference.type};
   const std::optional<int> id{ItemIdOf(reference)};
-  if (!id || !Keeps(reference.type) || changes.HasPlayState() || !changes.art.empty() ||
-      changes.title || changes.sortTitle)
+  if (!id || !Keeps(reference.type) || changes.HasPlayState() || !changes.art.empty())
     return false;
+  // Only videos have titles to edit, and a scan may write them meanwhile
+  if ((changes.title || changes.sortTitle) &&
+      (m_database != Database::VIDEO || CVideoLibraryQueue::GetInstance().IsScanningLibrary()))
+    return false;
+
   if (changes.userRating && !StoreUserRating(type, *id, *changes.userRating))
     return false;
+  if (changes.title)
+  {
+    CVideoInfoTag tag;
+    tag.SetMediaType(type);
+    tag.m_iDbId = *id;
+    if (!VIDEO::LIBRARY::SetItemTitle(tag, *changes.title))
+      return false;
+  }
+  if (changes.sortTitle)
+  {
+    const VideoDbContentType content{DatabaseUtils::VideoContentTypeFromMediaType(type)};
+    if (content == VideoDbContentType::UNKNOWN ||
+        !VIDEO::LIBRARY::UpdateVideoSortTitle(*id, *changes.sortTitle, content))
+      return false;
+  }
   return true;
 }
 
