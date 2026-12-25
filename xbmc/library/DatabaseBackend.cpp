@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <charconv>
 #include <initializer_list>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -304,6 +305,46 @@ void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
     changes->ItemsRemoved(m_id, {{m_id, remove->type, std::to_string(remove->id)}});
 }
 
+namespace
+{
+//! Prefix of a movie version's id, as in "variant:12", so it isn't mistaken for movie 12
+constexpr std::string_view VARIANT_MARKER{"variant:"};
+
+//! The reference id of a movie version or an extra by its file id: "variant:12" or "12"
+std::string AssetIdOf(MEDIA::TYPE type, int key)
+{
+  return (type == MEDIA::TYPE::MOVIE ? std::string{VARIANT_MARKER} : "") + std::to_string(key);
+}
+
+/*!
+ * The reference of a movie version or an extra, made from its file id. Nullopt for anything else,
+ * including the default version, which is referenced as the movie itself.
+ */
+std::optional<MEDIA::ItemReference> AssetReference(const CVideoInfoTag& tag)
+{
+  if (tag.GetMediaType() != MEDIA::TYPE::MOVIE || tag.m_iDbId <= 0 || tag.m_iFileId <= 0)
+    return std::nullopt;
+  const VideoAssetType asset{tag.GetAssetInfo().GetType()};
+  MEDIA::TYPE type{MEDIA::TYPE::NONE};
+  if (asset == VideoAssetType::EXTRA)
+    type = MEDIA::TYPE::EXTRA;
+  else if (asset == VideoAssetType::VERSION && !tag.IsDefaultVideoVersion())
+    type = MEDIA::TYPE::MOVIE;
+  else
+    return std::nullopt;
+  return MEDIA::ItemReference{std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, type,
+                              AssetIdOf(type, tag.m_iFileId)};
+}
+
+std::optional<int> NumberOf(std::string_view text)
+{
+  int number{0};
+  if (std::from_chars(text.data(), text.data() + text.size(), number).ec != std::errc{})
+    return std::nullopt;
+  return number;
+}
+} // namespace
+
 std::optional<MEDIA::ItemReference> CDatabaseBackend::ReferenceOf(const CFileItem& item)
 {
   const auto local{[](MEDIA::TYPE type, int id) -> std::optional<MEDIA::ItemReference>
@@ -319,6 +360,8 @@ std::optional<MEDIA::ItemReference> CDatabaseBackend::ReferenceOf(const CFileIte
     // A refreshed library item's path is its file, which may be a plugin path
     if (item.IsPlugin() && item.GetPath() != tag.m_strFileNameAndPath)
       return std::nullopt;
+    if (std::optional<MEDIA::ItemReference> version{AssetReference(tag)})
+      return version;
     return local(tag.GetMediaType(), tag.m_iDbId);
   }
   if (item.HasMusicInfoTag())
@@ -333,12 +376,20 @@ std::optional<MEDIA::ItemReference> CDatabaseBackend::ReferenceOf(const CFileIte
 
 std::optional<int> CDatabaseBackend::IdOf(const MEDIA::ItemReference& reference)
 {
-  int id{0};
-  if (!reference.IsLocal() ||
-      std::from_chars(reference.id.data(), reference.id.data() + reference.id.size(), id).ec !=
-          std::errc{})
+  if (!reference.IsLocal() || AssetKeyOf(reference))
     return std::nullopt;
-  return id;
+  return NumberOf(reference.id);
+}
+
+std::optional<int> CDatabaseBackend::AssetKeyOf(const MEDIA::ItemReference& reference)
+{
+  if (reference.backend != MEDIA::LOCAL_VIDEO_LIBRARY)
+    return std::nullopt;
+  if (reference.type == MEDIA::TYPE::EXTRA)
+    return NumberOf(reference.id);
+  if (reference.type != MEDIA::TYPE::MOVIE || !reference.id.starts_with(VARIANT_MARKER))
+    return std::nullopt;
+  return NumberOf(std::string_view{reference.id}.substr(VARIANT_MARKER.size()));
 }
 
 std::string_view CDatabaseBackend::LibraryOf(MEDIA::TYPE type)
@@ -450,6 +501,24 @@ bool CDatabaseBackend::Stores(MEDIA::Capability capability) const
   using enum MEDIA::Capability;
   return capability == PROGRESS || capability == RESUME || capability == USER_RATING ||
          capability == EDIT_DETAILS || capability == CHOOSE_ART;
+}
+
+bool CDatabaseBackend::ListAssets(MEDIA::TYPE type,
+                                  const std::vector<int>& keys,
+                                  CFileItemList& items) const
+{
+  const VideoAssetType asset{type == MEDIA::TYPE::EXTRA ? VideoAssetType::EXTRA
+                                                        : VideoAssetType::VERSION};
+  std::vector<std::string> listed;
+  std::ranges::transform(keys, std::back_inserter(listed),
+                         [](int key) { return std::to_string(key); });
+  CVideoDatabase db;
+  return db.Open() &&
+         db.GetMoviesByWhere(
+             StringUtils::Format("{}?assetType={}", VIDEO::DB_PATH::MOVIE_TITLES,
+                                 static_cast<int>(asset)),
+             CDatabase::Filter("videoVersionIdFile IN (" + StringUtils::Join(listed, ",") + ")"),
+             items);
 }
 
 bool CDatabaseBackend::Keeps(MEDIA::TYPE type) const
@@ -602,19 +671,25 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
 
   if (!request.ids.empty())
   {
-    const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
-    if (!type)
-      return false;
     std::vector<int> ids;
+    std::vector<int> versions;
     for (const std::string& id : request.ids)
     {
-      int value{0};
-      if (std::from_chars(id.data(), id.data() + id.size(), value).ec != std::errc{})
+      const MEDIA::ItemReference reference{m_id, request.of, id};
+      if (const std::optional<int> version{AssetKeyOf(reference)})
+        versions.push_back(*version);
+      else if (const std::optional<int> value{IdOf(reference)})
+        ids.push_back(*value);
+      else
         return false;
-      ids.push_back(value);
     }
-    return MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(), ids,
-                                           items);
+    if (!versions.empty() && !ListAssets(request.of, versions, items))
+      return false;
+    if (ids.empty())
+      return true;
+    const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
+    return type && MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(),
+                                                   ids, items);
   }
 
   if (const std::optional<bool> listed{ListAddedLast(request, items)})

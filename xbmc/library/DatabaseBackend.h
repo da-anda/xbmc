@@ -69,13 +69,24 @@ public:
 
   /*!
    * \brief The local library item \p item is: the databases name their items by their database
-   * id. Nullopt for an item of no local library, such as a plugin listing, whatever database id it
-   * claims.
+   * id, a movie listed as one of its other versions as a variant of it and an extra as an extra,
+   * both by their file id (see AssetKeyOf()). Nullopt for an item of no local library, such as a plugin listing,
+   * whatever database id it claims.
    */
   static std::optional<MEDIA::ItemReference> ReferenceOf(const CFileItem& item);
 
-  //! \brief The database id of an item of the local libraries; nullopt for any other item.
+  /*!
+   * \brief The database id of a local item, such as 123 for the movie with idMovie 123. Nullopt for
+   * movie versions and extras, which have no table of their own (see AssetKeyOf()), and for items
+   * of other backends.
+   */
   static std::optional<int> IdOf(const MEDIA::ItemReference& reference);
+
+  /*!
+   * \brief The file id of a movie version or an extra, read from its reference id: 12 for the
+   * version "variant:12" and for the extra "12". Nullopt for anything else.
+   */
+  static std::optional<int> AssetKeyOf(const MEDIA::ItemReference& reference);
 
   //! \brief The local database that keeps items of a type: music for artists, albums and songs.
   static std::string_view LibraryOf(MEDIA::TYPE type);
@@ -110,6 +121,8 @@ private:
 
   //! Whether items of a type are kept in its database
   bool Keeps(MEDIA::TYPE type) const;
+  //! Lists movie versions (as variants, of type movie) or extras by their file ids
+  bool ListAssets(MEDIA::TYPE type, const std::vector<int>& keys, CFileItemList& items) const;
 
   Database m_database;
   std::string m_id;

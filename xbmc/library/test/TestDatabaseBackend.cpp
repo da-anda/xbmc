@@ -175,6 +175,79 @@ TEST(TestDatabaseBackend, ListsTheMoviesOfAnEditionByItsVersionType)
   EXPECT_FALSE(backend.List(request, none)) << "the database keeps no releases";
 }
 
+TEST(TestDatabaseBackend, NamesALocalVersionOrExtraByItsVersion)
+{
+  CFileItem item{"videodb://movies/titles/7", false};
+  CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  tag.SetMediaType(MEDIA::TYPE::MOVIE);
+  tag.m_iDbId = 7;
+  tag.m_iFileId = 12;
+  tag.GetAssetInfo().SetType(VideoAssetType::VERSION);
+
+  tag.SetIsDefaultVideoVersion(true);
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", MEDIA::TYPE::MOVIE, "7"}),
+            CDatabaseBackend::ReferenceOf(item))
+      << "the default version is the movie";
+
+  tag.SetIsDefaultVideoVersion(false);
+  const std::optional<MEDIA::ItemReference> variant{CDatabaseBackend::ReferenceOf(item)};
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", MEDIA::TYPE::MOVIE, "variant:12"}), variant);
+  EXPECT_EQ(12, CDatabaseBackend::AssetKeyOf(*variant));
+  EXPECT_FALSE(CDatabaseBackend::IdOf(*variant));
+
+  tag.GetAssetInfo().SetType(VideoAssetType::EXTRA);
+  const std::optional<MEDIA::ItemReference> extra{CDatabaseBackend::ReferenceOf(item)};
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", MEDIA::TYPE::EXTRA, "12"}), extra)
+      << "its type tells it is a video asset";
+  EXPECT_EQ(12, CDatabaseBackend::AssetKeyOf(*extra));
+  EXPECT_FALSE(CDatabaseBackend::IdOf(*extra)) << "extras have no table of their own";
+
+  EXPECT_FALSE(CDatabaseBackend::AssetKeyOf(
+      MEDIA::ItemReference{"database/video", MEDIA::TYPE::MOVIE, "7"}));
+  EXPECT_FALSE(CDatabaseBackend::AssetKeyOf(
+      MEDIA::ItemReference{"database/video", MEDIA::TYPE::EPISODE, "variant:12"}));
+  EXPECT_FALSE(CDatabaseBackend::AssetKeyOf(
+      MEDIA::ItemReference{"x.backend/1", MEDIA::TYPE::MOVIE, "variant:12"}));
+}
+
+TEST(TestDatabaseBackend, ListsVersionsAndExtrasByTheirIds)
+{
+  CTestLibrary library{"TestDatabaseBackendVersionIds"};
+  const int movie{library.AddMovie("Movie one")};
+  ASSERT_GT(movie, 0);
+  const int cut{library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
+                                                    VideoAssetType::VERSION)};
+  const int trailer{library.Video().AddVideoVersionType("Trailer", VideoAssetTypeOwner::USER,
+                                                        VideoAssetType::EXTRA)};
+  CFileItem version{"/videos/movies/Movie one DC.mkv", false};
+  CFileItem extra{"/videos/movies/Movie one trailer.mkv", false};
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, movie, cut,
+                                            VideoAssetType::VERSION, version));
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, movie, trailer,
+                                            VideoAssetType::EXTRA, extra));
+  const int versionFile{library.Video().GetFileId(version)};
+  const int extraFile{library.Video().GetFileId(extra)};
+
+  CDatabaseBackend backend{CDatabaseBackend::Database::VIDEO};
+  ListRequest request{Request(Kind{MOVIE}, MOVIE)};
+  request.ids = {std::to_string(movie), "variant:" + std::to_string(versionFile)};
+  CFileItemList movies;
+  ASSERT_TRUE(backend.List(request, movies));
+  ASSERT_EQ(2, movies.Size());
+  std::vector<std::optional<MEDIA::ItemReference>> references;
+  for (const auto& item : movies)
+    references.push_back(MEDIA::ReferenceOf(*item));
+  const auto lists{[&references](const MEDIA::ItemReference& reference)
+                   { return std::ranges::find(references, reference) != references.end(); }};
+  EXPECT_TRUE(lists({"database/video", MOVIE, std::to_string(movie)}));
+  EXPECT_TRUE(lists({"database/video", MOVIE, "variant:" + std::to_string(versionFile)}));
+
+  const auto listed{
+      backend.GetItem({"database/video", EXTRA, std::to_string(extraFile)}, {})};
+  ASSERT_TRUE(listed);
+  EXPECT_EQ(extra.GetPath(), listed->GetVideoInfoTag()->m_strFileNameAndPath);
+}
+
 TEST(TestDatabaseBackend, ListsThePeopleOfMusicInARoleAndTheRoles)
 {
   CTestLibrary library{"TestDatabaseBackendRoles"};
