@@ -510,12 +510,13 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
   return true;
 }
 
-std::string CLibraryManager::ChildrenPathOf(const CFileItem& item)
+std::string CLibraryManager::ChildrenPathOf(const CFileItem& item) const
 {
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
   if (!reference || !CMediaPath::HasChildren(reference->type))
     return {};
-  if (reference->IsLocal())
+  // Until another backend serves the item's section, its listings are the local library's
+  if (reference->IsLocal() && IsLocalOnly(CMediaPath::SectionOf(reference->type)))
     return CDatabaseBackend::ChildrenPathOf(item).value_or("");
   return CMediaPath::IdentityPath(*reference, true);
 }

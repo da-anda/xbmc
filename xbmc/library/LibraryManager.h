@@ -150,10 +150,11 @@ public:
   /*!
    * \brief The path listing an item's children in its library, whatever listing the item is in:
    * a TV show's seasons, a season's episodes, a set's movies, an artist's albums or an album's
-   * songs.
+   * songs. The local library's own path until another backend serves the item's section, as for
+   * the section's listings (IsLocalOnly()); the library's path of the item otherwise.
    * \return empty for an item without children, or of no library
    */
-  static std::string ChildrenPathOf(const CFileItem& item);
+  std::string ChildrenPathOf(const CFileItem& item) const;
 
   /*!
    * \brief Whether any backend has content of a kind.

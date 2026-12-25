@@ -228,7 +228,7 @@ private:
     CFileItemList children;
     const std::string path{artist && reference
                                ? LIBRARIES::CMediaPath::WithinPath(*reference, MEDIA::TYPE::ALBUM)
-                               : LIBRARIES::CLibraryManager::ChildrenPathOf(item)};
+                               : CServiceBroker::GetLibraryManager().ChildrenPathOf(item)};
     if (!path.empty())
       CDirectory::GetDirectory(path, children, "", DIR_FLAG_DEFAULTS);
     CFileItemList albumArtists;

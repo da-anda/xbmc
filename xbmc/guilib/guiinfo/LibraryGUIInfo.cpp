@@ -203,7 +203,7 @@ bool CLibraryGUIInfo::GetLabel(std::string& value,
     case LISTITEM_BACKEND_ICON:
       break;
     case LISTITEM_LIBRARY_PATH:
-      value = item ? KODI::LIBRARIES::CLibraryManager::ChildrenPathOf(*item) : "";
+      value = item ? CServiceBroker::GetLibraryManager().ChildrenPathOf(*item) : "";
       return true;
     case LISTITEM_VARIANT_NAME:
       value = item ? KODI::LIBRARIES::ShownLabelsOf(*item) : "";

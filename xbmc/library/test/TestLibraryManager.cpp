@@ -8,6 +8,7 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "library/DatabaseBackend.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryPresentation.h"
 #include "library/LibraryRelated.h"
@@ -423,6 +424,23 @@ TEST(TestLibraryManager, AContentTypeIsLocalOnlyUntilAnotherBackendServesIt)
       std::make_shared<CFakeLibraryBackend>("provider/1", std::vector<std::string>{"movies"}));
   EXPECT_FALSE(manager.IsLocalOnly("movies"));
   EXPECT_TRUE(manager.IsLocalOnly("tvshows"));
+}
+
+TEST(TestLibraryManager, ALocalItemsChildrenAreAtItsDatabasePathUntilAnotherBackendServesIt)
+{
+  CLibraryManager manager;
+  manager.Register(std::make_shared<CFakeLibraryBackend>(
+      std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, std::vector<std::string>{"movies", "tvshows"}));
+  CFileItem show{"videodb://tvshows/titles/7/", true};
+  show.GetVideoInfoTag()->SetMediaType(MEDIA::TYPE::TV_SHOW);
+  show.GetVideoInfoTag()->m_iDbId = 7;
+  CDatabaseBackend::NameItem(show);
+  EXPECT_EQ("videodb://tvshows/titles/7/", manager.ChildrenPathOf(show));
+
+  manager.Register(
+      std::make_shared<CFakeLibraryBackend>("provider/1", std::vector<std::string>{"tvshows"}));
+  EXPECT_EQ(CMediaPath::IdentityPath(*MEDIA::ReferenceOf(show), true), manager.ChildrenPathOf(show))
+      << "the library's path, as for the section's listings";
 }
 
 TEST(TestLibraryManager, AnUnavailableBackendIsntAskedToList)

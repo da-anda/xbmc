@@ -821,10 +821,10 @@ void CGUIDialogVideoInfo::Play(bool resume)
       }
     }
     else
-      strPath = LIBRARIES::CLibraryManager::ChildrenPathOf(*m_movieItem);
+      strPath = CServiceBroker::GetLibraryManager().ChildrenPathOf(*m_movieItem);
   }
   else if (type == MEDIA::TYPE::VIDEO_COLLECTION)
-    strPath = LIBRARIES::CLibraryManager::ChildrenPathOf(*m_movieItem);
+    strPath = CServiceBroker::GetLibraryManager().ChildrenPathOf(*m_movieItem);
 
   if (!strPath.empty())
   {
