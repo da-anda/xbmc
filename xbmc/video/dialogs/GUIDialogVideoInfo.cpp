@@ -368,9 +368,9 @@ void CGUIDialogVideoInfo::SaveUserrating()
 
 namespace
 {
-//! Shows a backend item as its backend has it now, with the details the dialog shows, asked while
+//! Shows a library item as its backend has it now, with the details the dialog shows, asked while
 //! the busy dialog shows; without an answer the item stays as listed
-void LoadBackendDetails(CFileItem& item)
+void LoadLibraryDetails(CFileItem& item)
 {
   class CGetItem : public IRunnable
   {
@@ -397,12 +397,19 @@ void LoadBackendDetails(CFileItem& item)
   const std::string path{item.GetPath()};
   const bool folder{item.IsFolder()};
   const CGUIListItem::PropertyMap properties{item.GetProperties()};
+  // An answer without art, as the local databases give, keeps the art the item was listed with
+  const KODI::ART::Artwork art{item.GetArt()};
   item = CFileItem{*getItem.m_item, path};
   item.SetFolder(folder);
   for (const auto& [name, value] : properties)
   {
     if (!item.HasProperty(name))
       item.SetProperty(name, value);
+  }
+  for (const auto& [type, url] : art)
+  {
+    if (!item.HasArt(type))
+      item.SetArt(type, url);
   }
 }
 } // namespace
@@ -411,8 +418,8 @@ void CGUIDialogVideoInfo::SetMovie(const CFileItem *item)
 {
   *m_movieItem = *item;
   // Not again when the dialog shows its own item once more
-  if (item != m_movieItem.get() && LIBRARIES::CLibraryManager::IsBackendItem(*m_movieItem))
-    LoadBackendDetails(*m_movieItem);
+  if (item != m_movieItem.get() && LIBRARIES::CLibraryManager::IsLibraryItem(*m_movieItem))
+    LoadLibraryDetails(*m_movieItem);
 
   // setup cast list
   ClearCastList();

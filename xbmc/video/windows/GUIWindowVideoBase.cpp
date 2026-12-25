@@ -38,6 +38,7 @@
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "library/DatabaseBackend.h"
+#include "library/LibraryManager.h"
 #include "media/LibraryQuery.h"
 #include "messaging/helpers/DialogOKHelper.h"
 #include "music/dialogs/GUIDialogMusicInfo.h"
@@ -440,7 +441,8 @@ CGUIWindowVideoBase::ShowInfoResult CGUIWindowVideoBase::ShowInfo(
   bool bHasInfo=false;
 
   CVideoInfoTag movieDetails;
-  if (info)
+  // A library item's details come from its library, which the dialog asks
+  if (info && !LIBRARIES::CLibraryManager::IsLibraryItem(*item))
   {
     m_database.Open(); // since we can be called from the music library
 
