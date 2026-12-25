@@ -132,6 +132,8 @@ private:
   bool ListPeopleOf(const ListRequest& request, CFileItemList& items) const;
   //! Lists the items one of its people is credited on, each with its credit
   bool ListItemsOf(const ListRequest& request, CFileItemList& items) const;
+  //! Lists an artist's discography: its albums in the library and those only scraped
+  bool ListDiscography(const ListRequest& request, CFileItemList& items) const;
   //! Lists videos by their ids with only the details asked for, which the database loads at once
   bool ListVideoDetailsOnly(const ListRequest& request, CFileItemList& items) const;
   //! Loads the details asked for of listed videos at once

@@ -17,6 +17,7 @@
 #include "interfaces/AnnouncementManager.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryCredits.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
@@ -484,6 +485,8 @@ bool CanMusic(const CFileItem& item, MEDIA::Capability capability)
       return IsOneOf(type, {ARTIST, ALBUM, SONG});
     case REFRESH:
       return IsOneOf(type, {ARTIST, ALBUM});
+    case RELATED_LIST:
+      return type == ARTIST;
     default:
       return false;
   }
@@ -801,6 +804,10 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
     return List(asked, items);
   }
 
+  // Related items can be of any type
+  if (request.relation)
+    return ListDiscography(request, items);
+
   if (!Keeps(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type))
     return false;
 
@@ -1039,6 +1046,65 @@ bool CDatabaseBackend::ListPeopleOf(const ListRequest& request, CFileItemList& i
     if (!item)
       continue;
     SetCredit(*item, person.credit);
+    items.Add(item);
+  }
+  return true;
+}
+
+bool CDatabaseBackend::ListDiscography(const ListRequest& request, CFileItemList& items) const
+{
+  const MEDIA::ItemReference& artist{request.parent->reference};
+  const std::optional<int> id{IdOf(artist)};
+  if (m_database != Database::MUSIC || artist.type != MEDIA::TYPE::ARTIST || !id ||
+      request.relation->owned ||
+      (!request.relation->type.empty() && request.relation->type != RELATED::DISCOGRAPHY))
+    return false;
+  CMusicDatabase db;
+  CFileItemList discography;
+  if (!db.Open() || !db.GetArtistDiscography(*id, discography))
+    return false;
+
+  std::vector<int> ids;
+  for (const auto& entry : discography)
+  {
+    if (const int album{entry->GetMusicInfoTag()->GetDatabaseId()}; album > 0)
+      ids.push_back(album);
+  }
+  CFileItemList albums;
+  if (!ids.empty() &&
+      !MEDIA::LIBRARY_QUERY::ItemsById(
+          MEDIA::LIBRARY_QUERY::SourcesOf(*MEDIA::LIBRARY_QUERY::TypeOf(MEDIA::TYPE::ALBUM))
+              .front(),
+          ids, albums))
+    return false;
+
+  // In the order of the discography; an album only scraped is in no library
+  for (const auto& entry : discography)
+  {
+    const int album{entry->GetMusicInfoTag()->GetDatabaseId()};
+    std::shared_ptr<CFileItem> item;
+    if (album > 0)
+    {
+      const auto listed{std::ranges::find_if(
+          albums, [album](const auto& listedAlbum)
+          { return listedAlbum->GetMusicInfoTag()->GetDatabaseId() == album; })};
+      if (listed == albums.end())
+        continue;
+      item = *listed;
+    }
+    else
+    {
+      item = std::make_shared<CFileItem>(entry->GetLabel());
+      MUSIC_INFO::CMusicInfoTag& tag{*item->GetMusicInfoTag()};
+      tag.SetTitle(entry->GetLabel());
+      tag.SetAlbum(entry->GetLabel());
+      tag.SetType(MEDIA::TYPE::ALBUM);
+      if (const std::optional<int> year{NumberOf(entry->GetLabel2())})
+        tag.SetYear(*year);
+      tag.SetLoaded();
+      item->SetProperty(MEDIA::PROPERTY_UNAVAILABLE, true);
+    }
+    SetRelatedType(*item, std::string{RELATED::DISCOGRAPHY});
     items.Add(item);
   }
   return true;

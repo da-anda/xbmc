@@ -291,7 +291,8 @@ TEST_F(TestItemCapabilities, Album)
 TEST_F(TestItemCapabilities, Artist)
 {
   const CFileItem item{MusicItem("musicdb://artists/1/", TYPE::ARTIST, 1, true)};
-  EXPECT_EQ(CapabilitiesOf(item), (std::set{C::PROGRESS, C::CHOOSE_ART, C::REFRESH}));
+  EXPECT_EQ(CapabilitiesOf(item),
+            (std::set{C::PROGRESS, C::CHOOSE_ART, C::REFRESH, C::RELATED_LIST}));
 }
 
 TEST_F(TestItemCapabilities, EveryCapabilityHasAName)

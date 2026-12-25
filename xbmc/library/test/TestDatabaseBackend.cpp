@@ -15,9 +15,11 @@
 #include "library/LibraryChanges.h"
 #include "library/LibraryCredits.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
+#include "music/Artist.h"
 #include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
 #include "test/TestLibrary.h"
@@ -379,6 +381,44 @@ TEST(TestDatabaseBackend, GivesAnArtistOrAnAlbumWithItsInformation)
   ASSERT_TRUE(album);
   EXPECT_EQ("Album one", album->GetLabel());
   EXPECT_EQ("A review", album->GetProperty("album_description").asString());
+}
+
+TEST(TestDatabaseBackend, ListsAnArtistsDiscographyWithTheAlbumsInNoLibrary)
+{
+  CTestLibrary library{"TestDatabaseBackendDiscography"};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idSong, 0);
+  CSong song;
+  ASSERT_TRUE(library.Music().GetSong(idSong, song));
+  const int idArtist{song.artistCredits[0].GetArtistId()};
+  CDiscoAlbum scraped;
+  scraped.strAlbum = "Album never bought";
+  scraped.strYear = "1999";
+  ASSERT_GT(library.Music().AddArtistDiscography(idArtist, scraped), 0);
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  ListRequest request;
+  request.parent = Node{{"database/music", ARTIST, std::to_string(idArtist)}, Kind{ARTIST}};
+  request.relation = Relation{false, std::string{RELATED::DISCOGRAPHY}};
+  CFileItemList discography;
+  ASSERT_TRUE(music.List(request, discography));
+  ASSERT_EQ(2, discography.Size());
+
+  const auto& owned{discography[0]->GetLabel() == "Album one" ? discography[0] : discography[1]};
+  const auto& scrapedOnly{owned == discography[0] ? discography[1] : discography[0]};
+  EXPECT_EQ((MEDIA::ItemReference{"database/music", ALBUM, std::to_string(song.idAlbum)}),
+            MEDIA::ReferenceOf(*owned));
+  EXPECT_FALSE(owned->HasProperty(MEDIA::PROPERTY_UNAVAILABLE));
+  EXPECT_EQ("Album never bought", scrapedOnly->GetLabel());
+  EXPECT_FALSE(MEDIA::ReferenceOf(*scrapedOnly)) << "an album in no library";
+  EXPECT_TRUE(scrapedOnly->GetProperty(MEDIA::PROPERTY_UNAVAILABLE).asBoolean());
+  EXPECT_EQ(1999, scrapedOnly->GetMusicInfoTag()->GetYear());
+  for (const auto& item : discography)
+    EXPECT_EQ(std::string{RELATED::DISCOGRAPHY}, RelatedTypeOf(*item));
+
+  request.parent = Node{{"database/music", ALBUM, std::to_string(song.idAlbum)}, Kind{ALBUM}};
+  CFileItemList none;
+  EXPECT_FALSE(music.List(request, none)) << "only artists have a discography";
 }
 
 TEST(TestDatabaseBackend, GivesTheDetailsAskedFor)
