@@ -20,6 +20,7 @@
 #include "interfaces/legacy/Monitor.h"
 #include "interfaces/python/AddonPythonInvoker.h"
 #include "library/LibraryCategories.h"
+#include "library/LibraryCredits.h"
 #include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
@@ -577,6 +578,47 @@ TEST(TestLibraryBackendBinding, AValueAndAListingTellTheirTotals)
 
   call->refuse();
   EXPECT_FALSE(call->GetTotal()) << "a refused request answers nothing";
+}
+
+TEST(TestLibraryBackendBinding, PeopleAndTheirItemsComeWithTheirCredit)
+{
+  KODI::LIBRARIES::ListRequest request;
+  request.kind = KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::PERSON};
+  request.of = KODI::MEDIA::TYPE::MOVIE;
+  request.parent =
+      KODI::LIBRARIES::Node{{"library.backend.test/srv1", KODI::MEDIA::TYPE::MOVIE, "m1"},
+                            KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE}};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> cast(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> person(
+      new XBMCAddon::kodilibrary::Item("p1", "person"));
+  EXPECT_THROW(cast->addItem(person.get()), XBMCAddon::WrongTypeException);
+  cast->addCredited(person.get(), "actor", "Captain Picard", 0);
+  cast->addCredited(person.get(), "director");
+  ASSERT_EQ(2u, cast->GetItems().size());
+  EXPECT_EQ((KODI::LIBRARIES::Credit{"actor", "Captain Picard", 0}),
+            KODI::LIBRARIES::CreditOf(*cast->GetItems()[0]));
+  EXPECT_EQ((KODI::LIBRARIES::Credit{"director", "", -1}),
+            KODI::LIBRARIES::CreditOf(*cast->GetItems()[1]));
+
+  // A person's items in a role, with a node in another role left out
+  request.kind = KODI::LIBRARIES::Kind{KODI::MEDIA::TYPE::MOVIE};
+  request.parent =
+      KODI::LIBRARIES::Node{{"library.backend.test/srv1", KODI::MEDIA::TYPE::PERSON, "p1"},
+                            KODI::LIBRARIES::Kind{KODI::LIBRARIES::Facet::PERSON, "actor"}};
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> filmography(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> movie(
+      new XBMCAddon::kodilibrary::Item("m1", "movie"));
+  filmography->addCredited(movie.get(), "actor", "Captain Picard");
+  filmography->addCredited(movie.get(), "director");
+  ASSERT_EQ(1u, filmography->GetItems().size());
+  EXPECT_EQ("Captain Picard", KODI::LIBRARIES::CreditOf(*filmography->GetItems()[0])->label);
+
+  request.parent.reset();
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> movies(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_THROW(movies->addCredited(movie.get(), "actor"), XBMCAddon::WrongTypeException);
 }
 
 TEST(TestLibraryBackendBinding, ARequestOfVariantLabelsTellsTheirType)

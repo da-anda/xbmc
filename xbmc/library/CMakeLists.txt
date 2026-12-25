@@ -4,6 +4,7 @@ set(SOURCES AddonBackend.cpp
             DatabaseBackend.cpp
             LibraryCategories.cpp
             LibraryChanges.cpp
+            LibraryCredits.cpp
             LibraryManager.cpp
             LibraryPresentation.cpp
             LibraryRecord.cpp
@@ -21,6 +22,7 @@ set(HEADERS AddonBackend.h
             ILibraryBackend.h
             LibraryCategories.h
             LibraryChanges.h
+            LibraryCredits.h
             LibraryManager.h
             LibraryNode.h
             LibraryPresentation.h

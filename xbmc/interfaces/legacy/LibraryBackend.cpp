@@ -16,6 +16,7 @@
 #include "commons/Exception.h"
 #include "library/AddonBackend.h"
 #include "library/LibraryChanges.h"
+#include "library/LibraryCredits.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
@@ -26,6 +27,7 @@
 #include "media/LibraryQuery.h"
 #include "utils/ArtTypes.h"
 #include "utils/SortUtils.h"
+#include "utils/StringUtils.h"
 #include "utils/log.h"
 
 #include <algorithm>
@@ -1199,6 +1201,9 @@ void ListRequest::addItem(const Item* item)
   if (m_request.relation)
     throw WrongTypeException("ListRequest.addItem() in a listing of %s; use addRelated()",
                              m_request.relation->owned ? "extras" : "related items");
+  if (KODI::LIBRARIES::ListsCredits(m_request))
+    throw WrongTypeException("ListRequest.addItem() in a listing between people and items; use "
+                             "addCredited()");
   if (!item)
     return;
   m_items.push_back(item->ToFileItem(m_backendId));
@@ -1225,6 +1230,28 @@ void ListRequest::addRelated(const Item* item, const String& relatedType, int po
   link.position = position;
   record.links.push_back(std::move(link));
   m_items.push_back(KODI::LIBRARIES::ToFileItem(record));
+}
+
+void ListRequest::addCredited(const Item* item,
+                              const String& role,
+                              const String& label,
+                              int position)
+{
+  if (!KODI::LIBRARIES::ListsCredits(m_request))
+    throw WrongTypeException("ListRequest.addCredited() in a listing of %s; use addItem()",
+                             KODI::LIBRARIES::CMediaPath::NameOfKind(m_request.kind).c_str());
+  if (!item)
+    return;
+  const std::string requested{KODI::LIBRARIES::RequestedRoleOf(m_request)};
+  if (role.empty() || (!requested.empty() && !StringUtils::EqualsNoCase(role, requested)))
+  {
+    CLog::Log(LOGDEBUG,
+              "kodilibrary: {} credited a node as {} in a listing of the role {}, left out",
+              m_backendId, role, requested);
+    return;
+  }
+  m_items.push_back(item->ToFileItem(m_backendId));
+  KODI::LIBRARIES::SetCredit(*m_items.back(), {role, label, position});
 }
 
 void ListRequest::addCategory(const Category* category)

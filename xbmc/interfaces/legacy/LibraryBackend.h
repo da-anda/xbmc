@@ -656,8 +656,20 @@ public:
   //! Whether Kodi gave up on the request, so the backend can stop
   bool isCancelled() const;
 
-  //! An item of the listing; in a listing of extras or related items, addRelated() instead
+  //! An item of the listing; in a listing of extras or related items, addRelated() instead, and
+  //! in a listing between people and items addCredited()
   void addItem(const Item* item);
+  /*!
+   * A node answering a listing between people and items: a person credited on the parent item, or
+   * an item the parent person is credited on, with the person link: its role ("actor", "director",
+   * "composer", ...), its label (such as the character an actor plays) and its position (such as
+   * the order of the cast; -1 for none). Someone credited in several roles on one item is added
+   * once per role. A node in another role than the one asked for is left out.
+   */
+  void addCredited(const Item* item,
+                   const String& role,
+                   const String& label = emptyString,
+                   int position = -1);
   /*!
    * An item answering a listing of extras or related items (getRelation()), with its related type
    * named from the parent: an owned type ("extra", "trailer") for an extra, which is an item of
