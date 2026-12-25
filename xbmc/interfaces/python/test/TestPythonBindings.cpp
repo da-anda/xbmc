@@ -506,10 +506,16 @@ TEST(TestLibraryBackendBinding, ARequestTellsTheDetailsWanted)
       new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
   EXPECT_TRUE(base->getDetails().empty());
 
-  request.details = {KODI::LIBRARIES::Detail::CAST, KODI::LIBRARIES::Detail::STREAM_DETAILS};
+  request.details = {KODI::LIBRARIES::Detail::PEOPLE, KODI::LIBRARIES::Detail::STREAM_DETAILS};
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> more(
       new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
-  EXPECT_EQ((std::vector<std::string>{"cast", "streamdetails"}), more->getDetails());
+  EXPECT_EQ((std::vector<std::string>{"people", "streamdetails"}), more->getDetails());
+  EXPECT_FALSE(more->isDetailsOnly());
+
+  request.detailsOnly = true;
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ListRequest> only(
+      new XBMCAddon::kodilibrary::ListRequest(request, "library.backend.test/srv1"));
+  EXPECT_TRUE(only->isDetailsOnly());
 }
 
 TEST(TestLibraryBackendBinding, AnItemGivesItsVariantsWhereTheyAreAskedFor)
@@ -761,8 +767,8 @@ TEST(TestLibraryBackendBinding, AnItemRequestTellsTheDetailsWanted)
   XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::ItemRequest> item(
       new XBMCAddon::kodilibrary::ItemRequest(
           {"library.backend.test/srv1", KODI::MEDIA::TYPE::MOVIE, "m1"},
-          "library.backend.test/srv1", {KODI::LIBRARIES::Detail::UNIQUE_IDS}));
-  EXPECT_EQ((std::vector<std::string>{"uniqueid"}), item->getDetails());
+          "library.backend.test/srv1", {KODI::LIBRARIES::Detail::EXTERNAL_IDS}));
+  EXPECT_EQ((std::vector<std::string>{"externalids"}), item->getDetails());
 }
 
 TEST(TestLibraryBackendBinding, ItemChangesTellWhatChanged)

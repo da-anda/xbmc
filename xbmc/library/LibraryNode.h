@@ -143,18 +143,18 @@ struct Node
 };
 
 /*!
- * \brief What a listed item can carry beyond what every listing gives.
+ * \brief What a listed item can carry beyond its base set, named in the library model's terms.
  */
 enum class Detail
 {
-  CAST,
+  ART,
+  //! Everyone credited on the item, in every role
+  PEOPLE,
+  //! The scores of every rating source, besides the default one of the base set
   RATINGS,
   TAGS,
-  UNIQUE_IDS,
+  EXTERNAL_IDS,
   STREAM_DETAILS,
-  SHOW_LINKS,
-  //! Where an episode starts in a file holding several
-  BOOKMARK,
   //! The item's variants, listed in place of the item
   VARIANTS,
   //! Of a value, such as a person or a genre, the total of the listing it leads to
@@ -194,6 +194,9 @@ struct ListRequest
   std::vector<std::string> ids{};
   //! What the items carry beyond what every listing gives; empty for that only
   std::set<Detail> details{};
+  //! Kodi has the items already and needs only the details asked for; a backend may answer each
+  //! item with just its reference and them, or ignore this and answer complete items
+  bool detailsOnly{false};
 };
 
 } // namespace KODI::LIBRARIES

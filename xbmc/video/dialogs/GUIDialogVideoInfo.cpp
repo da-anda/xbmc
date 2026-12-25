@@ -394,7 +394,7 @@ void LoadBackendDetails(CFileItem& item)
     {
       using enum LIBRARIES::Detail;
       m_item = CServiceBroker::GetLibraryManager().GetItem(
-          m_reference, {CAST, RATINGS, TAGS, UNIQUE_IDS, STREAM_DETAILS, SHOW_LINKS});
+          m_reference, {PEOPLE, RATINGS, TAGS, EXTERNAL_IDS, STREAM_DETAILS});
     }
 
     const MEDIA::ItemReference m_reference;

@@ -82,13 +82,12 @@ std::vector<String> NamesOf(const std::set<KODI::LIBRARIES::Detail>& details)
 {
   using enum KODI::LIBRARIES::Detail;
   static const std::map<KODI::LIBRARIES::Detail, String> names{
-      {CAST, "cast"},
+      {ART, "art"},
+      {PEOPLE, "people"},
       {RATINGS, "ratings"},
-      {TAGS, "tag"},
-      {UNIQUE_IDS, "uniqueid"},
+      {TAGS, "tags"},
+      {EXTERNAL_IDS, "externalids"},
       {STREAM_DETAILS, "streamdetails"},
-      {SHOW_LINKS, "showlink"},
-      {BOOKMARK, "bookmark"},
       {VARIANTS, "variants"},
       {TOTAL, "total"},
   };
@@ -1110,6 +1109,11 @@ ListRequest::~ListRequest() = default;
 std::vector<String> ListRequest::getDetails() const
 {
   return NamesOf(m_request.details);
+}
+
+bool ListRequest::isDetailsOnly() const
+{
+  return m_request.detailsOnly;
 }
 
 String ListRequest::getKind() const

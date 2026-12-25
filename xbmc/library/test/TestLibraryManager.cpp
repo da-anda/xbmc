@@ -310,11 +310,11 @@ TEST(TestLibraryManager, GivesOneItemOfItsBackend)
   backend->listed.push_back(movie);
   manager.Register(backend);
 
-  const auto item{manager.GetItem({"provider/1", MEDIA::TYPE::MOVIE, "m1"}, {Detail::CAST})};
+  const auto item{manager.GetItem({"provider/1", MEDIA::TYPE::MOVIE, "m1"}, {Detail::PEOPLE})};
   ASSERT_TRUE(item);
   EXPECT_EQ("Movie", item->GetLabel());
   ASSERT_EQ(1u, backend->itemsAsked.size());
-  EXPECT_EQ(std::set<Detail>{Detail::CAST}, backend->itemsAsked[0].second);
+  EXPECT_EQ(std::set<Detail>{Detail::PEOPLE}, backend->itemsAsked[0].second);
 
   EXPECT_FALSE(manager.GetItem({"provider/1", MEDIA::TYPE::MOVIE, "m2"}));
   EXPECT_FALSE(manager.GetItem({"provider/2", MEDIA::TYPE::MOVIE, "m1"}));

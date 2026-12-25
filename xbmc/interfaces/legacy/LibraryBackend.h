@@ -641,12 +641,18 @@ public:
   //! Only the items with these ids, such as items that changed; empty for any
   std::vector<String> getIds() const { return m_request.ids; }
   /*!
-   * What the items should carry beyond the base set every listing gives: "cast", "ratings",
-   * "tag", "uniqueid", "streamdetails", "showlink", "bookmark" (where an episode starts in a file
-   * holding several), "variants" (Item.addVariant()), "total" (Item.setTotal()). Empty for the
-   * base set only; names Kodi adds later are left out by older add-ons.
+   * What the items should carry beyond the base set every listing gives: "art", "people"
+   * (everyone credited, in every role), "ratings" (the scores of every rating source), "tags",
+   * "externalids", "streamdetails", "variants" (Item.addVariant()), "total" (Item.setTotal()).
+   * Empty for the base set only; a backend may answer with more, and names Kodi adds later are
+   * left out by older add-ons.
    */
   std::vector<String> getDetails() const;
+  /*!
+   * Whether Kodi has the items already and needs only the details asked for: each item may then
+   * carry just its id and them. A backend may ignore it and answer complete items.
+   */
+  bool isDetailsOnly() const;
   //! Whether Kodi gave up on the request, so the backend can stop
   bool isCancelled() const;
 

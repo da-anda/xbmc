@@ -200,14 +200,12 @@ bool SetPath(CFileItem& item,
 //! The details the caller of a listing asks for, such as JSON-RPC for the properties it wants
 std::set<LIBRARIES::Detail> DetailsWantedBy(const CFileItemList& items)
 {
-  static constexpr std::array<std::pair<int, LIBRARIES::Detail>, 7> details{{
-      {VideoDbDetailsCast, LIBRARIES::Detail::CAST},
+  static constexpr std::array<std::pair<int, LIBRARIES::Detail>, 5> details{{
+      {VideoDbDetailsCast, LIBRARIES::Detail::PEOPLE},
       {VideoDbDetailsRating, LIBRARIES::Detail::RATINGS},
       {VideoDbDetailsTag, LIBRARIES::Detail::TAGS},
-      {VideoDbDetailsUniqueID, LIBRARIES::Detail::UNIQUE_IDS},
+      {VideoDbDetailsUniqueID, LIBRARIES::Detail::EXTERNAL_IDS},
       {VideoDbDetailsStream, LIBRARIES::Detail::STREAM_DETAILS},
-      {VideoDbDetailsShowLink, LIBRARIES::Detail::SHOW_LINKS},
-      {VideoDbDetailsBookmark, LIBRARIES::Detail::BOOKMARK},
   }};
   const int flags{
       items.GetProperty(ITEM::PROPERTY::SET_VIDEODB_DETAILS).asInteger32(VideoDbDetailsNone)};

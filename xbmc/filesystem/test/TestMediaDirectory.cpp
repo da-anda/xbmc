@@ -437,7 +437,7 @@ TEST_F(TestMediaDirectory, PassesTheDetailsTheCallerWants)
   items.SetProperty(ITEM::PROPERTY::SET_VIDEODB_DETAILS, VideoDbDetailsCast | VideoDbDetailsStream);
   ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/content/movies/movie/", items));
   ASSERT_EQ(1u, m_backend->requests.size());
-  EXPECT_EQ((std::set{LIBRARIES::Detail::CAST, LIBRARIES::Detail::STREAM_DETAILS}),
+  EXPECT_EQ((std::set{LIBRARIES::Detail::PEOPLE, LIBRARIES::Detail::STREAM_DETAILS}),
             m_backend->requests[0].details);
 
   // and in a combined listing
@@ -445,7 +445,7 @@ TEST_F(TestMediaDirectory, PassesTheDetailsTheCallerWants)
   combined.SetProperty(ITEM::PROPERTY::SET_VIDEODB_DETAILS, VideoDbDetailsUniqueID);
   ASSERT_TRUE(List("media://movies/movie/", combined));
   ASSERT_EQ(2u, m_backend->requests.size());
-  EXPECT_EQ((std::set{LIBRARIES::Detail::UNIQUE_IDS}), m_backend->requests[1].details);
+  EXPECT_EQ((std::set{LIBRARIES::Detail::EXTERNAL_IDS}), m_backend->requests[1].details);
 }
 
 TEST_F(TestMediaDirectory, UnknownBackend)

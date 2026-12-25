@@ -152,7 +152,7 @@ void PrefetchFromBackends(const BackendTags& wanted)
     LIBRARIES::ListRequest request;
     request.kind = LIBRARIES::Kind{type};
     request.of = type;
-    request.details = {STREAM_DETAILS, RATINGS, TAGS, UNIQUE_IDS};
+    request.details = {STREAM_DETAILS, RATINGS, TAGS, EXTERNAL_IDS};
     for (const auto& [id, tag] : tags)
       request.ids.push_back(id);
     CFileItemList items;
