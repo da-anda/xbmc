@@ -11527,30 +11527,6 @@ bool CMusicDatabase::GetPaths(std::set<std::string, std::less<>>& paths)
   return false;
 }
 
-bool CMusicDatabase::SetSongUserrating(const std::string& filePath, int userrating)
-{
-  try
-  {
-    if (filePath.empty())
-      return false;
-    if (nullptr == m_pDB)
-      return false;
-    if (nullptr == m_pDS)
-      return false;
-
-    int songID = GetSongIDFromPath(filePath);
-    if (-1 == songID)
-      return false;
-
-    return SetSongUserrating(songID, userrating);
-  }
-  catch (...)
-  {
-    CLog::LogF(LOGERROR, "({},{}) failed", filePath, userrating);
-  }
-  return false;
-}
-
 bool CMusicDatabase::SetSongUserrating(int idSong, int userrating)
 {
   try

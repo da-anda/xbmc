@@ -260,7 +260,6 @@ public:
                            std::map<std::string, std::vector<CSong>>& songmap,
                            bool exact = true);
   void CheckArtistLinksChanged();
-  bool SetSongUserrating(const std::string& filePath, int userrating);
   bool SetSongUserrating(int idSong, int userrating);
   bool SetSongVotes(const std::string& filePath, int votes);
   int GetSongByArtistAndAlbumAndTitle(const std::string& strArtist,
