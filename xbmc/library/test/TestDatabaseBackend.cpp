@@ -18,6 +18,7 @@
 #include "library/LibraryManager.h"
 #include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
+#include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "music/Artist.h"
@@ -68,11 +69,17 @@ TEST(TestDatabaseBackend, PathOfGroups)
   EXPECT_FALSE(CDatabaseBackend::PathOf(Request(Kind{Facet::PERSON, "composer"}, MOVIE)));
 }
 
-TEST(TestDatabaseBackend, NoPathBelowAParent)
+TEST(TestDatabaseBackend, PathBelowOneOfItsItems)
 {
   ListRequest request{Request(Kind{SEASON}, SEASON)};
   request.parent = Node{{std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, TV_SHOW, "5"}, Kind{TV_SHOW}};
-  EXPECT_FALSE(CDatabaseBackend::PathOf(request));
+  EXPECT_EQ("videodb://tvshows/titles/5/?tvshowid=5", CDatabaseBackend::PathOf(request));
+
+  request = Request(Kind{SONG}, SONG);
+  request.parent = Node{{std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, ARTIST, "3"}, Kind{ARTIST}};
+  EXPECT_FALSE(CDatabaseBackend::PathOf(request)) << "an artist's songs are below its albums";
+  request.recursive = true;
+  EXPECT_EQ("musicdb://songs/?artistid=3", CDatabaseBackend::PathOf(request));
 }
 
 TEST(TestDatabaseBackend, PathOfAQuery)
@@ -459,6 +466,59 @@ TEST(TestDatabaseBackend, NamesAPlayedFileAsTheSongOfIt)
   CFileItem unknown{"/music/Not in the library.flac", false};
   CDatabaseBackend::NameSongOfFile(unknown);
   EXPECT_FALSE(MEDIA::ReferenceOf(unknown));
+}
+
+TEST(TestDatabaseBackend, ListsWhatIsBelowItsItems)
+{
+  CTestLibrary library{"TestDatabaseBackendBelow"};
+  const int idShow{library.AddTvShow("Show")};
+  ASSERT_GT(library.AddEpisode(idShow, "Show", "Pilot", 1), 0);
+  ASSERT_GT(library.AddEpisode(idShow, "Show", "Second", 2), 0);
+  ASSERT_GT(library.AddMovie("Movie one", "Saga"), 0);
+  ASSERT_GT(library.AddMovie("Movie two", "Saga"), 0);
+  ASSERT_GT(library.AddMovie("Movie three"), 0);
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one", 1)};
+  ASSERT_GT(library.AddSong("Song two", "Album one", "Artist one", 2), 0);
+  ASSERT_GT(library.AddSong("Song three", "Album two", "Artist one", 1), 0);
+  CSong song;
+  ASSERT_TRUE(library.Music().GetSong(idSong, song));
+  const int idArtist{song.artistCredits[0].GetArtistId()};
+  const int idSet{library.Video().GetSingleValueInt("SELECT idSet FROM sets")};
+  const int idSeason{library.Video().GetSeasonId(idShow, 1)};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  const auto below{[](CDatabaseBackend& backend, MEDIA::TYPE parentType, int parentId,
+                      MEDIA::TYPE type, bool recursive = false) -> std::optional<int>
+                   {
+                     ListRequest request{Request(Kind{type}, type)};
+                     request.parent = Node{{std::string{CDatabaseBackend::LibraryOf(parentType)},
+                                            parentType, std::to_string(parentId)},
+                                           Kind{parentType}};
+                     request.recursive = recursive;
+                     CFileItemList items;
+                     if (!backend.List(request, items))
+                       return std::nullopt;
+                     for (const auto& item : items)
+                       EXPECT_EQ(type, MEDIA::ReferenceOf(*item)->type) << item->GetLabel();
+                     return items.Size();
+                   }};
+
+  EXPECT_EQ(2, below(music, ARTIST, idArtist, ALBUM));
+  EXPECT_EQ(3, below(music, ARTIST, idArtist, SONG, true));
+  EXPECT_FALSE(below(music, ARTIST, idArtist, SONG)) << "songs are below its albums";
+  EXPECT_EQ(2, below(music, ALBUM, song.idAlbum, SONG)) << "the songs of every disc";
+  EXPECT_EQ(2, below(video, VIDEO_COLLECTION, idSet, MOVIE));
+  EXPECT_EQ(1, below(video, TV_SHOW, idShow, SEASON)) << "no \"All seasons\" entry";
+  EXPECT_EQ(2, below(video, TV_SHOW, idShow, EPISODE, true));
+  EXPECT_EQ(2, below(video, SEASON, idSeason, EPISODE));
+  EXPECT_FALSE(below(video, EPISODE, idSeason, MOVIE)) << "an episode has nothing below it";
+
+  CFileItemList songs;
+  ASSERT_TRUE(XFILE::CDirectory::GetDirectory(
+      CMediaPath::WithinPath({"database/music", ALBUM, std::to_string(song.idAlbum)}, SONG), songs,
+      "", XFILE::DIR_FLAG_DEFAULTS));
+  EXPECT_EQ(2, songs.Size()) << "the library's paths below a local item list it too";
 }
 
 TEST(TestDatabaseBackend, GivesAnArtistOrAnAlbumWithItsInformation)

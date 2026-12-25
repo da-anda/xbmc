@@ -748,6 +748,57 @@ std::optional<std::string> VersionTypePathOf(const std::string& name)
   }
   return std::nullopt;
 }
+
+/*!
+ * \brief The database's path of a type of items below one of its items: an artist's albums or
+ * songs, an album's songs, a set's movies, a TV show's seasons or episodes, a season's episodes.
+ * Only the immediate children unless the request is recursive.
+ */
+std::optional<std::string> ListingBelow(const MEDIA::ItemReference& parent,
+                                        MEDIA::TYPE type,
+                                        bool recursive)
+{
+  const std::optional<int> id{CDatabaseBackend::IdOf(parent)};
+  if (!id || (!recursive && CMediaPath::ChildTypeOf(parent.type) != type))
+    return std::nullopt;
+  using enum MEDIA::TYPE;
+  switch (parent.type)
+  {
+    case ARTIST:
+      if (type == ALBUM)
+        return StringUtils::Format("musicdb://albums/?artistid={}", *id);
+      if (type == SONG)
+        return StringUtils::Format("musicdb://songs/?artistid={}", *id);
+      break;
+    case ALBUM:
+      if (type == SONG)
+        return StringUtils::Format("musicdb://songs/?albumid={}", *id);
+      break;
+    case VIDEO_COLLECTION:
+      if (type == MOVIE)
+        return StringUtils::Format("videodb://movies/titles/?setid={}", *id);
+      break;
+    case TV_SHOW:
+      if (type == SEASON)
+        return StringUtils::Format("videodb://tvshows/titles/{}/", *id);
+      if (type == EPISODE)
+        return StringUtils::Format("videodb://tvshows/titles/{}/-1/", *id);
+      break;
+    case SEASON:
+    {
+      // The database lists a season's episodes by its show and its number
+      CVideoDatabase db;
+      CVideoInfoTag season;
+      if (type == EPISODE && db.Open() && db.GetSeasonInfo(*id, season, nullptr, false))
+        return StringUtils::Format("videodb://tvshows/titles/{}/{}/", season.m_iIdShow,
+                                   season.m_iSeason);
+      break;
+    }
+    default:
+      break;
+  }
+  return std::nullopt;
+}
 } // namespace
 
 namespace
@@ -774,6 +825,22 @@ bool KnowsRole(std::string_view role)
 }
 
 /*!
+ * \brief The query type of what a request lists: the people of music are the music database's
+ * artists, and a type without one of its own, such as seasons, is listed with its parent's.
+ */
+std::optional<MEDIA::LIBRARY_QUERY::TYPE> QueryTypeOf(const ListRequest& request)
+{
+  if (ListsMusicPeople(request))
+    return MEDIA::LIBRARY_QUERY::TypeOf(MEDIA::TYPE::ARTIST);
+  if (const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{
+          MEDIA::LIBRARY_QUERY::TypeOf(request.of)})
+    return type;
+  if (request.parent && request.parent->kind.facet == Facet::NONE)
+    return MEDIA::LIBRARY_QUERY::TypeOf(request.parent->reference.type);
+  return std::nullopt;
+}
+
+/*!
  * \brief The music database's options for its artists in a role: album artists are the artists of
  * albums, the other roles those of songs, by name; any role is every role.
  */
@@ -791,10 +858,8 @@ void AddRoleOptions(CDbUrl& url, std::string_view role)
 
 std::optional<std::string> CDatabaseBackend::PathOf(const ListRequest& request)
 {
-  // The people of music are the music database's artists
   const bool musicPeople{ListsMusicPeople(request)};
-  const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(
-      musicPeople ? MEDIA::MediaType{MEDIA::TYPE::ARTIST} : request.of)};
+  const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{QueryTypeOf(request)};
   if (!type || (musicPeople && request.query && request.query->GetType() != *type))
     return std::nullopt;
   const MEDIA::LIBRARY_QUERY::Source source{MEDIA::LIBRARY_QUERY::SourcesOf(*type).front()};
@@ -802,13 +867,18 @@ std::optional<std::string> CDatabaseBackend::PathOf(const ListRequest& request)
   std::optional<std::string> listing;
   if (request.parent)
   {
-    // The children of a local item are reached by its own path; an edition of movies' variants
-    // is a version type
+    // An edition of movies' variants is a version type; any other parent is one of its items
     const Kind& parent{request.parent->kind};
-    if (parent.facet != Facet::VARIANT || parent.subtype != VARIANT_LABEL::EDITION ||
-        request.of != MEDIA::TYPE::MOVIE || request.kind.type != request.of)
+    if (request.kind.type != request.of || request.kind.facet != Facet::NONE)
       return std::nullopt;
-    listing = VersionTypePathOf(request.parent->reference.id);
+    if (parent.facet == Facet::VARIANT)
+    {
+      if (parent.subtype != VARIANT_LABEL::EDITION || request.of != MEDIA::TYPE::MOVIE)
+        return std::nullopt;
+      listing = VersionTypePathOf(request.parent->reference.id);
+    }
+    else
+      listing = ListingBelow(request.parent->reference, request.of, request.recursive);
   }
   else if (const std::optional<MEDIA::LIBRARY_QUERY::GROUP> group{
                musicPeople ? (request.kind.facet == Facet::ROLE ? MEDIA::LIBRARY_QUERY::GROUP::ROLE
@@ -845,6 +915,15 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
   {
     if (!item->HasProperty(MEDIA::PROPERTY_BACKEND))
       NameItem(*item);
+  }
+  // Below one of its items it gives only items, not the database's entries such as "All seasons"
+  if (request.parent && request.parent->kind.facet == Facet::NONE && !request.relation)
+  {
+    for (int i = items.Size() - 1; i >= 0; --i)
+    {
+      if (!items[i]->HasProperty(MEDIA::PROPERTY_BACKEND))
+        items.Remove(i);
+    }
   }
   return true;
 }
@@ -916,10 +995,7 @@ bool CDatabaseBackend::ListOwn(const ListRequest& request, CFileItemList& items)
   if (!path)
     return false;
   const MEDIA::LIBRARY_QUERY::Source source{
-      MEDIA::LIBRARY_QUERY::SourcesOf(
-          *MEDIA::LIBRARY_QUERY::TypeOf(
-              ListsMusicPeople(request) ? MEDIA::MediaType{MEDIA::TYPE::ARTIST} : request.of))
-          .front()};
+      MEDIA::LIBRARY_QUERY::SourcesOf(*QueryTypeOf(request)).front()};
   if (!MEDIA::LIBRARY_QUERY::ListItems(source, *path, request.sorting, items))
     return false;
   if (const std::optional<int> total{TotalOf(items)})
