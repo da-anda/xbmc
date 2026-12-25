@@ -11,6 +11,7 @@
 #include "URL.h"
 #include "XBDateTime.h"
 #include "filesystem/Directory.h"
+#include "filesystem/MediaDirectory.h"
 #include "interfaces/AnnouncementEvents.h"
 #include "library/DatabaseBackend.h"
 #include "library/LibraryChanges.h"
@@ -20,6 +21,7 @@
 #include "library/LibraryTotals.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
+#include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
 #include "music/Artist.h"
 #include "music/Song.h"
@@ -565,6 +567,36 @@ TEST(TestDatabaseBackend, ListsWhatIsBelowItsItems)
       CMediaPath::WithinPath({"database/music", ALBUM, std::to_string(song.idAlbum)}, SONG), songs,
       "", XFILE::DIR_FLAG_DEFAULTS));
   EXPECT_EQ(2, songs.Size()) << "the library's paths below a local item list it too";
+}
+
+TEST(TestDatabaseBackend, ResolvesItsItemsToTheirFiles)
+{
+  CTestLibrary library{"TestDatabaseBackendResolve"};
+  const int idMovie{library.AddMovie("Movie one")};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idMovie, 0);
+  ASSERT_GT(idSong, 0);
+  const MEDIA::ItemReference movie{"database/video", MOVIE, std::to_string(idMovie)};
+  const MEDIA::ItemReference song{"database/music", SONG, std::to_string(idSong)};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  const auto listed{video.GetItem(movie, {})};
+  ASSERT_TRUE(listed);
+  const std::optional<MEDIA::ItemSource> source{MEDIA::SourceOf(*listed)};
+  ASSERT_TRUE(source) << "listed with its source";
+  const std::vector<PlaybackOption> movieOptions{video.ResolveSource(movie, source->id)};
+  ASSERT_EQ(1u, movieOptions.size());
+  EXPECT_EQ(listed->GetVideoInfoTag()->m_strFileNameAndPath, movieOptions[0].url);
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  const std::vector<PlaybackOption> songOptions{music.ResolveSource(song, std::to_string(idSong))};
+  ASSERT_EQ(1u, songOptions.size());
+  EXPECT_EQ("/music/Song one.flac", songOptions[0].url);
+
+  // As a favourite or PlayMedia() play a local item by its library path
+  CFileItem played{CMediaPath::IdentityPath(movie, false), false};
+  ASSERT_TRUE(XFILE::CMediaDirectory{}.Resolve(played));
+  EXPECT_EQ(movieOptions[0].url, played.GetDynPath());
 }
 
 TEST(TestDatabaseBackend, GivesAnArtistOrAnAlbumWithItsInformation)

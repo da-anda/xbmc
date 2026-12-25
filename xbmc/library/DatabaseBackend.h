@@ -70,6 +70,9 @@ public:
   //! details asked for.
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details) override;
+  //! \brief The file one of its items plays from, unaltered.
+  std::vector<PlaybackOption> ResolveSource(const MEDIA::ItemReference& reference,
+                                            const std::string& sourceId) override;
   std::optional<bool> HasContent(Content content) override;
 
   /*!
@@ -83,7 +86,7 @@ public:
   /*!
    * \brief Marks \p item as the local library item it is (ReferenceOf()), with the items holding it:
    * the season and the show of an episode, the show of a season, the set of a movie, the album of a
-   * song. Leaves any other item as it is.
+   * song, and of what plays its source, its file. Leaves any other item as it is.
    */
   static void NameItem(CFileItem& item);
 

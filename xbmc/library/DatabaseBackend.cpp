@@ -22,6 +22,7 @@
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
+#include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
 #include "media/LibraryQueryDatabase.h"
 #include "music/Album.h"
@@ -417,6 +418,15 @@ void CDatabaseBackend::NameItem(CFileItem& item)
   else if (reference->type == SONG)
     hold(ALBUM, item.GetMusicInfoTag()->GetAlbumId());
   MEDIA::SetHolders(item, holders);
+
+  // What plays plays from its file, one per item; a song's is its own
+  MEDIA::ItemSource source;
+  if (item.HasVideoInfoTag() && item.GetVideoInfoTag()->m_iFileId > 0)
+    source.id = std::to_string(item.GetVideoInfoTag()->m_iFileId);
+  else if (reference->type == SONG)
+    source.id = reference->id;
+  if (!source.id.empty())
+    MEDIA::SetSource(item, source);
 }
 
 void CDatabaseBackend::NameSongOfFile(CFileItem& item)
@@ -1184,6 +1194,21 @@ bool CDatabaseBackend::ListPeopleOf(const ListRequest& request, CFileItemList& i
     items.Add(item);
   }
   return true;
+}
+
+std::vector<PlaybackOption> CDatabaseBackend::ResolveSource(const MEDIA::ItemReference& reference,
+                                                            const std::string& sourceId)
+{
+  // An item plays from its file as the database keeps it, which the player opens as for any file
+  const std::shared_ptr<CFileItem> item{GetItem(reference, {})};
+  if (!item)
+    return {};
+  PlaybackOption option;
+  option.url = item->HasVideoInfoTag() ? item->GetVideoInfoTag()->m_strFileNameAndPath
+                                       : item->GetMusicInfoTag()->GetURL();
+  if (option.url.empty())
+    return {};
+  return {option};
 }
 
 bool CDatabaseBackend::ListExtras(const ListRequest& request, CFileItemList& items) const
