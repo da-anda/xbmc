@@ -140,6 +140,8 @@ private:
   void LoadVideoDetails(const MEDIA::ItemReference& reference,
                         const std::set<Detail>& details,
                         CFileItem& item) const;
+  //! Loads an artist's or an album's information, as backends give it with the item
+  void LoadMusicDetails(const MEDIA::ItemReference& reference, CFileItem& item) const;
   //! The database id of an item, or of the movie a version or an extra is of
   std::optional<int> ItemIdOf(const MEDIA::ItemReference& reference) const;
   //! Lists movie versions (as variants, of type movie) or extras by their file ids

@@ -355,6 +355,32 @@ TEST(TestDatabaseBackend, ListsItemsByTheirIds)
   EXPECT_FALSE(music.GetItem({std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG, "not an id"}, {}));
 }
 
+TEST(TestDatabaseBackend, GivesAnArtistOrAnAlbumWithItsInformation)
+{
+  CTestLibrary library{"TestDatabaseBackendMusicDetails"};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idSong, 0);
+  CSong song;
+  ASSERT_TRUE(library.Music().GetSong(idSong, song));
+  const int idArtist{song.artistCredits[0].GetArtistId()};
+  CMusicDatabase& db{library.Music()};
+  ASSERT_TRUE(db.ExecuteQuery(db.PrepareSQL(
+      "UPDATE artist SET strBiography = 'A biography' WHERE idArtist = %i", idArtist)));
+  ASSERT_TRUE(db.ExecuteQuery(
+      db.PrepareSQL("UPDATE album SET strReview = 'A review' WHERE idAlbum = %i", song.idAlbum)));
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  const auto artist{music.GetItem({"database/music", ARTIST, std::to_string(idArtist)}, {})};
+  ASSERT_TRUE(artist);
+  EXPECT_EQ("Artist one", artist->GetLabel());
+  EXPECT_EQ("A biography", artist->GetProperty("artist_description").asString());
+
+  const auto album{music.GetItem({"database/music", ALBUM, std::to_string(song.idAlbum)}, {})};
+  ASSERT_TRUE(album);
+  EXPECT_EQ("Album one", album->GetLabel());
+  EXPECT_EQ("A review", album->GetProperty("album_description").asString());
+}
+
 TEST(TestDatabaseBackend, GivesTheDetailsAskedFor)
 {
   CTestLibrary library{"TestDatabaseBackendDetails"};

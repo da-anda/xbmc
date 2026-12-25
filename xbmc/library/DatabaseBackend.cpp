@@ -893,7 +893,36 @@ std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference&
   const std::shared_ptr<CFileItem> item{items.Get(0)};
   if (!details.empty() && m_database == Database::VIDEO)
     LoadVideoDetails(reference, details, *item);
+  if (m_database == Database::MUSIC)
+    LoadMusicDetails(reference, *item);
   return item;
+}
+
+void CDatabaseBackend::LoadMusicDetails(const MEDIA::ItemReference& reference,
+                                        CFileItem& item) const
+{
+  const std::optional<int> id{IdOf(reference)};
+  if (!id || (reference.type != MEDIA::TYPE::ARTIST && reference.type != MEDIA::TYPE::ALBUM))
+    return;
+  CMusicDatabase db;
+  if (!db.Open())
+    return;
+  if (reference.type == MEDIA::TYPE::ARTIST)
+  {
+    CArtist artist;
+    if (!db.GetArtist(*id, artist))
+      return;
+    item.GetMusicInfoTag()->SetArtist(artist);
+    CMusicDatabase::SetPropertiesFromArtist(item, artist);
+  }
+  else
+  {
+    CAlbum album;
+    if (!db.GetAlbum(*id, album, false))
+      return;
+    item.GetMusicInfoTag()->SetAlbum(album);
+    CMusicDatabase::SetPropertiesFromAlbum(item, album);
+  }
 }
 
 bool CDatabaseBackend::ListPeopleOf(const ListRequest& request, CFileItemList& items) const
