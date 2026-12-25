@@ -510,13 +510,12 @@ CGUIWindowVideoBase::ShowInfoResult CGUIWindowVideoBase::ShowInfo(
     *item->GetVideoInfoTag() = movieDetails;
     pDlgInfo->SetMovie(item.get());
     pDlgInfo->Open();
-    hasChanges = pDlgInfo->HasUpdatedUserrating() || pDlgInfo->HasUpdatedThumb() ||
-                 pDlgInfo->HasUpdatedItems();
+    hasChanges = pDlgInfo->HasUpdatedThumb() || pDlgInfo->HasUpdatedItems();
     hasUpdatedItems = pDlgInfo->HasUpdatedItems();
     needsRefresh = pDlgInfo->NeedRefresh();
     if (!needsRefresh)
     {
-      if (pDlgInfo->HasUpdatedUserrating() || pDlgInfo->HasUpdatedItems())
+      if (pDlgInfo->HasUpdatedItems())
         return RESULT_OK_UPDATED;
       if (!pDlgInfo->HasUpdatedThumb())
         return RESULT_OK_NOT_UPDATED;

@@ -15,18 +15,18 @@ namespace KODI::LIBRARIES
 struct ItemChanges;
 
 /*!
- * \brief Stores a change to an item of a library backend in the background, so the GUI doesn't
- * wait for the backend, and tells the user if it fails. For changes nothing waits for, such as a
- * rating while playing.
- * \return false for an item of no library backend, whose change the caller stores itself
+ * \brief Stores a change to a library item in the background, so the GUI doesn't wait for its
+ * backend, and tells the user if it fails. For changes nothing waits for, such as a rating while
+ * playing.
+ * \return false for an item of no library, whose change the caller stores itself
  */
 bool UpdateItemInBackground(const CFileItem& item, const ItemChanges& changes);
 
 /*!
- * \brief Stores a change to an item of a library backend while the busy dialog shows, and tells
- * the user if it fails. For a change the GUI refreshes after, such as an edit in a dialog, so the
- * refreshed listing has it.
- * \return false if it wasn't stored, or for an item of no library backend
+ * \brief Stores a change to a library item while the busy dialog shows, and tells the user if it
+ * fails. For a change the GUI refreshes after, such as an edit in a dialog, so the refreshed
+ * listing has it.
+ * \return false if it wasn't stored, or for an item of no library
  */
 bool UpdateItemWaiting(const CFileItem& item, const ItemChanges& changes);
 

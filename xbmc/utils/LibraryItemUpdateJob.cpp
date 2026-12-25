@@ -23,7 +23,7 @@ namespace KODI::LIBRARIES
 {
 bool UpdateItemInBackground(const CFileItem& item, const ItemChanges& changes)
 {
-  if (!CLibraryManager::IsBackendItem(item))
+  if (!CLibraryManager::IsLibraryItem(item))
     return false;
   CServiceBroker::GetJobManager()->Submit(
       [item = CFileItem{item}, changes]
@@ -60,7 +60,7 @@ private:
 
 bool UpdateItemWaiting(const CFileItem& item, const ItemChanges& changes)
 {
-  if (!CLibraryManager::IsBackendItem(item))
+  if (!CLibraryManager::IsLibraryItem(item))
     return false;
   return CWrite{[&item, &changes]
                 { return CServiceBroker::GetLibraryManager().UpdateItem(item, changes); }}
@@ -69,7 +69,7 @@ bool UpdateItemWaiting(const CFileItem& item, const ItemChanges& changes)
 
 bool RefreshItemWaiting(const CFileItem& item)
 {
-  if (!CLibraryManager::IsBackendItem(item))
+  if (!CLibraryManager::IsLibraryItem(item))
     return false;
   return CWrite{[&item] { return CServiceBroker::GetLibraryManager().RefreshItem(item); }}.Wait(
       item);
@@ -77,7 +77,7 @@ bool RefreshItemWaiting(const CFileItem& item)
 
 bool RemoveItemWaiting(const CFileItem& item)
 {
-  if (!CLibraryManager::IsBackendItem(item))
+  if (!CLibraryManager::IsLibraryItem(item))
     return false;
   return CWrite{[&item] { return CServiceBroker::GetLibraryManager().RemoveItem(item); }}.Wait(
       item);

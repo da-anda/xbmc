@@ -191,16 +191,12 @@ public:
 class CSetSongRatingJob : public CJob
 {
   std::string strPath;
-  int idSong;
   int iUserrating;
 
 public:
   CSetSongRatingJob(const std::string& filePath, int userrating)
-    : strPath(filePath), idSong(-1), iUserrating(userrating)
-  {
-  }
-
-  CSetSongRatingJob(int songId, int userrating) : strPath(), idSong(songId), iUserrating(userrating)
+    : strPath(filePath),
+      iUserrating(userrating)
   {
   }
 
@@ -212,10 +208,7 @@ public:
     CMusicDatabase db;
     if (db.Open())
     {
-      if (idSong > 0)
-        db.SetSongUserrating(idSong, iUserrating);
-      else
-        db.SetSongUserrating(strPath, iUserrating);
+      db.SetSongUserrating(strPath, iUserrating);
       db.Close();
     }
 
@@ -401,15 +394,9 @@ void UpdateSongRatingJob(const std::shared_ptr<CFileItem>& pItem, int userrating
   if (LIBRARIES::UpdateItemInBackground(*pItem, changes))
     return;
 
-  // Asynchronously update the song user rating in music library
-  const CMusicInfoTag* tag = pItem->GetMusicInfoTag();
-  CSetSongRatingJob* job;
-  if (tag && tag->GetMediaType() == MEDIA::TYPE::SONG && tag->GetDatabaseId() > 0)
-    // Use song ID when known
-    job = new CSetSongRatingJob(tag->GetDatabaseId(), userrating);
-  else
-    job = new CSetSongRatingJob(pItem->GetPath(), userrating);
-  CServiceBroker::GetJobManager()->AddJob(job, nullptr);
+  // A song outside the library is rated by its path
+  CServiceBroker::GetJobManager()->AddJob(new CSetSongRatingJob(pItem->GetPath(), userrating),
+                                          nullptr);
 }
 
 std::vector<std::string> GetArtTypesToScan(MEDIA::TYPE mediaType)

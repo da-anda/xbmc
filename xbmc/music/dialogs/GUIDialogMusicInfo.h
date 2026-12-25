@@ -38,7 +38,6 @@ public:
    */
   void SetBackendItem(const CFileItemList& children,
                       const std::shared_ptr<CFileItem>& albumArtist = nullptr);
-  bool HasUpdatedUserrating() const { return m_hasUpdatedUserrating; }
   bool HasRefreshed() const { return m_hasRefreshed; }
 
   bool HasListItems() const override { return true; }
@@ -76,7 +75,6 @@ protected:
   CAlbum m_album;
   CArtist m_artist;
   int m_startUserrating = -1;
-  bool m_hasUpdatedUserrating = false;
   bool m_hasRefreshed = false;
   bool m_bArtistInfo = false;
   bool m_cancelled = false;

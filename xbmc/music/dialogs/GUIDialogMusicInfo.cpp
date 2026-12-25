@@ -46,7 +46,6 @@
 #include "music/dialogs/GUIDialogSongInfo.h"
 #include "music/infoscanner/MusicInfoScanner.h"
 #include "music/tags/MusicInfoTag.h"
-#include "music/windows/GUIWindowMusicBase.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/MediaSourceSettings.h"
@@ -249,32 +248,6 @@ private:
   }
 };
 
-class CSetUserratingJob : public CJob
-{
-  int idAlbum;
-  int iUserrating;
-public:
-  CSetUserratingJob(int albumId, int userrating) :
-    idAlbum(albumId),
-    iUserrating(userrating)
-  { }
-
-  ~CSetUserratingJob(void) override = default;
-
-  bool DoWork(void) override
-  {
-    // Asynchronously update userrating in library
-    CMusicDatabase db;
-    if (db.Open())
-    {
-      db.SetAlbumUserrating(idAlbum, iUserrating);
-      db.Close();
-    }
-
-    return true;
-  }
-};
-
 class CRefreshInfoJob : public CProgressJob
 {
 public:
@@ -423,17 +396,7 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
       {
         KODI::LIBRARIES::ItemChanges changes;
         changes.userRating = m_item->GetMusicInfoTag()->GetUserrating();
-        if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
-          KODI::LIBRARIES::UpdateItemWaiting(*m_item, changes);
-        else
-        {
-          m_hasUpdatedUserrating = true;
-
-          // Asynchronously update song userrating in library
-          CSetUserratingJob* job = new CSetUserratingJob(
-              m_item->GetMusicInfoTag()->GetAlbumId(), m_item->GetMusicInfoTag()->GetUserrating());
-          CServiceBroker::GetJobManager()->AddJob(job, nullptr);
-        }
+        KODI::LIBRARIES::UpdateItemWaiting(*m_item, changes);
       }
 
       CGUIMessage msg(GUI_MSG_LABEL_RESET, GetID(), CONTROL_LIST);
@@ -594,7 +557,6 @@ void CGUIDialogMusicInfo::SetAlbum(const CAlbum& album, const std::string &path)
   m_fallbackartpath.clear();
   m_bArtistInfo = false;
   m_backendArtist.reset();
-  m_hasUpdatedUserrating = false;
   m_hasRefreshed = false;
 }
 
@@ -619,7 +581,6 @@ void CGUIDialogMusicInfo::SetBackendItem(const CFileItemList& children,
   m_bArtistInfo = m_item->GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ARTIST;
   m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
   m_fallbackartpath.clear();
-  m_hasUpdatedUserrating = false;
   m_hasRefreshed = false;
   m_albumSongs->Clear();
   m_albumSongs->Append(children);
@@ -1195,13 +1156,6 @@ void CGUIDialogMusicInfo::ShowFor(CFileItem* pItem)
       if (pDlgMusicInfo->SetItem(&musicitem))
       {
         pDlgMusicInfo->Open();
-        if (pItem->GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ALBUM &&
-          pDlgMusicInfo->HasUpdatedUserrating())
-        {
-          auto window = CServiceBroker::GetGUI()->GetWindowManager().GetWindow<CGUIWindowMusicBase>(WINDOW_MUSIC_NAV);
-          if (window)
-            window->RefreshContent("albums");
-        }
       }
     }
 }

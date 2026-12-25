@@ -30,7 +30,6 @@ public:
   bool NeedRefresh() const;
   bool RefreshAll() const;
   bool HasUpdatedThumb() const { return m_hasUpdatedThumb; }
-  bool HasUpdatedUserrating() const { return m_hasUpdatedUserrating; }
   bool HasUpdatedItems() const { return m_hasUpdatedItems; }
 
   std::string GetThumbnail() const;
@@ -116,7 +115,6 @@ protected:
   bool m_bRefresh = false;
   bool m_bRefreshAll = true;
   bool m_hasUpdatedThumb = false;
-  bool m_hasUpdatedUserrating = false;
   int m_startUserrating = -1;
   bool m_hasUpdatedItems{false}; //!< Other items changed, or the art of an item moved on from
 

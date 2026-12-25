@@ -259,12 +259,10 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
             SaveUserrating();
             SetMovie(m_castList->Get(iItem).get());
             const bool hasUpdatedThumb{m_hasUpdatedThumb};
-            const bool hasUpdatedUserrating{m_hasUpdatedUserrating};
             const bool hasUpdatedItems{m_hasUpdatedItems};
             Close();
             Open();
             m_hasUpdatedThumb = m_hasUpdatedThumb || hasUpdatedThumb;
-            m_hasUpdatedUserrating = m_hasUpdatedUserrating || hasUpdatedUserrating;
             m_hasUpdatedItems = m_hasUpdatedItems || hasUpdatedItems || hasUpdatedThumb;
           }
           else
@@ -305,7 +303,6 @@ void CGUIDialogVideoInfo::OnInitWindow()
   m_bRefresh = false;
   m_bRefreshAll = true;
   m_hasUpdatedThumb = false;
-  m_hasUpdatedUserrating = false;
   m_hasUpdatedItems = false;
   m_bViewReview = true;
 
@@ -364,27 +361,10 @@ void CGUIDialogVideoInfo::SaveUserrating()
   if (m_startUserrating == m_movieItem->GetVideoInfoTag()->m_iUserRating)
     return;
 
-  if (LIBRARIES::CLibraryManager::IsBackendItem(*m_movieItem))
-  {
-    LIBRARIES::ItemChanges changes;
-    changes.userRating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
-    if (LIBRARIES::UpdateItemWaiting(*m_movieItem, changes))
-      m_startUserrating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
-    return;
-  }
-
-  if (VIDEO::LIBRARY::WithDatabase(
-          [this](CVideoDatabase& db)
-          {
-            db.SetVideoUserRating(m_movieItem->GetVideoInfoTag()->m_iDbId,
-                                  m_movieItem->GetVideoInfoTag()->m_iUserRating,
-                                  m_movieItem->GetVideoInfoTag()->GetMediaType());
-            return true;
-          }))
-  {
-    m_hasUpdatedUserrating = true;
+  LIBRARIES::ItemChanges changes;
+  changes.userRating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
+  if (LIBRARIES::UpdateItemWaiting(*m_movieItem, changes))
     m_startUserrating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
-  }
 }
 
 namespace
@@ -803,12 +783,10 @@ void CGUIDialogVideoInfo::OnSearchItemFound(const CFileItem* pItem)
   SetMovie(&item);
   // refresh our window entirely
   const bool hasUpdatedThumb{m_hasUpdatedThumb};
-  const bool hasUpdatedUserrating{m_hasUpdatedUserrating};
   const bool hasUpdatedItems{m_hasUpdatedItems};
   Close();
   Open();
   m_hasUpdatedThumb = m_hasUpdatedThumb || hasUpdatedThumb;
-  m_hasUpdatedUserrating = m_hasUpdatedUserrating || hasUpdatedUserrating;
   m_hasUpdatedItems = m_hasUpdatedItems || hasUpdatedItems || hasUpdatedThumb;
 }
 
@@ -879,11 +857,9 @@ void CGUIDialogVideoInfo::Play(bool resume)
         // The Resume dialog was closed without any choice
         SetMovie(m_movieItem.get()); // restore cast list, which was cleared on dialog close
         const bool hasUpdatedThumb{m_hasUpdatedThumb};
-        const bool hasUpdatedUserrating{m_hasUpdatedUserrating};
         const bool hasUpdatedItems{m_hasUpdatedItems};
         Open();
         m_hasUpdatedThumb = m_hasUpdatedThumb || hasUpdatedThumb;
-        m_hasUpdatedUserrating = m_hasUpdatedUserrating || hasUpdatedUserrating;
         m_hasUpdatedItems = m_hasUpdatedItems || hasUpdatedItems;
       }
     }

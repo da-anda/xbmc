@@ -57,6 +57,7 @@
 #include "events/NotificationEvent.h"
 #include "language/LanguageLoader.h"
 #include "library/ILibraryBackend.h"
+#include "media/ItemCapabilities.h"
 #ifdef HAVE_LIBBLURAY
 #include "filesystem/BlurayDiscCache.h"
 #endif
@@ -154,7 +155,6 @@
 #include "utils/Variant.h"
 #include "utils/log.h"
 #include "video/PlayerController.h"
-#include "video/VideoLibrary.h"
 #include "video/VideoLibraryQueue.h"
 #include "video/dialogs/GUIDialogVideoBookmarks.h"
 #include "video/geometry/ContentGeometryScanner.h"
@@ -1166,32 +1166,18 @@ bool CApplication::OnAction(const CAction &action)
   else if ((action.GetID() == ACTION_INCREASE_RATING || action.GetID() == ACTION_DECREASE_RATING) &&
            appPlayer->IsPlayingVideo())
   {
-    int rating = m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating;
-    bool needsUpdate(false);
+    // The item shows the new rating once its library reports it stored. Until then the rating
+    // can't change again, so quick presses count once; counting each would need a debounce.
+    if (!MEDIA::Can(*m_itemCurrentFile, MEDIA::Capability::USER_RATING))
+      return true;
+    const int rating{m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating};
+    LIBRARIES::ItemChanges changes;
     if (rating > 1 && action.GetID() == ACTION_DECREASE_RATING)
-    {
-      m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating = rating - 1;
-      needsUpdate = true;
-    }
+      changes.userRating = rating - 1;
     else if (rating < 10 && action.GetID() == ACTION_INCREASE_RATING)
-    {
-      m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating = rating + 1;
-      needsUpdate = true;
-    }
-    if (needsUpdate)
-    {
-      // Mirror changes to GUI item
-      CServiceBroker::GetGUI()->GetInfoManager().SetCurrentItem(*m_itemCurrentFile);
-
-      LIBRARIES::ItemChanges changes;
-      changes.userRating = m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating;
-      if (!LIBRARIES::UpdateItemInBackground(*m_itemCurrentFile, changes))
-        VIDEO::LIBRARY::SetVideoUserRating(m_itemCurrentFile->GetVideoInfoTag()->m_iDbId,
-                                           m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating,
-                                           m_itemCurrentFile->GetVideoInfoTag()->GetMediaType());
-      // The playlist and windows show it; the library reports its own items
-      CGUILibraryAnnouncementHandler::UpdateItem(m_itemCurrentFile);
-    }
+      changes.userRating = rating + 1;
+    if (changes.userRating)
+      LIBRARIES::UpdateItemInBackground(*m_itemCurrentFile, changes);
     return true;
   }
 

@@ -35,6 +35,7 @@
 #include "video/VideoDbPaths.h"
 #include "video/VideoFileItemClassify.h"
 #include "video/VideoInfoTag.h"
+#include "video/VideoLibrary.h"
 #include "video/VideoLibraryQueue.h"
 #include "video/VideoManagerTypes.h"
 
@@ -505,6 +506,48 @@ bool CDatabaseBackend::Stores(MEDIA::Capability capability) const
   using enum MEDIA::Capability;
   return capability == PROGRESS || capability == RESUME || capability == USER_RATING ||
          capability == EDIT_DETAILS || capability == CHOOSE_ART;
+}
+
+bool CDatabaseBackend::UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes)
+{
+  // A version or an extra takes the rest from its movie
+  const MEDIA::MediaType type{AssetKeyOf(reference) ? MEDIA::MediaType{MEDIA::TYPE::MOVIE}
+                                                    : reference.type};
+  const std::optional<int> id{ItemIdOf(reference)};
+  if (!id || !Keeps(reference.type) || changes.HasPlayState() || !changes.art.empty() ||
+      changes.title || changes.sortTitle)
+    return false;
+  if (changes.userRating && !StoreUserRating(type, *id, *changes.userRating))
+    return false;
+  return true;
+}
+
+std::optional<int> CDatabaseBackend::ItemIdOf(const MEDIA::ItemReference& reference) const
+{
+  const std::optional<int> version{AssetKeyOf(reference)};
+  if (!version)
+    return IdOf(reference);
+  CVideoDatabase db;
+  if (!db.Open())
+    return std::nullopt;
+  const int movie{db.GetSingleValueInt(
+      db.PrepareSQL("SELECT idMedia FROM videoversion WHERE idFile = %i AND media_type = '%s'",
+                    *version, MEDIA::NameOf(MEDIA::TYPE::MOVIE).c_str()))};
+  return movie > 0 ? std::optional<int>{movie} : std::nullopt;
+}
+
+bool CDatabaseBackend::StoreUserRating(MEDIA::TYPE type, int id, int rating) const
+{
+  if (m_database == Database::VIDEO)
+    return VIDEO::LIBRARY::SetVideoUserRating(id, rating, type);
+  CMusicDatabase db;
+  if (!db.Open())
+    return false;
+  if (type == MEDIA::TYPE::SONG)
+    return db.SetSongUserrating(id, rating);
+  if (type == MEDIA::TYPE::ALBUM)
+    return db.SetAlbumUserrating(id, rating);
+  return false;
 }
 
 bool CDatabaseBackend::ListAssets(MEDIA::TYPE type,

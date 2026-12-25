@@ -60,6 +60,7 @@ public:
    */
   bool Can(const CFileItem& item, MEDIA::Capability capability) const override;
   bool Stores(MEDIA::Capability capability) const override;
+  bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
 
   bool List(const ListRequest& request, CFileItemList& items) override;
   //! \brief One of its items by its database id, as a listing by that id gives it.
@@ -121,6 +122,9 @@ private:
 
   //! Whether items of a type are kept in its database
   bool Keeps(MEDIA::TYPE type) const;
+  bool StoreUserRating(MEDIA::TYPE type, int id, int rating) const;
+  //! The database id of an item, or of the movie a version or an extra is of
+  std::optional<int> ItemIdOf(const MEDIA::ItemReference& reference) const;
   //! Lists movie versions (as variants, of type movie) or extras by their file ids
   bool ListAssets(MEDIA::TYPE type, const std::vector<int>& keys, CFileItemList& items) const;
 

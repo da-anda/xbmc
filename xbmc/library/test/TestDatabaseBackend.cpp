@@ -16,6 +16,7 @@
 #include "library/LibraryTotals.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
+#include "music/tags/MusicInfoTag.h"
 #include "test/TestLibrary.h"
 #include "utils/Variant.h"
 #include "video/VideoDatabase.h"
@@ -246,6 +247,14 @@ TEST(TestDatabaseBackend, ListsVersionsAndExtrasByTheirIds)
       backend.GetItem({"database/video", EXTRA, std::to_string(extraFile)}, {})};
   ASSERT_TRUE(listed);
   EXPECT_EQ(extra.GetPath(), listed->GetVideoInfoTag()->m_strFileNameAndPath);
+  ItemChanges rated;
+  rated.userRating = 6;
+  EXPECT_TRUE(backend.UpdateItem(
+      {"database/video", MOVIE, "variant:" + std::to_string(versionFile)}, rated));
+  EXPECT_EQ(6, backend.GetItem({"database/video", MOVIE, std::to_string(movie)}, {})
+                   ->GetVideoInfoTag()
+                   ->m_iUserRating)
+      << "a version is rated with its movie";
 }
 
 TEST(TestDatabaseBackend, ListsThePeopleOfMusicInARoleAndTheRoles)
@@ -341,6 +350,31 @@ TEST(TestDatabaseBackend, ListsItemsByTheirIds)
   ASSERT_TRUE(movie);
   EXPECT_EQ("Movie one", movie->GetLabel());
   EXPECT_FALSE(music.GetItem({std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG, "not an id"}, {}));
+}
+
+TEST(TestDatabaseBackend, StoresAUserRating)
+{
+  CTestLibrary library{"TestDatabaseBackendRating"};
+  const int idMovie{library.AddMovie("Movie one")};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idMovie, 0);
+  ASSERT_GT(idSong, 0);
+  const MEDIA::ItemReference movie{std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MOVIE,
+                                   std::to_string(idMovie)};
+  const MEDIA::ItemReference song{std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG,
+                                  std::to_string(idSong)};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  ItemChanges changes;
+  changes.userRating = 7;
+  EXPECT_TRUE(video.UpdateItem(movie, changes));
+  EXPECT_TRUE(music.UpdateItem(song, changes));
+  EXPECT_EQ(7, video.GetItem(movie, {})->GetVideoInfoTag()->m_iUserRating);
+  EXPECT_EQ(7, music.GetItem(song, {})->GetMusicInfoTag()->GetUserrating());
+
+  // Not another database's item
+  EXPECT_FALSE(video.UpdateItem(song, changes));
 }
 
 namespace
