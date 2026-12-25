@@ -40,6 +40,7 @@
 #include "interfaces/builtins/Builtins.h"
 #include "interfaces/generic/ScriptInvocationManager.h"
 #include "interfaces/python/XBPython.h"
+#include "library/DatabaseBackend.h"
 #include "messaging/ApplicationMessenger.h"
 #include "messaging/ThreadMessage.h"
 #include "messaging/helpers/DialogOKHelper.h"
@@ -656,6 +657,8 @@ bool CApplicationMessageHandling::OnMessage(const CGUIMessage& message)
         CServiceBroker::GetPlaylistPlayer().SetCurrentItemIdx(m_app.m_nextPlaylistItem);
         m_app.SetCurrentFileItem(std::make_shared<CFileItem>(*item));
       }
+      // A song played from a playlist or by its path is the library song of its file
+      LIBRARIES::CDatabaseBackend::NameSongOfFile(*m_app.m_itemCurrentFile);
       CServiceBroker::GetGUI()->GetInfoManager().SetCurrentItem(*m_app.m_itemCurrentFile);
       g_partyModeManager.OnSongChange(true);
 

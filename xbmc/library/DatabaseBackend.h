@@ -88,6 +88,12 @@ public:
   static void NameItem(CFileItem& item);
 
   /*!
+   * \brief Makes \p item, an audio file without a reference, the library song of that file if the
+   * music database has one, as when Kodi plays it from a playlist or by its path.
+   */
+  static void NameSongOfFile(CFileItem& item);
+
+  /*!
    * \brief The database id of a local item, such as 123 for the movie with idMovie 123. Nullopt for
    * movie versions and extras, which have no table of their own (see AssetKeyOf()), and for items
    * of other backends.

@@ -443,6 +443,24 @@ TEST(TestDatabaseBackend, NamesItsItemsWithTheItemsHoldingThem)
       << "the database's own listings name their items too";
 }
 
+TEST(TestDatabaseBackend, NamesAPlayedFileAsTheSongOfIt)
+{
+  CTestLibrary library{"TestDatabaseBackendSongOfFile"};
+  const int idSong{library.AddSong("Song one", "Album one", "Artist one")};
+  ASSERT_GT(idSong, 0);
+
+  CFileItem played{"/music/Song one.flac", false};
+  played.GetMusicInfoTag()->SetTitle("Title from the file's tags");
+  CDatabaseBackend::NameSongOfFile(played);
+  EXPECT_EQ((MEDIA::ItemReference{"database/music", SONG, std::to_string(idSong)}),
+            MEDIA::ReferenceOf(played));
+  EXPECT_EQ("Song one", played.GetMusicInfoTag()->GetTitle()) << "as the library has it";
+
+  CFileItem unknown{"/music/Not in the library.flac", false};
+  CDatabaseBackend::NameSongOfFile(unknown);
+  EXPECT_FALSE(MEDIA::ReferenceOf(unknown));
+}
+
 TEST(TestDatabaseBackend, GivesAnArtistOrAnAlbumWithItsInformation)
 {
   CTestLibrary library{"TestDatabaseBackendMusicDetails"};

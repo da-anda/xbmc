@@ -28,9 +28,11 @@
 #include "music/Artist.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbPaths.h"
+#include "music/MusicFileItemClassify.h"
 #include "music/MusicLibraryQueue.h"
 #include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
+#include "network/NetworkFileItemClassify.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "utils/DatabaseUtils.h"
@@ -415,6 +417,19 @@ void CDatabaseBackend::NameItem(CFileItem& item)
   else if (reference->type == SONG)
     hold(ALBUM, item.GetMusicInfoTag()->GetAlbumId());
   MEDIA::SetHolders(item, holders);
+}
+
+void CDatabaseBackend::NameSongOfFile(CFileItem& item)
+{
+  if (MEDIA::ReferenceOf(item) || !MUSIC::IsAudio(item) || item.IsPlugin() ||
+      NETWORK::IsInternetStream(item))
+    return;
+  CMusicDatabase db;
+  CSong song;
+  if (!db.Open() || !db.GetSongByFileName(item.GetPath(), song, item.GetStartOffset()))
+    return;
+  item.GetMusicInfoTag()->SetSong(song);
+  NameItem(item);
 }
 
 std::optional<int> CDatabaseBackend::IdOf(const MEDIA::ItemReference& reference)
