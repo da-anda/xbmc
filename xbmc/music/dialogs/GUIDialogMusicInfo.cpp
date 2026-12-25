@@ -29,6 +29,7 @@
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
+#include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryNode.h"
@@ -95,6 +96,51 @@ void FillThumbFromAlbumFolder(CFileItem& item, const std::string& albumPath)
   if (loader.FillThumb(folderItem))
     item.SetArt(ART::TYPE::THUMB, folderItem.GetArt(ART::TYPE::THUMB));
 }
+
+/*!
+ * \brief What the dialog lists for an item, from its library: an artist's discography, else the
+ * albums it is credited on, with their years; an album's songs of every disc, in their order.
+ */
+void ListChildren(const CFileItem& item, bool artist, CFileItemList& children)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference)
+    return;
+  if (artist)
+  {
+    const LIBRARIES::Relation discography{false, std::string{LIBRARIES::RELATED::DISCOGRAPHY}};
+    if (!CDirectory::GetDirectory(LIBRARIES::CMediaPath::RelatedPath(*reference, discography),
+                                  children, "", DIR_FLAG_DEFAULTS) ||
+        children.IsEmpty())
+    {
+      children.Clear();
+      CDirectory::GetDirectory(LIBRARIES::CMediaPath::WithinPath(*reference, MEDIA::TYPE::ALBUM),
+                               children, "", DIR_FLAG_DEFAULTS);
+    }
+  }
+  else
+  {
+    CDirectory::GetDirectory(LIBRARIES::CMediaPath::WithinPath(*reference, MEDIA::TYPE::SONG),
+                             children, "", DIR_FLAG_DEFAULTS);
+    children.Sort(SortBy::TRACK_NUMBER, SortOrder::ASCENDING);
+  }
+
+  CMusicThumbLoader loader;
+  for (const auto& child : children)
+  {
+    const std::optional<MEDIA::ItemReference> listed{MEDIA::ReferenceOf(*child)};
+    // An album in no library shows the default cover; the local databases give no art yet
+    if (!listed)
+      child->SetArt(ART::TYPE::THUMB, ART::DEFAULT::ALBUM_COVER);
+    else if (listed->IsLocal())
+      loader.LoadItem(child.get());
+    if (artist)
+    {
+      const int year{child->GetMusicInfoTag()->GetYear()};
+      child->SetLabel2(year > 0 ? std::to_string(year) : "");
+    }
+  }
+}
 } // namespace
 
 class CGetInfoJob : public CJob
@@ -112,22 +158,84 @@ public:
     if (dialog->IsCancelled())
       return false;
     CFileItemPtr m_item = dialog->GetCurrentListItem();
-    if (LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
-      return LoadBackendItem(*dialog, *m_item);
-    CMusicInfoTag& tag = *m_item->GetMusicInfoTag();
+    LoadLibraryItem(*dialog, *m_item);
+    if (dialog->IsCancelled())
+      return false;
 
-    CMusicDatabase database;
-    database.Open();
-    // May only have partially populated music item, so fetch all artist or album data from db
-    if (tag.GetMediaType() == MEDIA::TYPE::ARTIST)
+    // The local databases give no art yet, and refreshing and choosing art read their own data
+    const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*m_item)};
+    if (reference && reference->IsLocal())
     {
-      int artistId = tag.GetDatabaseId();
-      CArtist artist;
-      if (!database.GetArtist(artistId, artist))
+      if (!LoadLocalInfo(*dialog, *reference))
         return false;
-      tag.SetArtist(artist);
-      CMusicDatabase::SetPropertiesFromArtist(*m_item, artist);
-      m_item->SetLabel(artist.strArtist);
+      /*
+        Load current art (to CGUIListItem.m_art)
+        For albums this includes related artist(s) art and artist fanart set as
+        fallback album fanart.
+        Clear item art first to ensure fresh not cached/partial art
+      */
+      m_item->ClearArt();
+      CMusicThumbLoader loader;
+      loader.LoadItem(m_item.get());
+      if (!dialog->IsArtistInfo())
+        FillThumbFromAlbumFolder(*m_item, dialog->GetItemArtPath());
+    }
+
+    // Fill vector of possible art types with current art, when it exists,
+    // for display on the art type selection dialog
+    CFileItemList artlist;
+    MUSIC_UTILS::FillArtTypesList(*m_item, artlist);
+    dialog->SetArtTypeList(artlist);
+    if (dialog->IsCancelled())
+      return false;
+
+    // Tell waiting MusicDialog that job is complete
+    dialog->FetchComplete();
+
+    return true;
+  }
+
+private:
+  //! The item as its library has it now, else as listed, its children, and of an album its artist
+  static void LoadLibraryItem(CGUIDialogMusicInfo& dialog, CFileItem& item)
+  {
+    // A person shown as an artist stays one, with the albums it is credited on as discography
+    const bool person{LIBRARIES::IsShownAsArtist(item)};
+    const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+    if (reference)
+    {
+      if (const std::shared_ptr<CFileItem> loaded{
+              CServiceBroker::GetLibraryManager().GetItem(*reference)})
+      {
+        const std::string path{item.GetPath()};
+        item = CFileItem{*loaded, path};
+        item.SetFolder(true);
+        if (person)
+          LIBRARIES::ShowAsArtist(item);
+      }
+    }
+
+    CFileItemList children;
+    ListChildren(item, item.GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ARTIST, children);
+    CFileItemList albumArtists;
+    if (reference && reference->type == MEDIA::TYPE::ALBUM)
+      CServiceBroker::GetLibraryManager().ListPeopleOf(*reference, LIBRARIES::ROLE::ALBUM_ARTIST,
+                                                       albumArtists);
+    dialog.SetLibraryItem(children, albumArtists.IsEmpty() ? nullptr : albumArtists[0]);
+  }
+
+  //! What refreshing and choosing art read of a local artist or album, and where its art can be
+  static bool LoadLocalInfo(CGUIDialogMusicInfo& dialog, const MEDIA::ItemReference& reference)
+  {
+    const std::optional<int> id{LIBRARIES::CDatabaseBackend::IdOf(reference)};
+    CMusicDatabase database;
+    if (!id || !database.Open())
+      return false;
+    if (reference.type == MEDIA::TYPE::ARTIST)
+    {
+      CArtist artist;
+      if (!database.GetArtist(*id, artist))
+        return false;
 
       // Get artist folder where local art could be found
       // Get the *name* of the folder for this artist within the Artist Info folder (may not exist).
@@ -149,101 +257,19 @@ public:
           artistItemPath = oldartistpath;
         else
           // Fall back further to browse the Artist Info Folder itself
-          artistItemPath = CServiceBroker::GetSettingsComponent()->GetSettings()->GetString(CSettings::SETTING_MUSICLIBRARY_ARTISTSFOLDER);
+          artistItemPath = CServiceBroker::GetSettingsComponent()->GetSettings()->GetString(
+              CSettings::SETTING_MUSICLIBRARY_ARTISTSFOLDER);
       }
-
-      // Store info as CArtist as well as item properties
-      dialog->SetArtist(artist, oldartistpath, artistItemPath);
-
-      // Fetch artist discography as scraped from online sources, but always
-      // include all the albums in the music library
-      dialog->SetDiscography(database);
+      dialog.SetArtist(artist, oldartistpath, artistItemPath);
+      return true;
     }
-    else
-    {
-      // an album
-      int albumId = tag.GetDatabaseId();
-      CAlbum album;
-      if (!database.GetAlbum(albumId, album))
-        return false;
-      tag.SetAlbum(album);
-      CMusicDatabase::SetPropertiesFromAlbum(*m_item, album);
 
-      // Get album folder where local art could be found
-      database.GetAlbumPath(albumId, album.strPath);
-      // Store info as CAlbum as well as item properties
-      dialog->SetAlbum(album, album.strPath);
-
-      // Set the list of songs and related art
-      dialog->SetSongs(album.songs);
-    }
-    database.Close();
-
-    /*
-      Load current art (to CGUIListItem.m_art)
-      For albums this includes related artist(s) art and artist fanart set as
-      fallback album fanart.
-      Clear item art first to ensure fresh not cached/partial art
-    */
-    m_item->ClearArt();
-    CMusicThumbLoader loader;
-    loader.LoadItem(m_item.get());
-    if (!dialog->IsArtistInfo())
-      FillThumbFromAlbumFolder(*m_item, dialog->GetItemArtPath());
-
-    // Fill vector of possible art types with current art, when it exists,
-    // for display on the art type selection dialog
-    CFileItemList artlist;
-    MUSIC_UTILS::FillArtTypesList(*m_item, artlist);
-    dialog->SetArtTypeList(artlist);
-    if (dialog->IsCancelled())
+    CAlbum album;
+    if (!database.GetAlbum(*id, album))
       return false;
-
-    // Tell waiting MusicDialog that job is complete
-    dialog->FetchComplete();
-
-    return true;
-  }
-
-private:
-  //! The item as its backend has it now, else as listed, and its children
-  static bool LoadBackendItem(CGUIDialogMusicInfo& dialog, CFileItem& item)
-  {
-    // A person shown as an artist stays one, with the albums it is credited on as discography
-    const bool artist{LIBRARIES::IsShownAsArtist(item)};
-    const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
-    if (reference)
-    {
-      if (const std::shared_ptr<CFileItem> loaded{
-              CServiceBroker::GetLibraryManager().GetItem(*reference)})
-      {
-        const std::string path{item.GetPath()};
-        item = CFileItem{*loaded, path};
-        item.SetFolder(true);
-        if (artist)
-          LIBRARIES::ShowAsArtist(item);
-      }
-    }
-
-    CFileItemList children;
-    const std::string path{artist && reference
-                               ? LIBRARIES::CMediaPath::WithinPath(*reference, MEDIA::TYPE::ALBUM)
-                               : CServiceBroker::GetLibraryManager().ChildrenPathOf(item)};
-    if (!path.empty())
-      CDirectory::GetDirectory(path, children, "", DIR_FLAG_DEFAULTS);
-    CFileItemList albumArtists;
-    if (reference && reference->type == MEDIA::TYPE::ALBUM)
-      CServiceBroker::GetLibraryManager().ListPeopleOf(*reference, LIBRARIES::ROLE::ALBUM_ARTIST,
-                                                       albumArtists);
-    dialog.SetBackendItem(children, albumArtists.IsEmpty() ? nullptr : albumArtists[0]);
-
-    CFileItemList artlist;
-    MUSIC_UTILS::FillArtTypesList(item, artlist);
-    dialog.SetArtTypeList(artlist);
-    if (dialog.IsCancelled())
-      return false;
-
-    dialog.FetchComplete();
+    // Get album folder where local art could be found
+    database.GetAlbumPath(*id, album.strPath);
+    dialog.SetAlbum(album, album.strPath);
     return true;
   }
 };
@@ -303,10 +329,6 @@ public:
       //That changed DB and m_artist, now update dialog item with new info and art
       tag.SetArtist(m_artist);
       CMusicDatabase::SetPropertiesFromArtist(*m_item, m_artist);
-
-      // Fetch artist discography as scraped from online sources, but always
-      // include all the albums in the music library
-      dialog->SetDiscography(database);
     }
     else
     {
@@ -335,11 +357,13 @@ public:
       // Album songs are unchanged by refresh (even with Musicbrainz sync?)
       tag.SetAlbum(m_album);
       CMusicDatabase::SetPropertiesFromAlbum(*m_item, m_album);
-
-      // Set the list of songs and related art
-      dialog->SetSongs(m_album.songs);
     }
     database.Close();
+
+    // What the dialog lists, as the library has it now
+    CFileItemList children;
+    ListChildren(*m_item, dialog->IsArtistInfo(), children);
+    dialog->SetChildren(children);
 
     if (dlgProgress->IsCanceled())
       return false;
@@ -434,16 +458,11 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
       }
       else if (iControl == CONTROL_ARTISTINFO)
       {
-        if (m_bArtistInfo)
+        if (m_bArtistInfo || !m_albumArtist)
           return true;
-        if (!m_album.artistCredits.empty())
-          OnArtistInfo(m_album.artistCredits[0].GetArtistId());
-        else if (m_backendArtist)
-        {
-          CFileItem artist{*m_backendArtist};
-          Close(true);
-          ShowFor(&artist);
-        }
+        CFileItem artist{*m_albumArtist};
+        Close(true);
+        ShowFor(&artist);
         return true;
       }
       else if (iControl == CONTROL_LIST)
@@ -451,55 +470,21 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
         int iAction = message.GetParam1();
         if (m_bArtistInfo && (ACTION_SELECT_ITEM == iAction || ACTION_MOUSE_LEFT_CLICK == iAction))
         {
-          CGUIMessage msg(GUI_MSG_ITEM_SELECTED, GetID(), iControl);
-          CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
-          int iItem = msg.GetParam1();
-          if (iItem >= 0 && iItem < m_albumSongs->Size() &&
-              LIBRARIES::CLibraryManager::IsBackendItem(*m_albumSongs->Get(iItem)))
+          // An album of the discography in no library has nothing to show
+          if (const std::shared_ptr<CFileItem> album{SelectedLibraryItem()})
           {
-            const CFileItemPtr album{m_albumSongs->Get(iItem)};
             Close(true);
             ShowFor(album.get());
-            return true;
-          }
-          int id = -1;
-          if (iItem >= 0 && iItem < m_albumSongs->Size())
-              id = m_albumSongs->Get(iItem)->GetMusicInfoTag()->GetDatabaseId();
-          if (id > 0)
-          {
-            OnAlbumInfo(id);
             return true;
           }
         }
       }
       else if (iControl == CONTROL_BTN_PLAY)
       {
-        if (LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
-        {
-          OnPlayItem(std::make_shared<CFileItem>(*m_item));
-          return true;
-        }
-        if (m_album.idAlbum >= 0)
-        {
-          // Play album
-          const std::string path =
-              StringUtils::Format("{}{}", MUSIC::DB_PATH::ALBUMS, m_album.idAlbum);
-          OnPlayItem(std::make_shared<CFileItem>(path, m_album));
-          return true;
-        }
-        else
-        {
-          CGUIMessage msg(GUI_MSG_ITEM_SELECTED, GetID(), iControl);
-          CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
-          const int iItem = msg.GetParam1();
-          if (iItem >= 0 && iItem < m_albumSongs->Size())
-          {
-            // Play selected song
-            OnPlayItem(m_albumSongs->Get(iItem));
-            return true;
-          }
-        }
-        return false;
+        // An artist plays the album selected in its discography, if there is one in a library
+        std::shared_ptr<CFileItem> played{m_bArtistInfo ? SelectedLibraryItem() : nullptr};
+        OnPlayItem(played ? played : std::make_shared<CFileItem>(*m_item));
+        return true;
       }
     }
     break;
@@ -552,12 +537,6 @@ void CGUIDialogMusicInfo::SetAlbum(const CAlbum& album, const std::string &path)
 {
   m_album = album;
   m_itemArtPath = path;
-
-  m_startUserrating = m_album.iUserrating;
-  m_fallbackartpath.clear();
-  m_bArtistInfo = false;
-  m_backendArtist.reset();
-  m_hasRefreshed = false;
 }
 
 void CGUIDialogMusicInfo::SetArtist(const CArtist& artist,
@@ -567,51 +546,37 @@ void CGUIDialogMusicInfo::SetArtist(const CArtist& artist,
   m_artist = artist;
   m_fallbackartpath = path;
   m_itemArtPath = itemArtPath;
-  m_bArtistInfo = true;
-  m_backendArtist.reset();
-  m_hasRefreshed = false;
 }
 
-void CGUIDialogMusicInfo::SetBackendItem(const CFileItemList& children,
+void CGUIDialogMusicInfo::SetLibraryItem(const CFileItemList& children,
                                          const std::shared_ptr<CFileItem>& albumArtist)
 {
   m_album = CAlbum{};
   m_artist = CArtist{};
-  m_backendArtist = albumArtist;
+  m_albumArtist = albumArtist;
   m_bArtistInfo = m_item->GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ARTIST;
   m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
   m_fallbackartpath.clear();
+  m_itemArtPath.clear();
   m_hasRefreshed = false;
+  SetChildren(children);
+}
+
+void CGUIDialogMusicInfo::SetChildren(const CFileItemList& children) const
+{
   m_albumSongs->Clear();
   m_albumSongs->Append(children);
 }
 
-void CGUIDialogMusicInfo::SetSongs(const std::vector<CSong>& songs) const
+std::shared_ptr<CFileItem> CGUIDialogMusicInfo::SelectedLibraryItem()
 {
-  m_albumSongs->Clear();
-  CMusicThumbLoader loader;
-  for (unsigned int i = 0; i < songs.size(); i++)
-  {
-    const CSong& song = songs[i];
-    CFileItemPtr item(new CFileItem(song));
-    // Load the song art and related artist(s) (that may be different from album artist) art
-    loader.LoadItem(item.get());
-    m_albumSongs->Add(item);
-  }
-}
-
-void CGUIDialogMusicInfo::SetDiscography(CMusicDatabase& database) const
-{
-  m_albumSongs->Clear();
-  database.GetArtistDiscography(m_artist.idArtist, *m_albumSongs);
-  CMusicThumbLoader loader;
-  for (const auto& item : *m_albumSongs)
-  {
-    // Load all the album art and related artist(s) art (could be other collaborating artists)
-    loader.LoadItem(item.get());
-    if (item->GetMusicInfoTag()->GetDatabaseId() == -1)
-      item->SetArt(ART::TYPE::THUMB, ART::DEFAULT::ALBUM_COVER);
-  }
+  CGUIMessage msg(GUI_MSG_ITEM_SELECTED, GetID(), CONTROL_LIST);
+  CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
+  const int selected{msg.GetParam1()};
+  if (selected < 0 || selected >= m_albumSongs->Size() ||
+      !MEDIA::ReferenceOf(*m_albumSongs->Get(selected)))
+    return nullptr;
+  return m_albumSongs->Get(selected);
 }
 
 void CGUIDialogMusicInfo::Update()
@@ -627,7 +592,7 @@ void CGUIDialogMusicInfo::Update()
   }
   else
   {
-    if (m_album.artistCredits.empty() && !m_backendArtist)
+    if (!m_albumArtist)
       SET_CONTROL_HIDDEN(CONTROL_ARTISTINFO);
     else
       SET_CONTROL_VISIBLE(CONTROL_ARTISTINFO);
@@ -762,22 +727,6 @@ void CGUIDialogMusicInfo::SetUserrating(int userrating) const
   {
     m_item->GetMusicInfoTag()->SetUserrating(userrating);
   }
-}
-
-void CGUIDialogMusicInfo::OnAlbumInfo(int id)
-{
-  // Switch to show album info for given album ID
-  // Close current (artist) dialog to save art changes
-  Close(true);
-  ShowForAlbum(id);
-}
-
-void CGUIDialogMusicInfo::OnArtistInfo(int id)
-{
-  // Switch to show artist info for given artist ID
-  // Close current (album) dialog to save art and rating changes
-  Close(true);
-  ShowForArtist(id);
 }
 
 CFileItemPtr CGUIDialogMusicInfo::GetCurrentListItem(int offset)
@@ -1102,10 +1051,10 @@ void CGUIDialogMusicInfo::ShowFor(CFileItem* pItem)
 
   // We have a folder album/artist info dialog only shown for db items
   // or for music video with artist/album in music library
-  const bool isBackendItem{LIBRARIES::CLibraryManager::IsBackendItem(*pItem)};
-  if (isBackendItem)
+  const bool libraryItem{LIBRARIES::CLibraryManager::IsLibraryItem(*pItem)};
+  if (libraryItem)
   {
-    // Shown as it is listed
+    // A library item is shown as it is listed; the dialog loads it from its library
   }
   else if (MUSIC::IsMusicDb(*pItem))
   {
@@ -1137,17 +1086,20 @@ void CGUIDialogMusicInfo::ShowFor(CFileItem* pItem)
   else
     return; // nothing to do
 
-  CFileItem musicitem(isBackendItem ? *pItem
-                                    : CFileItem(StringUtils::Format("{}{}",
-                                                                    type == MEDIA::TYPE::ARTIST
-                                                                        ? MUSIC::DB_PATH::ARTISTS
-                                                                        : MUSIC::DB_PATH::ALBUMS,
-                                                                    id),
-                                                true));
+  CFileItem musicitem(libraryItem ? *pItem
+                                  : CFileItem(StringUtils::Format("{}{}",
+                                                                  type == MEDIA::TYPE::ARTIST
+                                                                      ? MUSIC::DB_PATH::ARTISTS
+                                                                      : MUSIC::DB_PATH::ALBUMS,
+                                                                  id),
+                                              true));
   if (MUSIC::IsMusicDb(*pItem))
     musicitem.SetFromMusicInfoTag(*pItem->GetMusicInfoTag());
-  else if (!isBackendItem)
+  else if (!libraryItem)
     musicitem.GetMusicInfoTag()->SetDatabaseId(id, type);
+  // Found in the music database by its id, it is that library item
+  if (!libraryItem)
+    LIBRARIES::CDatabaseBackend::NameItem(musicitem);
 
   CGUIDialogMusicInfo *pDlgMusicInfo = CServiceBroker::GetGUI()->GetWindowManager().
 	  GetWindow<CGUIDialogMusicInfo>(WINDOW_DIALOG_MUSIC_INFO);
