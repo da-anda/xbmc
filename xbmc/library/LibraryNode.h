@@ -82,6 +82,8 @@ namespace RELATED
 //! An extra nothing more specific fits
 inline constexpr std::string_view EXTRA{"extra"};
 inline constexpr std::string_view TRAILER{"trailer"};
+//! An album of an artist's discography, which may be in no library
+inline constexpr std::string_view DISCOGRAPHY{"discography"};
 } // namespace RELATED
 
 /*!

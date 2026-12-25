@@ -53,8 +53,9 @@ void SetRelatedType(CFileItem& item, const std::string& type, int position = -1)
 
 /*!
  * \brief Keeps of a backend's answer the items of a relation: those of a declared type of it whose
- * own type fits (an extra or an extras folder for an owned type, any other for the others). Extras
- * are ordered by their position, those without one last. Each kept item shows its related type as
+ * own type fits (an extra or an extras folder for an owned type, any other for the others), and,
+ * of the others, items nobody resolves that are marked unavailable (MEDIA::PROPERTY_UNAVAILABLE).
+ * Extras are ordered by their position, those without one last. Each kept item shows its related type as
  * its second label.
  */
 void KeepRelated(CFileItemList& items, const Relation& relation);

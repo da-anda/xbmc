@@ -839,6 +839,35 @@ TEST(TestLibraryManager, KeepsTheLinksOfTheRelationAskedFor)
       << "an extra is no related item, and a related item no extra";
 }
 
+TEST(TestLibraryManager, KeepsARelatedItemNobodyResolvesOnlyMarkedUnavailable)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  const auto unresolved = [](const std::string& label, bool unavailable)
+  {
+    auto item{std::make_shared<CFileItem>(label)};
+    SetRelatedType(*item, std::string{RELATED::DISCOGRAPHY});
+    if (unavailable)
+      item->SetProperty(MEDIA::PROPERTY_UNAVAILABLE, true);
+    return item;
+  };
+  backend->listed = {unresolved("not in any library", true), unresolved("unmarked", false)};
+  manager.Register(backend);
+  ListRequest request;
+  request.parent = Node{{std::string{FAKE}, MEDIA::TYPE::ARTIST, "a1"}, Kind{MEDIA::TYPE::ARTIST}};
+
+  request.relation = Relation{false, std::string{RELATED::DISCOGRAPHY}};
+  CFileItemList discography;
+  ASSERT_TRUE(manager.ListFrom(*backend, request, discography));
+  ASSERT_EQ(1, discography.Size());
+  EXPECT_EQ("not in any library", discography[0]->GetLabel());
+
+  request.relation = Relation{true};
+  CFileItemList extras;
+  ASSERT_TRUE(manager.ListFrom(*backend, request, extras));
+  EXPECT_TRUE(extras.IsEmpty()) << "an extra is always an item of a library";
+}
+
 TEST(TestLibraryManager, AWriteItDoesntAllowNeverReachesTheBackend)
 {
   CLibraryManager manager;

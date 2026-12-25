@@ -35,7 +35,7 @@ constexpr char PROPERTY_RELATED_POSITION[] = "library.related.position";
 
 //! Kodi's related types, until they move into the system type add-on. Each end of a link has its
 //! own type, such as sequel and prequel: a backend names a link from the item it is asked for.
-constexpr std::array<RelatedTypeInfo, 8> RELATED_TYPES{{
+constexpr std::array<RelatedTypeInfo, 9> RELATED_TYPES{{
     {RELATED::EXTRA, 40874, true}, // Extra
     {RELATED::TRAILER, 20410, true}, // Trailer
     {"sequel", 40875, false}, // Sequel
@@ -44,6 +44,7 @@ constexpr std::array<RelatedTypeInfo, 8> RELATED_TYPES{{
     {"soundtrackof", 40878, false}, // Soundtrack of
     {"spinoff", 40879, false}, // Spin-off
     {"spunofffrom", 40880, false}, // Spin-off of
+    {RELATED::DISCOGRAPHY, 21888, false}, // Discography
 }};
 
 void SetFlag(CFileItem& item, const char* property, bool set)
@@ -117,9 +118,12 @@ void KeepRelated(CFileItemList& items, const Relation& relation)
     const std::optional<std::string> type{RelatedTypeOf(*item)};
     const RelatedTypeInfo* info{type ? FindRelatedType(*type) : nullptr};
     const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+    // An item nobody resolves, such as an album in no library, is kept if it is marked unavailable
+    const bool fits{reference ? IsExtra(reference->type) == relation.owned
+                              : !relation.owned &&
+                                    item->GetProperty(MEDIA::PROPERTY_UNAVAILABLE).asBoolean()};
     if (!info || info->owned != relation.owned ||
-        (!relation.type.empty() && *type != relation.type) || !reference ||
-        IsExtra(reference->type) != relation.owned)
+        (!relation.type.empty() && *type != relation.type) || !fits)
     {
       CLog::LogF(LOGDEBUG, "{} listed as {} isn't one of the item's {}, left out", item->GetLabel(),
                  type.value_or(""), relation.owned ? "extras" : "related items");
