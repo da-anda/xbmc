@@ -65,7 +65,8 @@ public:
   bool RemoveItem(const MEDIA::ItemReference& reference) override;
 
   bool List(const ListRequest& request, CFileItemList& items) override;
-  //! \brief One of its items by its database id, as a listing by that id gives it.
+  //! \brief One of its items by its database id, as a listing by that id gives it, with the
+  //! details asked for.
   std::shared_ptr<CFileItem> GetItem(const MEDIA::ItemReference& reference,
                                      const std::set<Detail>& details) override;
   std::optional<bool> HasContent(Content content) override;
@@ -126,6 +127,10 @@ private:
   bool Keeps(MEDIA::TYPE type) const;
   bool StorePlayState(const MEDIA::ItemReference& reference, const ItemChanges& changes);
   bool StoreUserRating(MEDIA::TYPE type, int id, int rating) const;
+  //! Loads a video's details as the video database keeps them
+  void LoadVideoDetails(const MEDIA::ItemReference& reference,
+                        const std::set<Detail>& details,
+                        CFileItem& item) const;
   //! The database id of an item, or of the movie a version or an extra is of
   std::optional<int> ItemIdOf(const MEDIA::ItemReference& reference) const;
   //! Lists movie versions (as variants, of type movie) or extras by their file ids

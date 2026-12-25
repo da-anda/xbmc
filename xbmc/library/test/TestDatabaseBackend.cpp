@@ -353,6 +353,29 @@ TEST(TestDatabaseBackend, ListsItemsByTheirIds)
   EXPECT_FALSE(music.GetItem({std::string{MEDIA::LOCAL_MUSIC_LIBRARY}, SONG, "not an id"}, {}));
 }
 
+TEST(TestDatabaseBackend, GivesTheDetailsAskedFor)
+{
+  CTestLibrary library{"TestDatabaseBackendDetails"};
+  CVideoInfoTag details{
+      TEST::VideoTag(library.Video(), "/videos/movies/Movie one.mkv", "Movie one")};
+  SActorInfo actor;
+  actor.strName = "An Actor";
+  actor.strRole = "A Role";
+  details.m_cast.push_back(actor);
+  const int idMovie{library.Video().SetDetailsForMovie(details, ART::Artwork{})};
+  ASSERT_GT(idMovie, 0);
+  const MEDIA::ItemReference movie{"database/video", MOVIE, std::to_string(idMovie)};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  EXPECT_TRUE(video.GetItem(movie, {})->GetVideoInfoTag()->m_cast.empty())
+      << "a listing has no cast";
+  const auto withCast{video.GetItem(movie, {Detail::PEOPLE})};
+  ASSERT_TRUE(withCast);
+  ASSERT_EQ(1u, withCast->GetVideoInfoTag()->m_cast.size());
+  EXPECT_EQ("An Actor", withCast->GetVideoInfoTag()->m_cast[0].strName);
+  EXPECT_EQ(idMovie, withCast->GetVideoInfoTag()->m_iDbId);
+}
+
 TEST(TestDatabaseBackend, StoresAUserRating)
 {
   CTestLibrary library{"TestDatabaseBackendRating"};

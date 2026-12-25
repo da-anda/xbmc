@@ -41,6 +41,7 @@
 #include "video/VideoManagerTypes.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <initializer_list>
 #include <iterator>
@@ -872,7 +873,62 @@ std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference&
   CFileItemList items;
   if (!List(request, items) || items.IsEmpty())
     return nullptr;
-  return items.Get(0);
+  const std::shared_ptr<CFileItem> item{items.Get(0)};
+  if (!details.empty() && m_database == Database::VIDEO)
+    LoadVideoDetails(reference, details, *item);
+  return item;
+}
+
+void CDatabaseBackend::LoadVideoDetails(const MEDIA::ItemReference& reference,
+                                        const std::set<Detail>& details,
+                                        CFileItem& item) const
+{
+  static constexpr std::array<std::pair<Detail, int>, 5> FLAGS{{
+      {Detail::PEOPLE, VideoDbDetailsCast},
+      {Detail::RATINGS, VideoDbDetailsRating},
+      {Detail::TAGS, VideoDbDetailsTag},
+      {Detail::EXTERNAL_IDS, VideoDbDetailsUniqueID},
+      {Detail::STREAM_DETAILS, VideoDbDetailsStream},
+  }};
+  // A movie's linked TV shows and where an episode starts in a file holding several aren't details
+  // of the model, but the info dialog shows them
+  int flags{VideoDbDetailsShowLink | VideoDbDetailsBookmark};
+  for (const auto& [detail, flag] : FLAGS)
+  {
+    if (details.contains(detail))
+      flags |= flag;
+  }
+  const std::optional<int> id{ItemIdOf(reference)};
+  CVideoDatabase db;
+  if (!id || !db.Open())
+    return;
+
+  CVideoInfoTag tag;
+  bool loaded{false};
+  switch (reference.type)
+  {
+    using enum MEDIA::TYPE;
+    case MOVIE:
+    case EXTRA:
+      loaded = db.GetMovieInfo("", tag, *id, -1, AssetKeyOf(reference).value_or(-1), flags);
+      break;
+    case TV_SHOW:
+      loaded = db.GetTvShowInfo("", tag, *id, nullptr, flags);
+      break;
+    case SEASON:
+      loaded = db.GetSeasonInfo(*id, tag, nullptr, true);
+      break;
+    case EPISODE:
+      loaded = db.GetEpisodeInfo("", tag, *id, flags);
+      break;
+    case MUSIC_VIDEO:
+      loaded = db.GetMusicVideoInfo("", tag, *id, flags);
+      break;
+    default:
+      break;
+  }
+  if (loaded)
+    *item.GetVideoInfoTag() = tag;
 }
 
 std::optional<bool> CDatabaseBackend::HasContent(Content content)
