@@ -19,6 +19,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "interfaces/AnnouncementManager.h"
 #include "log.h"
+#include "media/ItemCapabilities.h"
 #include "media/MediaType.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicFileItemClassify.h"
@@ -66,6 +67,11 @@ std::string CSaveFileState::ProgressTrackingFileOf(const CFileItem& item)
 
 void CSaveFileState::DoWork(CFileItem& item, CBookmark& bookmark, bool updatePlayCount)
 {
+  // An item without progress keeps none, as live TV
+  const bool keepsProgress{MEDIA::Can(item, MEDIA::Capability::PROGRESS)};
+  const bool keepsPosition{MEDIA::Can(item, MEDIA::Capability::RESUME)};
+  updatePlayCount = updatePlayCount && keepsProgress;
+
   const std::string progressTrackingFile{ProgressTrackingFileOf(item)};
   if (!progressTrackingFile.empty())
   {
@@ -123,7 +129,7 @@ void CSaveFileState::DoWork(CFileItem& item, CBookmark& bookmark, bool updatePla
         // Whether a resume point was written, so that the item can move to the file below
         bool resumePointWritten{true};
         // No resume & watched status for livetv
-        if (!item.IsLiveTV())
+        if (!item.IsLiveTV() && keepsProgress)
         {
           if (updatePlayCount)
           {
@@ -181,8 +187,9 @@ void CSaveFileState::DoWork(CFileItem& item, CBookmark& bookmark, bool updatePla
 
           // The item's resume point is that of the file it was played from. A file it moves to
           // below has none of its own yet, and the old file may be deleted with its resume point.
-          if (!item.HasVideoInfoTag() || updateNeeded ||
-              item.GetVideoInfoTag()->GetResumePoint().timeInSeconds != bookmark.timeInSeconds)
+          if (keepsPosition &&
+              (!item.HasVideoInfoTag() || updateNeeded ||
+               item.GetVideoInfoTag()->GetResumePoint().timeInSeconds != bookmark.timeInSeconds))
           {
             videodatabase.BeginTransaction();
             bool success{true};
@@ -326,7 +333,8 @@ void CSaveFileState::DoWork(CFileItem& item, CBookmark& bookmark, bool updatePla
           updated = true;
         }
 
-        if (MUSIC::IsAudioBook(item) && item.GetEndOffset() > 0) // Audio file with chapters
+        if (keepsPosition && MUSIC::IsAudioBook(item) &&
+            item.GetEndOffset() > 0) // Audio file with chapters
         {
           int bookmarkMs;
           if (bookmark.timeInSeconds > 0.0)

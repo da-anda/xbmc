@@ -853,6 +853,23 @@ TEST_F(TestDiscMainTitleSave, AMovieKeepsItsWatchedStateWhenItsMainTitleIsFinish
   EXPECT_GT(tag.m_lastPlayed, lastPlayed);
 }
 
+TEST_F(TestDiscMainTitleSave, AnItemWithoutProgressKeepsNone)
+{
+  const std::string path{URIUtils::AddFileToFolder(URIUtils::GetDirectory(m_image), "Live.ts")};
+  CFileItem item{path, false};
+  item.GetVideoInfoTag()->m_strFileNameAndPath = path;
+  item.SetProperty(ITEM::PROPERTY::CAPABILITIES, "-progress");
+
+  CBookmark bookmark;
+  bookmark.timeInSeconds = 300.0;
+  bookmark.totalTimeInSeconds = 3600.0;
+  CSaveFileState::DoWork(item, bookmark, true);
+
+  CBookmark resume;
+  EXPECT_FALSE(m_db.GetResumeBookMark(path, resume));
+  EXPECT_LE(m_db.GetPlayCount(path), 0);
+}
+
 TEST_F(TestDiscMainTitleSave, AnEpisodeMovesToItsPlaylistLeavingTheOtherOnTheImageTheyShare)
 {
   CVideoInfoTag show;
