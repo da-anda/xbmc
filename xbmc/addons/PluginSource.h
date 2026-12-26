@@ -10,7 +10,9 @@
 
 #include "addons/Addon.h"
 
+#include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 
 namespace ADDON
@@ -49,6 +51,18 @@ public:
     return m_mediaLibraryScanPaths;
   }
 
+  /*!
+   \brief The capabilities the plugin declares for its items, separated by spaces; empty if it
+   declares none, so its items have every capability Kodi offers for them
+   */
+  const std::optional<std::string>& DeclaredCapabilities() const { return m_capabilities; }
+
+  /*!
+   \brief What the installed plugin \p addonId declares, as DeclaredCapabilities(); resolved once
+   per installed version of it
+   */
+  static std::optional<std::string> DeclaredCapabilitiesOf(const std::string& addonId);
+
   static Content Translate(std::string_view content);
   static Content ContentOf(AddonType type);
 
@@ -60,6 +74,7 @@ private:
   void SetProvides(const std::string &content);
   std::set<Content> m_providedContent;
   ContentPathMap m_mediaLibraryScanPaths;
+  std::optional<std::string> m_capabilities;
 };
 
 } /*namespace ADDON*/

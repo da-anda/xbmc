@@ -9,7 +9,10 @@
 #pragma once
 
 #include <optional>
+#include <set>
+#include <string>
 #include <string_view>
+#include <vector>
 
 class CFileItem;
 
@@ -61,6 +64,36 @@ std::optional<Capability> CapabilityFromName(std::string_view name);
  * capability.
  */
 std::optional<Capability> MainOf(Capability capability);
+
+//! \brief The name of \p capability, as skins and add-ons write it in lower case.
+std::string_view NameOf(Capability capability);
+
+/*!
+ * \brief One capability element of an add-on's declaration, with the names of its
+ * sub-capabilities given in its <with> and <without> elements.
+ */
+struct CapabilityDeclaration
+{
+  std::string type;
+  std::vector<std::string> with;
+  std::vector<std::string> without;
+};
+
+/*!
+ * \brief What an add-on declares: each declared capability with its members, except those in
+ * <without>, and the additions in <with>. A name that isn't a main capability, or that names a
+ * sub-capability of another kind or of another capability, is added to \p ignored instead.
+ */
+std::set<Capability> Declared(const std::vector<CapabilityDeclaration>& declarations,
+                              std::vector<std::string>& ignored);
+
+/*!
+ * \brief What is left of \p capabilities after an item's list, such as "progress -markunfinished".
+ * Names without a minus keep only these: a main capability with its sub-capabilities, a
+ * sub-capability with its main capability. Names with a minus remove a capability with its
+ * sub-capabilities. Unknown names are ignored.
+ */
+std::set<Capability> Narrowed(const std::set<Capability>& capabilities, std::string_view list);
 
 /*!
  * \brief Whether \p item supports \p capability for the current profile.

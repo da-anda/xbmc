@@ -4,6 +4,7 @@ set(SOURCES TestAddonBuilder.cpp
             TestAddonInstaller.cpp
             TestAddonVersion.cpp
             TestGetDepsRecursive.cpp
+            TestPluginSource.cpp
             TestRepository.cpp
             TestResource.cpp
             TestScraper.cpp

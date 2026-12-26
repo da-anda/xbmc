@@ -10,6 +10,7 @@
 #include "media/ItemCapabilities.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
+#include "utils/ItemProperties.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoInfoTag.h"
 #include "video/VideoManagerTypes.h"
@@ -338,11 +339,54 @@ TEST_F(TestItemCapabilities, SubCapabilitiesNeedTheirMainCapability)
   EXPECT_FALSE(MainOf(C::PROGRESS).has_value());
 }
 
-TEST_F(TestItemCapabilities, AnAddonItemCanDenyMarkingUnfinished)
+TEST_F(TestItemCapabilities, AnItemNarrowsItsCapabilities)
 {
   CFileItem item{VideoItem("plugin://plugin.video.example/play/1", TYPE::MOVIE, -1)};
-  item.SetProperty("SupportsMarkUnwatched", false);
+  item.SetProperty(KODI::ITEM::PROPERTY::CAPABILITIES, "-markunfinished");
   EXPECT_TRUE(Can(item, C::MARK_FINISHED, true));
   EXPECT_FALSE(Can(item, C::MARK_UNFINISHED, true));
   EXPECT_TRUE(Can(item, C::CLEAR_POSITION, true));
+
+  item.SetProperty(KODI::ITEM::PROPERTY::CAPABILITIES, "-progress");
+  EXPECT_EQ(CapabilitiesOf(item), std::set<Capability>{});
+}
+
+TEST_F(TestItemCapabilities, AnItemKeepsOnlyWhatTheAddonDeclared)
+{
+  CFileItem item{VideoItem("https://example.com/movie.mkv", TYPE::MOVIE, -1)};
+  item.SetProperty(KODI::ITEM::PROPERTY::ADDON_CAPABILITIES, "progress markfinished resume");
+  EXPECT_EQ(CapabilitiesOf(item), (std::set{C::PROGRESS, C::MARK_FINISHED, C::RESUME}));
+
+  // An item's list never adds what the add-on didn't declare
+  item.SetProperty(KODI::ITEM::PROPERTY::CAPABILITIES, "markunfinished resume");
+  EXPECT_EQ(CapabilitiesOf(item), (std::set{C::PROGRESS, C::RESUME}));
+}
+
+TEST_F(TestItemCapabilities, AListKeepsTheNamedAndRemovesTheMinus)
+{
+  const std::set<Capability> progress{C::PROGRESS, C::MARK_FINISHED,  C::MARK_UNFINISHED,
+                                      C::RESUME,   C::CLEAR_POSITION, C::USER_RATING};
+  // A main capability keeps its sub-capabilities, a sub-capability its main capability
+  EXPECT_EQ(
+      Narrowed(progress, "progress"),
+      (std::set{C::PROGRESS, C::MARK_FINISHED, C::MARK_UNFINISHED, C::RESUME, C::CLEAR_POSITION}));
+  EXPECT_EQ(Narrowed(progress, "markfinished"), (std::set{C::PROGRESS, C::MARK_FINISHED}));
+  // The order doesn't matter, and a minus always wins
+  EXPECT_EQ(Narrowed(progress, "-markunfinished progress"),
+            (std::set{C::PROGRESS, C::MARK_FINISHED, C::RESUME, C::CLEAR_POSITION}));
+  EXPECT_EQ(Narrowed(progress, "-progress userrating"), std::set{C::USER_RATING});
+  EXPECT_EQ(Narrowed(progress, "teleport"), progress);
+}
+
+TEST_F(TestItemCapabilities, ADeclarationTakesMembersUnlessWithout)
+{
+  std::vector<std::string> ignored;
+  EXPECT_EQ(Declared({{"progress", {}, {"markunfinished", "clearposition"}}}, ignored),
+            (std::set{C::PROGRESS, C::MARK_FINISHED, C::RESUME}));
+  EXPECT_TRUE(ignored.empty());
+
+  // A sub-capability is no main capability, and <with> names no member
+  EXPECT_EQ(Declared({{"markfinished", {}, {}}, {"userrating", {"markfinished"}, {}}}, ignored),
+            std::set{C::USER_RATING});
+  EXPECT_EQ(ignored, (std::vector<std::string>{"markfinished", "markfinished"}));
 }

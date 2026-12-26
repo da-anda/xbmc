@@ -238,6 +238,19 @@ tag.setCast([xbmc.Actor('a', 'lead'), xbmc.Actor('b')])
 )py"));
 }
 
+TEST_F(TestPythonBindings, ListItemCapabilities)
+{
+  if (!s_pythonUp)
+    GTEST_SKIP() << "python runtime not initialized";
+  ASSERT_TRUE(s_mainImportOk);
+  EXPECT_TRUE(RunPy(R"py(
+import xbmcgui
+li = xbmcgui.ListItem('capabilities', '', '', True)
+li.setCapabilities(['progress', '-markunfinished'])
+assert li.getProperty('capabilities') == 'progress -markunfinished', li.getProperty('capabilities')
+)py"));
+}
+
 // python owns each object in a returned list
 TEST_F(TestPythonBindings, ListElementsAreOwned)
 {

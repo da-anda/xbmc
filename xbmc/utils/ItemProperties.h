@@ -52,10 +52,10 @@ inline constexpr char PLAYLIST_POSITION[] = "playlistposition";
 inline constexpr char DEVICE_PATH[] = "device_path";
 inline constexpr char HIDE_ADD_REMOVE_FAVOURITE[] = "hide_add_remove_favourite";
 inline constexpr char TIMELINE_INDEX[] = "TimelineIndex";
-//! Set to false where the change would be lost, e.g. as the service an item comes from cannot take it
-inline constexpr char SUPPORTS_MARK_WATCHED[] = "SupportsMarkWatched";
-inline constexpr char SUPPORTS_MARK_UNWATCHED[] = "SupportsMarkUnwatched";
-inline constexpr char SUPPORTS_RESET_RESUME_POINT[] = "SupportsResetResumePoint";
+//! The item's own list of the capabilities it keeps or removes, e.g. "progress -markunfinished"
+inline constexpr char CAPABILITIES[] = "capabilities";
+//! The capabilities the add-on that listed the item declares, separated by spaces
+inline constexpr char ADDON_CAPABILITIES[] = "addon_capabilities";
 
 // Smart playlist listings
 //! The library path the listing was queried from

@@ -1007,9 +1007,6 @@ namespace XBMCAddon
       /// | OverrideInfotag | string - "true", "false" - When true will override all info from previous listitem
       /// | ForceResolvePlugin | string - "true", "false" - When true ensures that a plugin will always receive callbacks to resolve paths (useful for playlist cases)
       /// | rtsp_transport | string - "udp", "udp_multicast" or "tcp" - Allow to force the rtsp transport mode for rtsp streams
-      /// | SupportsMarkWatched | string - "true", "false" - When false, Kodi does not offer to mark the listed item watched, e.g. as the add-on cannot pass that on to its service. JSON-RPC and favourites of the item ignore it
-      /// | SupportsMarkUnwatched | string - "true", "false" - When false, Kodi does not offer to mark the listed item unwatched. JSON-RPC and favourites of the item ignore it
-      /// | SupportsResetResumePoint | string - "true", "false" - When false, Kodi does not offer to reset the resume point of the listed item. Marking it watched or unwatched still resets it. JSON-RPC and favourites of the item ignore it
       ///
       ///-----------------------------------------------------------------------
       /// @python_v20 OverrideInfotag property added
@@ -1017,7 +1014,6 @@ namespace XBMCAddon
       /// @python_v20 ForceResolvePlugin property added
       /// @python_v20 rtsp_transport property added
       /// @python_v23 EDLPath property added
-      /// @python_v23 SupportsMarkWatched, SupportsMarkUnwatched and SupportsResetResumePoint properties added
       ///
       /// **Example:**
       /// ~~~~~~~~~~~~~{.py}
@@ -1215,6 +1211,47 @@ namespace XBMCAddon
       setOverlay(...);
 #else
       void setOverlay(int overlay);
+#endif
+
+#ifdef DOXYGEN_SHOULD_USE_THIS
+      ///
+      /// \ingroup python_xbmcgui_listitem
+      /// @brief \python_func{ setCapabilities(capabilities) }
+      /// Narrows what the user can do with this listitem.
+      ///
+      /// @param capabilities list of capability names
+      ///
+      /// The add-on declares the capabilities of its items in the extension
+      /// of its addon.xml; without a declaration, its items have every
+      /// capability Kodi offers for them. The list narrows that for this
+      /// listitem: names without a minus keep only these, names with a minus
+      /// remove a capability. It never adds anything. JSON-RPC and favourites
+      /// of the item ignore it.
+      ///
+      /// | Capability     | Description                                     |
+      /// |---------------:|:------------------------------------------------|
+      /// | progress       | Watched marks and the progress saved after playback, with all of the following
+      /// | markfinished   | Mark the item watched
+      /// | markunfinished | Mark the item unwatched
+      /// | resume         | Resume the item, and save its resume point after playback
+      /// | clearposition  | Reset the item's resume point. Marking it watched or unwatched still resets it
+      ///
+      ///-----------------------------------------------------------------------
+      ///
+      /// **Example:**
+      /// ~~~~~~~~~~~~~{.py}
+      /// ...
+      /// # The service takes items marked watched, but not unwatched
+      /// listitem.setCapabilities(['-markunfinished'])
+      /// ...
+      /// ~~~~~~~~~~~~~
+      ///
+      ///-----------------------------------------------------------------------
+      /// @python_v23 New function added.
+      ///
+      setCapabilities(...);
+#else
+      void setCapabilities(const std::vector<String>& capabilities);
 #endif
 
 #ifdef DOXYGEN_SHOULD_USE_THIS

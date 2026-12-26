@@ -10,16 +10,18 @@
 
 #include "FileItem.h"
 #include "ServiceBroker.h"
+#include "URL.h"
+#include "addons/PluginSource.h"
 #include "media/MediaType.h"
 #include "music/tags/MusicInfoTag.h"
 #include "profiles/ProfileManager.h"
 #include "settings/SettingsComponent.h"
+#include "utils/ItemProperties.h"
 #include "utils/StringUtils.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoFileItemClassify.h"
 #include "video/VideoInfoTag.h"
 #include "video/VideoManagerTypes.h"
-#include "video/VideoUtils.h"
 
 #include <array>
 #include <initializer_list>
@@ -134,12 +136,75 @@ constexpr std::array<std::pair<std::string_view, Capability>, 18> NAMES{{
     {"scannewcontent", Capability::SCAN_NEW_CONTENT},
 }};
 
-constexpr std::array<std::pair<Capability, Capability>, 4> SUB_CAPABILITIES{{
-    {Capability::MARK_FINISHED, Capability::PROGRESS},
-    {Capability::MARK_UNFINISHED, Capability::PROGRESS},
-    {Capability::RESUME, Capability::PROGRESS},
-    {Capability::CLEAR_POSITION, Capability::PROGRESS},
+struct SubCapability
+{
+  Capability sub;
+  Capability main;
+  //! A member comes with its main capability; an addition has to be added
+  bool member;
+};
+
+constexpr std::array<SubCapability, 4> SUB_CAPABILITIES{{
+    {Capability::MARK_FINISHED, Capability::PROGRESS, true},
+    {Capability::MARK_UNFINISHED, Capability::PROGRESS, true},
+    {Capability::RESUME, Capability::PROGRESS, true},
+    {Capability::CLEAR_POSITION, Capability::PROGRESS, true},
 }};
+
+const SubCapability* SubCapabilityOf(Capability capability)
+{
+  for (const SubCapability& sub : SUB_CAPABILITIES)
+  {
+    if (sub.sub == capability)
+      return &sub;
+  }
+  return nullptr;
+}
+
+std::set<Capability> NamedIn(std::string_view names)
+{
+  std::set<Capability> capabilities;
+  for (const std::string& name : StringUtils::Split(std::string{names}, ' '))
+  {
+    if (const std::optional<Capability> capability{CapabilityFromName(name)})
+      capabilities.insert(*capability);
+  }
+  return capabilities;
+}
+
+//! What the plugin declares that \p item, rebuilt from its path such as a favourite, comes from
+std::optional<std::string> DeclaredByPath(const CFileItem& item)
+{
+  if (!item.IsPlugin())
+    return {};
+  // A refreshed library item's path is its file, which may be a plugin path
+  if (item.HasVideoInfoTag() && item.GetVideoInfoTag()->m_iDbId > 0 &&
+      item.GetPath() == item.GetVideoInfoTag()->m_strFileNameAndPath)
+    return {};
+  return ADDON::CPluginSource::DeclaredCapabilitiesOf(CURL{item.GetPath()}.GetHostName());
+}
+
+//! What the add-on that listed \p item declared, narrowed by the item's own list
+bool Allowed(const CFileItem& item, Capability capability)
+{
+  const std::optional<std::string> declared{
+      item.HasProperty(ITEM::PROPERTY::ADDON_CAPABILITIES)
+          ? item.GetProperty(ITEM::PROPERTY::ADDON_CAPABILITIES).asString()
+          : DeclaredByPath(item)};
+  if (!declared && !item.HasProperty(ITEM::PROPERTY::CAPABILITIES))
+    return true;
+
+  std::set<Capability> capabilities;
+  if (declared)
+    capabilities = NamedIn(*declared);
+  else
+  {
+    for (const auto& [_, each] : NAMES)
+      capabilities.insert(each);
+  }
+  return Narrowed(capabilities, item.GetProperty(ITEM::PROPERTY::CAPABILITIES).asString())
+      .contains(capability);
+}
 } // namespace
 
 std::optional<Capability> CapabilityFromName(std::string_view name)
@@ -154,12 +219,101 @@ std::optional<Capability> CapabilityFromName(std::string_view name)
 
 std::optional<Capability> MainOf(Capability capability)
 {
-  for (const auto& [sub, main] : SUB_CAPABILITIES)
+  if (const SubCapability* sub{SubCapabilityOf(capability)})
+    return sub->main;
+  return {};
+}
+
+std::string_view NameOf(Capability capability)
+{
+  for (const auto& [name, each] : NAMES)
   {
-    if (sub == capability)
-      return main;
+    if (each == capability)
+      return name;
   }
   return {};
+}
+
+std::set<Capability> Declared(const std::vector<CapabilityDeclaration>& declarations,
+                              std::vector<std::string>& ignored)
+{
+  std::set<Capability> declared;
+  for (const CapabilityDeclaration& declaration : declarations)
+  {
+    const std::optional<Capability> main{CapabilityFromName(declaration.type)};
+    if (!main || MainOf(*main))
+    {
+      ignored.push_back(declaration.type);
+      continue;
+    }
+    declared.insert(*main);
+
+    // The sub-capabilities named in <with> (additions) or <without> (members) of this one
+    const auto named{[&](const std::vector<std::string>& names, bool members)
+                     {
+                       std::set<Capability> subs;
+                       for (const std::string& name : names)
+                       {
+                         const std::optional<Capability> capability{CapabilityFromName(name)};
+                         const SubCapability* sub{capability ? SubCapabilityOf(*capability)
+                                                             : nullptr};
+                         if (sub && sub->main == *main && sub->member == members)
+                           subs.insert(sub->sub);
+                         else
+                           ignored.push_back(name);
+                       }
+                       return subs;
+                     }};
+    const std::set<Capability> with{named(declaration.with, false)};
+    const std::set<Capability> without{named(declaration.without, true)};
+
+    for (const SubCapability& sub : SUB_CAPABILITIES)
+    {
+      if (sub.main == *main && (sub.member ? !without.contains(sub.sub) : with.contains(sub.sub)))
+        declared.insert(sub.sub);
+    }
+  }
+  return declared;
+}
+
+std::set<Capability> Narrowed(const std::set<Capability>& capabilities, std::string_view list)
+{
+  std::set<Capability> kept;
+  std::set<Capability> removed;
+  bool keepOnlyNamed{false};
+  for (std::string name : StringUtils::Split(std::string{list}, ' '))
+  {
+    const bool remove{name.starts_with('-')};
+    if (remove)
+      name.erase(0, 1);
+    const std::optional<Capability> capability{CapabilityFromName(name)};
+    if (!capability)
+      continue;
+    if (remove)
+    {
+      removed.insert(*capability);
+      continue;
+    }
+    keepOnlyNamed = true;
+    kept.insert(*capability);
+    if (const std::optional<Capability> main{MainOf(*capability)})
+      kept.insert(*main);
+    for (const SubCapability& sub : SUB_CAPABILITIES)
+    {
+      if (sub.main == *capability)
+        kept.insert(sub.sub);
+    }
+  }
+
+  std::set<Capability> result;
+  for (const Capability capability : capabilities)
+  {
+    const std::optional<Capability> main{MainOf(capability)};
+    if ((!keepOnlyNamed || kept.contains(capability)) && !removed.contains(capability) &&
+        !(main && removed.contains(*main)))
+      result.insert(capability);
+  }
+  return result;
 }
 
 bool Can(const CFileItem& item, Capability capability)
@@ -182,18 +336,20 @@ bool Can(const CFileItem& item, Capability capability, bool userCanWrite)
       main && !Can(item, *main, userCanWrite))
     return false;
 
+  if (!Allowed(item, capability))
+    return false;
+
   switch (capability)
   {
     case Capability::PROGRESS:
       return !item.IsDeleted() && !(item.IsFolder() && item.IsPlugin());
     case Capability::MARK_FINISHED:
-      return VIDEO::UTILS::CanMarkWatched(item, true);
     case Capability::MARK_UNFINISHED:
-      return VIDEO::UTILS::CanMarkWatched(item, false);
+      return true;
     case Capability::RESUME:
       return !item.IsDeleted() && !item.IsFolder();
     case Capability::CLEAR_POSITION:
-      return VIDEO::UTILS::CanResetResumePoint(item);
+      return true;
     default:
       break;
   }

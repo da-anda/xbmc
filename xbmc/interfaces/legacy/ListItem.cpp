@@ -19,6 +19,7 @@
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/ArtTypes.h"
+#include "utils/ItemProperties.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
@@ -907,6 +908,12 @@ namespace XBMCAddon
         item->SetProperty(StringUtils::Format("contextmenulabel({})", i), tuple.first());
         item->SetProperty(StringUtils::Format("contextmenuaction({})", i), tuple.second());
       }
+    }
+
+    void ListItem::setCapabilities(const std::vector<String>& capabilities)
+    {
+      XBMCAddonUtils::GuiLock lock(languageHook, m_offscreen);
+      item->SetProperty(KODI::ITEM::PROPERTY::CAPABILITIES, StringUtils::Join(capabilities, " "));
     }
 
     void ListItem::setSubtitles(const std::vector<String>& paths)

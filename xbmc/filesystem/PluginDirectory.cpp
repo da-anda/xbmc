@@ -23,6 +23,7 @@
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/ArtTypes.h"
+#include "utils/ItemProperties.h"
 #include "utils/URIUtils.h"
 #include "utils/log.h"
 #include "video/VideoInfoTag.h"
@@ -175,6 +176,17 @@ bool CPluginDirectory::GetPluginResult(const std::string& strPath, CFileItem &re
   return success;
 }
 
+namespace
+{
+//! Lets \p item know what the plugin listing it declares, whatever its path
+void SetDeclaredCapabilities(const ADDON::AddonPtr& addon, CFileItem& item)
+{
+  const auto plugin{std::dynamic_pointer_cast<const ADDON::CPluginSource>(addon)};
+  if (plugin && plugin->DeclaredCapabilities())
+    item.SetProperty(KODI::ITEM::PROPERTY::ADDON_CAPABILITIES, *plugin->DeclaredCapabilities());
+}
+} // namespace
+
 bool CPluginDirectory::AddItem(int handle, const CFileItem *item, int totalItems)
 {
   std::unique_lock lock(GetScriptsLock());
@@ -183,6 +195,7 @@ bool CPluginDirectory::AddItem(int handle, const CFileItem *item, int totalItems
     return false;
 
   CFileItemPtr pItem(new CFileItem(*item));
+  SetDeclaredCapabilities(dir->GetAddon(), *pItem);
   dir->m_listItems->Add(pItem);
   dir->m_totalItems = totalItems;
 
@@ -198,6 +211,8 @@ bool CPluginDirectory::AddItems(int handle, const CFileItemList *items, int tota
 
   CFileItemList pItemList;
   pItemList.Copy(*items);
+  for (const auto& item : pItemList)
+    SetDeclaredCapabilities(dir->GetAddon(), *item);
   dir->m_listItems->Append(pItemList);
   dir->m_totalItems = totalItems;
 
