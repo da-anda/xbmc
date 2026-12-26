@@ -70,9 +70,13 @@ bool CanVideo(const CFileItem& item, Capability capability)
                           ((type == TYPE::NONE || (IsMedia(type) && type != TYPE::VIDEO_VERSION)) &&
                            CVideoDatabase::HasFolderScraper(item)));
     case Capability::DELETE:
-      return inLibrary && !isAsset &&
-             IsOneOf(type, {TYPE::MOVIE, TYPE::TV_SHOW, TYPE::EPISODE, TYPE::MUSIC_VIDEO,
-                            TYPE::VIDEO_COLLECTION, TYPE::TAG});
+      // A version other than the default one, or an extra, is removed from its movie
+      if (isAsset)
+        return inLibrary && !tag.IsDefaultVideoVersion() &&
+               (tag.GetAssetInfo().GetType() == VideoAssetType::VERSION ||
+                tag.GetAssetInfo().GetType() == VideoAssetType::EXTRA);
+      return inLibrary && IsOneOf(type, {TYPE::MOVIE, TYPE::TV_SHOW, TYPE::EPISODE,
+                                         TYPE::MUSIC_VIDEO, TYPE::VIDEO_COLLECTION, TYPE::TAG});
     case Capability::MANAGE_SETS:
       return inLibrary && ((type == TYPE::MOVIE && !isAsset) ||
                            (type == TYPE::VIDEO_COLLECTION && item.IsFolder()));

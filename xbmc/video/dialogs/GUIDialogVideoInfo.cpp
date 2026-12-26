@@ -23,8 +23,6 @@
 #include "dialogs/GUIDialogYesNo.h"
 #include "dialogs/ImageChoices.h"
 #include "filesystem/Directory.h"
-#include "filesystem/VideoDatabaseDirectory.h"
-#include "filesystem/VideoDatabaseDirectory/QueryParams.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIImage.h"
 #include "guilib/GUIKeyboardFactory.h"
@@ -81,7 +79,6 @@
 #include <string_view>
 #include <unordered_map>
 
-using namespace XFILE::VIDEODATABASEDIRECTORY;
 using namespace XFILE;
 using namespace KODI;
 using namespace KODI::MESSAGING;
@@ -1279,28 +1276,10 @@ bool DeleteVideoAssetFromDatabase(const CFileItem& item, bool unavailable)
 }
 } // namespace
 
-bool CGUIDialogVideoInfo::CanDeleteVideoItem(const std::shared_ptr<CFileItem>& item)
-{
-  if (item == nullptr || !item->HasVideoInfoTag())
-    return false;
-
-  if (item->GetVideoInfoTag()->GetMediaType() == MEDIA::TYPE::TAG)
-    return true;
-
-  CQueryParams params;
-  CVideoDatabaseDirectory::GetQueryParams(item->GetPath(), params);
-
-  return params.GetMovieId() != -1 || params.GetEpisodeId() != -1 || params.GetMVideoId() != -1 ||
-         params.GetSetId() != -1 || params.GetVideoVersionId() != -1 ||
-         (params.GetTvShowId() != -1 && params.GetSeason() <= -1 &&
-          !CVideoDatabaseDirectory::IsAllItem(item->GetPath()));
-}
-
 bool CGUIDialogVideoInfo::DeleteVideoItemFromDatabase(const std::shared_ptr<CFileItem>& item,
                                                       bool unavailable /* = false */)
 {
-  if (item == nullptr || !item->HasVideoInfoTag() ||
-      !CanDeleteVideoItem(item))
+  if (item == nullptr || !item->HasVideoInfoTag() || !MEDIA::Can(*item, MEDIA::Capability::DELETE))
     return false;
 
   // dont allow update while scanning

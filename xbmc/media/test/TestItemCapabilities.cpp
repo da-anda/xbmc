@@ -127,6 +127,22 @@ TEST_F(TestItemCapabilities, MovieVersionFile)
                 C::USER_RATING, C::CHOOSE_ART, C::VARIANTS, C::MANAGE_VARIANTS, C::MANAGE_EXTRAS}));
 }
 
+TEST_F(TestItemCapabilities, AVersionOrAnExtraIsRemovedFromItsMovie)
+{
+  CFileItem version{VideoItem("videodb://movies/titles/1?videoversionid=2", TYPE::MOVIE, 1)};
+  version.GetVideoInfoTag()->GetAssetInfo().SetType(VideoAssetType::VERSION);
+  EXPECT_TRUE(Can(version, C::DELETE, true));
+
+  // Removing the default version would remove the movie
+  version.GetVideoInfoTag()->SetIsDefaultVideoVersion(true);
+  EXPECT_FALSE(Can(version, C::DELETE, true));
+
+  CFileItem extra{VideoItem("videodb://movies/titles/1?assetType=2", TYPE::MOVIE, 1)};
+  extra.GetVideoInfoTag()->GetAssetInfo().SetType(VideoAssetType::EXTRA);
+  EXPECT_TRUE(Can(extra, C::DELETE, true));
+  EXPECT_FALSE(Can(extra, C::DELETE, false));
+}
+
 TEST_F(TestItemCapabilities, ExtraIsNotListedForItsExtras)
 {
   CFileItem item{VideoItem("videodb://movies/titles/1?assetType=2", TYPE::MOVIE, 1)};
