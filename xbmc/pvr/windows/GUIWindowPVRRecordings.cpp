@@ -34,6 +34,7 @@
 #include "utils/ItemProperties.h"
 #include "utils/URIUtils.h"
 #include "video/VideoLibraryQueue.h"
+#include "video/guilib/VideoGUIUtils.h"
 #include "video/guilib/VideoPlayActionProcessor.h"
 #include "video/guilib/VideoSelectActionProcessor.h"
 #include "video/windows/GUIWindowVideoBase.h"
@@ -324,13 +325,23 @@ bool CGUIWindowPVRRecordingsBase::OnMessage(CGUIMessage& message)
 
               if (!item->IsParentFolder() && message.GetParam1() == ACTION_PLAYER_PLAY)
               {
-                KODI::VIDEO::GUILIB::CVideoPlayActionProcessor proc{item};
-                bReturn = proc.ProcessDefaultAction();
+                if (KODI::VIDEO::UTILS::IsItemPlayable(*item))
+                {
+                  KODI::VIDEO::GUILIB::CVideoPlayActionProcessor proc{item};
+                  proc.ProcessDefaultAction();
+                }
+                bReturn = true;
               }
               else if (item->IsFolder())
               {
                 // recording folders and ".." folders in subfolders are handled by base class.
                 bReturn = false;
+              }
+              else if (!KODI::VIDEO::UTILS::IsItemPlayable(*item))
+              {
+                // e.g. a deleted recording, which the menus offer to undelete or delete
+                OnPopupMenu(iItem);
+                bReturn = true;
               }
               else
               {
