@@ -46,10 +46,10 @@ public:
   void AddItemFoldersToFileBrowserSources(std::vector<CMediaSource>& sources) const;
 
   /*!
-   * \brief Stores a chosen image in the background; empty removes the art. The art of the playing
-   * song and of the music playlist follows.
+   * \brief Stores a chosen image; empty removes the art.
+   * \return false if storing failed
    */
-  void PersistArt(const std::string& art) const;
+  bool PersistArt(const std::string& art) const;
 
 private:
   struct ArtistPaths
@@ -60,7 +60,8 @@ private:
     std::string oldPath;
   };
   ArtistPaths GetArtistPaths() const;
-  std::string GetAlbumPath() const;
+  //! The folder of an album, when it has one of its own
+  static std::string GetAlbumPath(int idAlbum);
 
   void AddArtistOrAlbumChoices(CFileItemList& choices) const;
   void AddSongChoices(CFileItemList& choices) const;

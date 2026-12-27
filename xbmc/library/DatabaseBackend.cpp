@@ -11,8 +11,10 @@
 #include "DbUrl.h"
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "MediaSource.h"
 #include "ServiceBroker.h"
 #include "Util.h"
+#include "filesystem/Directory.h"
 #include "interfaces/AnnouncementEvents.h"
 #include "interfaces/AnnouncementManager.h"
 #include "library/LibraryChanges.h"
@@ -30,6 +32,7 @@
 #include "music/MusicDatabase.h"
 #include "music/MusicDbPaths.h"
 #include "music/MusicFileItemClassify.h"
+#include "music/MusicItemArtworkHandler.h"
 #include "music/MusicLibraryQueue.h"
 #include "music/MusicThumbLoader.h"
 #include "music/Song.h"
@@ -37,7 +40,10 @@
 #include "network/NetworkFileItemClassify.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
+#include "utils/ArtTypes.h"
 #include "utils/DatabaseUtils.h"
+#include "utils/DefaultArt.h"
+#include "utils/FileExtensionProvider.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
 #include "video/VideoDatabase.h"
@@ -585,16 +591,22 @@ bool CDatabaseBackend::UpdateItem(const MEDIA::ItemReference& reference, const I
   const MEDIA::MediaType type{AssetKeyOf(reference) ? MEDIA::MediaType{MEDIA::TYPE::MOVIE}
                                                     : reference.type};
   const std::optional<int> id{ItemIdOf(reference)};
-  if (!id || !Keeps(reference.type) || !changes.art.empty())
+  if (!id || !Keeps(reference.type))
     return false;
   // Only videos have titles to edit, and a scan may write them meanwhile
   if ((changes.title || changes.sortTitle) &&
       (m_database != Database::VIDEO || CVideoLibraryQueue::GetInstance().IsScanningLibrary()))
     return false;
+  // No art changes during a scan, since the scan writes art itself
+  if (!changes.art.empty() &&
+      (m_database != Database::MUSIC || CMusicLibraryQueue::GetInstance().IsScanningLibrary()))
+    return false;
 
   if (changes.HasPlayState() && !StorePlayState(reference, changes))
     return false;
   if (changes.userRating && !StoreUserRating(type, *id, *changes.userRating))
+    return false;
+  if (!changes.art.empty() && !StoreArt(reference, changes.art))
     return false;
   if (changes.title)
   {
@@ -610,6 +622,77 @@ bool CDatabaseBackend::UpdateItem(const MEDIA::ItemReference& reference, const I
     if (content == VideoDbContentType::UNKNOWN ||
         !VIDEO::LIBRARY::UpdateVideoSortTitle(*id, *changes.sortTitle, content))
       return false;
+  }
+  return true;
+}
+
+bool CDatabaseBackend::StoreArt(const MEDIA::ItemReference& reference,
+                                const std::map<std::string, ItemChanges::Art, std::less<>>& art)
+{
+  const std::shared_ptr<CFileItem> item{GetItem(reference, {})};
+  if (!item)
+    return false;
+  // An image file the user browsed to is stored by its path, like any other image
+  for (const auto& [artType, chosen] : art)
+  {
+    if (!MUSIC::CMusicItemArtworkHandler(*item, artType).PersistArt(chosen.image))
+      return false;
+  }
+  return true;
+}
+
+std::vector<std::string> CDatabaseBackend::GetArtTypes(const MEDIA::ItemReference& reference)
+{
+  if (m_database != Database::MUSIC)
+    return {};
+  const std::shared_ptr<CFileItem> item{GetItem(reference, {})};
+  return item ? MUSIC::CMusicItemArtworkHandler::GetArtTypes(*item->GetMusicInfoTag())
+              : std::vector<std::string>{};
+}
+
+ArtOptions CDatabaseBackend::GetArtOptions(const MEDIA::ItemReference& reference,
+                                           const std::string& artType) const
+{
+  return {.upload = true, .addArtType = true, .mirror = artType == ART::TYPE::FANART};
+}
+
+bool CDatabaseBackend::GetArtChoices(const MEDIA::ItemReference& reference,
+                                     const std::string& artType,
+                                     const std::string& folder,
+                                     CFileItemList& choices)
+{
+  if (!folder.empty())
+  {
+    // Browsing one of the item's folders: list its pictures and subfolders
+    CFileItemList found;
+    if (!XFILE::CDirectory::GetDirectory(
+            folder, found, CServiceBroker::GetFileExtensionProvider().GetPictureExtensions(),
+            XFILE::DIR_FLAG_NO_FILE_DIRS | XFILE::DIR_FLAG_NO_FILE_INFO))
+      return false;
+    for (const auto& entry : found)
+    {
+      if (!entry->IsFolder())
+        entry->SetArt(ART::TYPE::THUMB, entry->GetPath());
+    }
+    choices.Append(found);
+    return true;
+  }
+
+  if (m_database != Database::MUSIC)
+    return false;
+  const std::shared_ptr<CFileItem> item{GetItem(reference, {Detail::ART})};
+  if (!item)
+    return false;
+  const MUSIC::CMusicItemArtworkHandler handler{*item, artType};
+  handler.GetChoices(choices);
+  std::vector<CMediaSource> folders;
+  handler.AddItemFoldersToFileBrowserSources(folders);
+  for (const CMediaSource& source : folders)
+  {
+    const auto choice{std::make_shared<CFileItem>(source.strPath, true)};
+    choice->SetLabel(source.strName);
+    choice->SetArt(ART::TYPE::ICON, ART::DEFAULT::FOLDER);
+    choices.Add(choice);
   }
   return true;
 }

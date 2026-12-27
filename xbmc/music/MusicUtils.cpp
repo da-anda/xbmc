@@ -35,7 +35,6 @@
 #include "music/MusicDatabase.h"
 #include "music/MusicDbUrl.h"
 #include "music/MusicFileItemClassify.h"
-#include "music/MusicItemArtworkHandler.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/NetworkFileItemClassify.h"
 #include "playlists/PlayList.h"
@@ -70,149 +69,19 @@ using KODI::MEDIA::MediaSection;
 
 namespace MUSIC_UTILS
 {
-class CSetArtJob : public CJob
-{
-  CFileItemPtr pItem;
-  std::string m_artType;
-  std::string m_newArt;
-
-public:
-  CSetArtJob(const CFileItemPtr& item, const std::string& type, const std::string& newArt)
-    : pItem(item), m_artType(type), m_newArt(newArt)
-  {
-  }
-
-  ~CSetArtJob(void) override = default;
-
-  bool HasSongExtraArtChanged(const CFileItemPtr& pSongItem,
-                              MEDIA::TYPE type,
-                              const int itemID,
-                              const CMusicDatabase& db)
-  {
-    if (!pSongItem->HasMusicInfoTag())
-      return false;
-    int idSong = pSongItem->GetMusicInfoTag()->GetDatabaseId();
-    if (idSong <= 0)
-      return false;
-    bool result = false;
-    if (type == MEDIA::TYPE::ALBUM)
-      // Update art when song is from album
-      result = (itemID == pSongItem->GetMusicInfoTag()->GetAlbumId());
-    else if (type == MEDIA::TYPE::ARTIST)
-    {
-      // Update art when artist is song or album artist of the song
-      if (pSongItem->HasProperty("artistid"))
-      {
-        // Check artistid property when we have it
-        for (CVariant::const_iterator_array varid =
-                 pSongItem->GetProperty("artistid").begin_array();
-             varid != pSongItem->GetProperty("artistid").end_array(); ++varid)
-        {
-          int idArtist = static_cast<int>(varid->asInteger());
-          result = (itemID == idArtist);
-          if (result)
-            break;
-        }
-      }
-      else
-      { // Check song artists in database
-        result = db.IsSongArtist(idSong, itemID);
-      }
-      if (!result)
-      {
-        // Check song album artists
-        result = db.IsSongAlbumArtist(idSong, itemID);
-      }
-    }
-    return result;
-  }
-
-  // Asynchronously update song, album or artist art in library
-  // and trigger update to album & artist art of the currently playing song
-  // and songs queued in the current playlist
-  bool DoWork(void) override
-  {
-    int itemID = pItem->GetMusicInfoTag()->GetDatabaseId();
-    if (itemID <= 0)
-      return false;
-    const std::string& type = pItem->GetMusicInfoTag()->GetType();
-    const MEDIA::TYPE mediaType = pItem->GetMusicInfoTag()->GetMediaType();
-    CMusicDatabase db;
-    if (!db.Open())
-      return false;
-    if (!m_newArt.empty())
-      db.SetArtForItem(itemID, type, m_artType, m_newArt);
-    else
-      db.RemoveArtForItem(itemID, type, m_artType);
-    // Artwork changed so set datemodified field for artist, album or song
-    db.SetItemUpdated(itemID, mediaType);
-
-    /* Update the art of the songs of the current music playlist.
-      Song thumb is often a fallback from the album and fanart is from the artist(s).
-      Clear the art if it is a song from the album or by the artist
-      (as song or album artist) that has modified artwork. The new artwork gets
-      loaded when the playlist is shown.
-      */
-    bool clearcache(false);
-    const PLAYLIST::CPlayList& playlist =
-        CServiceBroker::GetPlaylistPlayer().GetPlaylist(PLAYLIST::Id::TYPE_MUSIC);
-
-    for (int i = 0; i < playlist.size(); ++i)
-    {
-      CFileItemPtr songitem = playlist[i];
-      if (HasSongExtraArtChanged(songitem, mediaType, itemID, db))
-      {
-        songitem->ClearArt(); // Art gets reloaded when the current playlist is shown
-        clearcache = true;
-      }
-    }
-    if (clearcache)
-    {
-      // Clear the music playlist from cache
-      CFileItemList items("playlistmusic://");
-      items.RemoveDiscCache(WINDOW_MUSIC_PLAYLIST);
-    }
-
-    // Similarly update the art of the currently playing song so it shows on OSD
-    const auto& components = CServiceBroker::GetAppComponents();
-    const auto appPlayer = components.GetComponent<CApplicationPlayer>();
-    if (appPlayer->IsPlayingAudio() && g_application.CurrentFileItem().HasMusicInfoTag())
-    {
-      CFileItemPtr songitem = std::make_shared<CFileItem>(g_application.CurrentFileItem());
-      if (HasSongExtraArtChanged(songitem, mediaType, itemID, db))
-        g_application.UpdateCurrentPlayArt();
-    }
-
-    db.Close();
-    return true;
-  }
-};
-
-void UpdateArtJob(const std::shared_ptr<CFileItem>& pItem,
-                  const std::string& strType,
-                  const std::string& strArt)
-{
-  // Asynchronously update that type of art in the database
-  CSetArtJob* job = new CSetArtJob(pItem, strType, strArt);
-  CServiceBroker::GetJobManager()->AddJob(job, nullptr);
-}
-
 bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist)
 {
-  const CMusicInfoTag& tag = *musicitem.GetMusicInfoTag();
-  // The backend of an item names the art types it keeps for it
-  const bool isBackendItem{LIBRARIES::CLibraryManager::IsBackendItem(musicitem)};
-  if (!isBackendItem && (tag.GetDatabaseId() < 1 || tag.GetType().empty()))
+  // The item's library decides which art types it has
+  if (!LIBRARIES::CLibraryManager::IsLibraryItem(musicitem))
     return false;
-  const MEDIA::TYPE type = tag.GetMediaType();
+  const MEDIA::TYPE type = musicitem.GetMusicInfoTag()->GetMediaType();
   if (type != MEDIA::TYPE::ARTIST && type != MEDIA::TYPE::ALBUM && type != MEDIA::TYPE::SONG)
     return false;
 
   artlist.Clear();
 
   const std::vector<std::string> artTypes{
-      isBackendItem ? CServiceBroker::GetLibraryManager().GetArtTypes(musicitem)
-                    : MUSIC::CMusicItemArtworkHandler::GetArtTypes(tag)};
+      CServiceBroker::GetLibraryManager().GetArtTypes(musicitem)};
 
   for (const auto& type : artTypes)
   {

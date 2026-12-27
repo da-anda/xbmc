@@ -12,6 +12,7 @@
 #include "XBDateTime.h"
 #include "filesystem/Directory.h"
 #include "filesystem/MediaDirectory.h"
+#include "filesystem/SpecialProtocol.h"
 #include "interfaces/AnnouncementEvents.h"
 #include "library/DatabaseBackend.h"
 #include "library/LibraryChanges.h"
@@ -24,6 +25,7 @@
 #include "media/LibraryItemSource.h"
 #include "media/LibraryQuery.h"
 #include "music/Artist.h"
+#include "music/MusicDatabase.h"
 #include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
 #include "test/TestLibrary.h"
@@ -34,6 +36,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <fstream>
 #include <memory>
 #include <variant>
 #include <vector>
@@ -485,6 +488,56 @@ TEST(TestDatabaseBackend, GivesTheArtOfItsItemsAskedFor)
   const auto song{music.GetItem({"database/music", SONG, std::to_string(idSong)}, {Detail::ART})};
   ASSERT_TRUE(song);
   EXPECT_EQ("/cover.jpg", song->GetArt(ART::TYPE::THUMB));
+}
+
+TEST(TestDatabaseBackend, OffersAndStoresTheArtOfLocalMusic)
+{
+  CTestLibrary library{"TestDatabaseBackendMusicArt"};
+  library.AddSong("Song", "Album", "Artist");
+  CMusicDatabase& db{library.Music()};
+  ASSERT_TRUE(db.ExecuteQuery("UPDATE album SET strImage = "
+                              "'<thumb aspect=\"thumb\">http://example.com/cover.jpg</thumb>'"));
+  const std::string idAlbum{db.GetSingleValue("SELECT idAlbum FROM album")};
+  const MEDIA::ItemReference album{"database/music", ALBUM, idAlbum};
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  EXPECT_TRUE(music.GetArtOptions(album, ART::TYPE::FANART).mirror);
+  EXPECT_FALSE(music.GetArtOptions(album, ART::TYPE::THUMB).mirror);
+
+  CFileItemList choices;
+  ASSERT_TRUE(music.GetArtChoices(album, ART::TYPE::THUMB, "", choices));
+  ASSERT_EQ(1, choices.Size());
+  EXPECT_EQ("http://example.com/cover.jpg", choices[0]->GetPath());
+
+  ItemChanges changes;
+  changes.art.emplace(ART::TYPE::THUMB, ItemChanges::Art{"http://example.com/cover.jpg", false});
+  ASSERT_TRUE(music.UpdateItem(album, changes));
+  EXPECT_EQ("http://example.com/cover.jpg",
+            db.GetArtForItem(std::stoi(idAlbum), ALBUM, ART::TYPE::THUMB));
+
+  changes.art[ART::TYPE::THUMB] = {};
+  ASSERT_TRUE(music.UpdateItem(album, changes));
+  EXPECT_EQ("", db.GetArtForItem(std::stoi(idAlbum), ALBUM, ART::TYPE::THUMB));
+}
+
+TEST(TestDatabaseBackend, ListsThePicturesAndFoldersInAnArtFolder)
+{
+  const std::string root{CSpecialProtocol::TranslatePath("special://temp/TestDatabaseBackendArt/")};
+  XFILE::CDirectory::Create(root);
+  XFILE::CDirectory::Create(root + "more/");
+  std::ofstream(root + "cover.jpg") << "jpg";
+  std::ofstream(root + "notes.txt") << "txt";
+
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  CFileItemList choices;
+  ASSERT_TRUE(music.GetArtChoices({"database/music", ALBUM, "1"}, ART::TYPE::THUMB, root, choices));
+  XFILE::CDirectory::RemoveRecursive(root);
+
+  ASSERT_EQ(2, choices.Size());
+  const auto picture{std::ranges::find_if(choices, [](const auto& c) { return !c->IsFolder(); })};
+  ASSERT_NE(choices.end(), picture);
+  EXPECT_EQ(root + "cover.jpg", (*picture)->GetPath());
+  EXPECT_EQ(root + "cover.jpg", (*picture)->GetArt(ART::TYPE::THUMB));
 }
 
 TEST(TestDatabaseBackend, NamesItsItemsWithTheItemsHoldingThem)

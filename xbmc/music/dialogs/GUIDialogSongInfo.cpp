@@ -14,35 +14,26 @@
 #include "Util.h"
 #include "dialogs/ArtChooser.h"
 #include "dialogs/GUIDialogBusy.h"
-#include "dialogs/GUIDialogFileBrowser.h"
-#include "dialogs/ImageChoices.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
-#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
-#include "library/DatabaseBackend.h"
 #include "library/LibraryCredits.h"
 #include "library/LibraryManager.h"
 #include "library/LibraryNode.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
-#include "music/MusicDatabase.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/MusicInfoLoader.h"
-#include "music/MusicItemArtworkHandler.h"
 #include "music/MusicThumbLoader.h"
 #include "music/MusicUtils.h"
 #include "music/tags/MusicInfoTag.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
-#include "settings/MediaSourceSettings.h"
-#include "storage/MediaManager.h"
 #include "utils/ArtTypes.h"
 #include "utils/ArtUtils.h"
 #include "utils/Artwork.h"
-#include "utils/DefaultArt.h"
 #include "utils/LibraryItemUpdateJob.h"
 #include "utils/StringUtils.h"
 
@@ -50,7 +41,6 @@
 #include <string_view>
 
 using namespace KODI;
-using KODI::MEDIA::MediaSection;
 
 #define CONTROL_BTN_REFRESH       6
 #define CONTROL_USERRATING        7
@@ -135,21 +125,6 @@ public:
       MUSIC_INFO::CMusicInfoLoader::LoadAdditionalTagInfo(m_song.get());
     dialog->SetAlbum(album);
     dialog->SetPeople(people);
-    if (dialog->IsCancelled())
-      return false;
-
-    // The album folder to browse for art; the local databases give no art yet
-    if (album && reference->IsLocal())
-    {
-      std::string albumpath;
-      CMusicDatabase db;
-      const std::optional<MEDIA::ItemReference> albumReference{MEDIA::ReferenceOf(*album)};
-      if (const std::optional<int> id{
-              albumReference ? LIBRARIES::CDatabaseBackend::IdOf(*albumReference) : std::nullopt};
-          id && db.Open())
-        db.GetAlbumPath(*id, albumpath);
-      m_song->SetProperty("album_path", albumpath);
-    }
     if (dialog->IsCancelled())
       return false;
 
@@ -390,126 +365,27 @@ std::string CGUIDialogSongInfo::GetContent()
   return "songs";
 }
 
-/*
-  Allow user to choose artwork for the song
-  For each type of art the options are:
-  1.  Current art
-  2.  Local art (thumb found by filename)
-  3.  Embedded art (@todo)
-  4.  None
-  Note that songs are not scraped, hence there is no list of urls for possible remote art
-*/
+// Allow user to choose artwork for the song
 void CGUIDialogSongInfo::OnGetArt()
 {
-  const bool isBackendItem{KODI::LIBRARIES::CLibraryManager::IsBackendItem(*m_song)};
   std::string type = MUSIC_UTILS::ShowSelectArtTypeDialog(
-      m_artTypeList,
-      !isBackendItem || CServiceBroker::GetLibraryManager().GetArtOptions(*m_song, "").addArtType);
+      m_artTypeList, CServiceBroker::GetLibraryManager().GetArtOptions(*m_song, "").addArtType);
   if (type.empty())
     return; // Cancelled
 
-  if (isBackendItem)
+  // The library of the item offers the images and stores the choice
+  if (const std::optional<std::string> art{ART::ChooseArt(*m_song, type)})
   {
-    if (const std::optional<std::string> art{ART::ChooseArt(*m_song, type)})
-    {
-      m_song->SetArt(type, *art);
-      for (const auto& artitem : m_artTypeList)
-      {
-        if (artitem->GetProperty("artType") == type)
-        {
-          artitem->SetArt(ART::TYPE::THUMB, *art);
-          ART::LabelArtChoice(*artitem, ART::GetArtTypeLabel(type), *m_song, type);
-          break;
-        }
-      }
-    }
-    OnGetArt();
-    return;
-  }
-
-  CFileItemList items;
-  KODI::ART::Artwork primeArt = m_song->GetArt(); // Song art without fallbacks
-  bool bHasArt = m_song->HasArt(type);
-  bool bFallback(false);
-  if (bHasArt)
-  {
-    // Check if that type of art is actually a fallback, e.g. album thumb or artist fanart
-    auto i = primeArt.find(type);
-    bFallback = (i == primeArt.end());
-  }
-
-  // Build list of possible images of that art type
-  if (bHasArt)
-  {
-    // Add item for current artwork, could a fallback from album/artist
-    CFileItemPtr item(new CFileItem(ART::CHOICE::CURRENT, false));
-    item->SetArt(ART::TYPE::THUMB, m_song->GetArt(type));
-    item->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
-    ART::LabelArtChoice(*item,
-                        CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13512),
-                        *m_song, type);
-    items.Add(item);
-  }
-
-  const MUSIC::CMusicItemArtworkHandler artHandler{*m_song, type};
-  artHandler.GetChoices(items);
-
-  if (bHasArt && !bFallback)
-  { // Actually has this type of art (not a fallback) so
-    // allow the user to delete it by selecting "no art".
-    CFileItemPtr item(new CFileItem(ART::CHOICE::NONE, false));
-    item->SetArt(ART::TYPE::THUMB, ART::DEFAULT::ALBUM_COVER);
-    item->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13515));
-    items.Add(item);
-  }
-
-  //! @todo: Add support for extracting embedded art
-
-  // Show list of possible art for user selection
-  std::string result;
-  std::vector<CMediaSource> sources(
-      CMediaSourceSettings::GetInstance().GetSources(MediaSection::MUSIC));
-  artHandler.AddItemFoldersToFileBrowserSources(sources);
-  CServiceBroker::GetMediaManager().GetLocalDrives(sources);
-  if (CGUIDialogFileBrowser::ShowAndGetImage(
-          items, sources, CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13511),
-          result) &&
-      result != ART::CHOICE::CURRENT)
-  {
-    // User didn't choose the one they have, or the fallback image.
-    // Overwrite with the new art or clear it
-    const std::string newArt{result == ART::CHOICE::NONE ? "" : result};
-
-    // Asynchronously update that type of art in the database
-    artHandler.PersistArt(newArt);
-
-    // Update local song with current art
-    if (newArt.empty())
-    {
-      // Remove that type of art from the song
-      primeArt.erase(type);
-      m_song->SetArt(primeArt);
-    }
-    else
-      // Add or modify the type of art
-      m_song->SetArt(type, newArt);
-
-    // Update local art list with current art
-    // Show any fallback art when song art removed
-    const std::string shown{m_song->GetArt(type)};
+    m_song->SetArt(type, *art);
     for (const auto& artitem : m_artTypeList)
     {
       if (artitem->GetProperty("artType") == type)
       {
-        artitem->SetArt(ART::TYPE::THUMB, shown);
+        artitem->SetArt(ART::TYPE::THUMB, *art);
         ART::LabelArtChoice(*artitem, ART::GetArtTypeLabel(type), *m_song, type);
         break;
       }
     }
-
-    // Show the new artwork elsewhere, e.g. in the current playlist; the library reports its own
-    // items once the art is stored
-    CGUILibraryAnnouncementHandler::UpdateItem(m_song);
   }
 
   // Re-open the art type selection dialog as we come back from

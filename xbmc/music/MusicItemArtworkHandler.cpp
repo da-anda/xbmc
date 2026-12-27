@@ -136,12 +136,12 @@ CMusicItemArtworkHandler::ArtistPaths CMusicItemArtworkHandler::GetArtistPaths()
   return paths;
 }
 
-std::string CMusicItemArtworkHandler::GetAlbumPath() const
+std::string CMusicItemArtworkHandler::GetAlbumPath(int idAlbum)
 {
   CMusicDatabase db;
   std::string path;
-  if (db.Open())
-    db.GetAlbumPath(m_item->GetMusicInfoTag()->GetDatabaseId(), path);
+  if (idAlbum > 0 && db.Open())
+    db.GetAlbumPath(idAlbum, path);
   return path;
 }
 
@@ -176,7 +176,7 @@ void CMusicItemArtworkHandler::AddArtistOrAlbumChoices(CFileItemList& choices) c
       return;
     album.thumbURL.GetThumbUrls(remoteThumbs, m_artType);
     // The album's folder, when it has one of its own
-    paths = {GetAlbumPath()};
+    paths = {GetAlbumPath(id)};
   }
 
   for (const std::string& url : remoteThumbs)
@@ -268,7 +268,7 @@ void CMusicItemArtworkHandler::AddItemFoldersToFileBrowserSources(
   if (type == MEDIA::TYPE::SONG)
   {
     // The album's folder (which could be a disc set), else the song's
-    std::string path{m_item->GetProperty("album_path").asString()};
+    std::string path{GetAlbumPath(m_item->GetMusicInfoTag()->GetAlbumId())};
     if (path.empty())
       path = URIUtils::GetParentPath(m_item->GetMusicInfoTag()->GetURL());
     AddFolder(sources, path, itemFolder);
@@ -276,7 +276,7 @@ void CMusicItemArtworkHandler::AddItemFoldersToFileBrowserSources(
   }
   if (type == MEDIA::TYPE::ALBUM)
   {
-    AddFolder(sources, GetAlbumPath(), itemFolder);
+    AddFolder(sources, GetAlbumPath(m_item->GetMusicInfoTag()->GetDatabaseId()), itemFolder);
     return;
   }
 
@@ -294,8 +294,18 @@ void CMusicItemArtworkHandler::AddItemFoldersToFileBrowserSources(
             "* " + CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(20223));
 }
 
-void CMusicItemArtworkHandler::PersistArt(const std::string& art) const
+bool CMusicItemArtworkHandler::PersistArt(const std::string& art) const
 {
-  MUSIC_UTILS::UpdateArtJob(m_item, m_artType, art);
+  const MUSIC_INFO::CMusicInfoTag& tag{*m_item->GetMusicInfoTag()};
+  CMusicDatabase db;
+  if (!db.Open())
+    return false;
+  if (art.empty())
+    db.RemoveArtForItem(tag.GetDatabaseId(), tag.GetType(), m_artType);
+  else if (!db.SetArtForItem(tag.GetDatabaseId(), tag.GetType(), m_artType, art))
+    return false;
+  // Mark the item as changed; the database announces that
+  db.SetItemUpdated(tag.GetDatabaseId(), tag.GetMediaType());
+  return true;
 }
 } // namespace KODI::MUSIC

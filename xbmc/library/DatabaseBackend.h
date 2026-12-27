@@ -13,10 +13,13 @@
 #include "library/LibraryCredits.h"
 #include "media/MediaType.h"
 
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class CFileItem;
 
@@ -62,6 +65,18 @@ public:
   bool Can(const CFileItem& item, MEDIA::Capability capability) const override;
   bool Stores(MEDIA::Capability capability) const override;
   bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
+  std::vector<std::string> GetArtTypes(const MEDIA::ItemReference& reference) override;
+  //! \brief Browsed image files can be chosen, art types added, and fanart mirrored.
+  ArtOptions GetArtOptions(const MEDIA::ItemReference& reference,
+                           const std::string& artType) const override;
+  /*!
+   * \brief Lists the scraped and local images of an art type of one of its items, and the item's
+   * folders to browse; a folder's id is its path.
+   */
+  bool GetArtChoices(const MEDIA::ItemReference& reference,
+                     const std::string& artType,
+                     const std::string& folder,
+                     CFileItemList& choices) override;
   //! \brief Removes one of its videos from the video library; its files stay.
   bool RemoveItem(const MEDIA::ItemReference& reference) override;
 
@@ -146,6 +161,8 @@ private:
   bool ListOwn(const ListRequest& request, CFileItemList& items);
   bool StorePlayState(const MEDIA::ItemReference& reference, const ItemChanges& changes);
   bool StoreUserRating(MEDIA::TYPE type, int id, int rating) const;
+  bool StoreArt(const MEDIA::ItemReference& reference,
+                const std::map<std::string, ItemChanges::Art, std::less<>>& art);
   //! Lists the people credited on one of its items, each with its credit
   bool ListPeopleOf(const ListRequest& request, CFileItemList& items) const;
   //! Lists the items one of its people is credited on, each with its credit
