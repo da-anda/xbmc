@@ -61,6 +61,9 @@ protected:
   void DisableRemove();
   void EnableRemove();
 
+  //! \brief Whether two entries are the same version or extra, by their references.
+  static bool IsSameAsset(const CFileItem& a, const CFileItem& b);
+
   void UpdateControls();
 
   void AppendItemFolderToFileBrowserSources(std::vector<CMediaSource>& sources);

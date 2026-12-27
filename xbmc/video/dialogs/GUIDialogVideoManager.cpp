@@ -24,8 +24,14 @@
 #include "guilib/GUIWindowManager.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
+#include "library/DatabaseBackend.h"
+#include "library/LibraryNode.h"
+#include "library/MediaPath.h"
+#include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
+#include "utils/LibraryItemUpdateJob.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
 #include "utils/log.h"
@@ -158,9 +164,12 @@ void CGUIDialogVideoManager::UpdateButtons()
   // Enabled if list not empty
   if (!m_videoAssetsList->IsEmpty())
   {
-    CONTROL_ENABLE(CONTROL_BUTTON_CHOOSE_ART);
-    CONTROL_ENABLE(CONTROL_BUTTON_REMOVE);
-    CONTROL_ENABLE(CONTROL_BUTTON_PLAY);
+    CONTROL_ENABLE_ON_CONDITION(CONTROL_BUTTON_CHOOSE_ART,
+                                MEDIA::Can(*m_selectedVideoAsset, MEDIA::Capability::CHOOSE_ART));
+    CONTROL_ENABLE_ON_CONDITION(CONTROL_BUTTON_REMOVE,
+                                MEDIA::Can(*m_selectedVideoAsset, MEDIA::Capability::DELETE));
+    CONTROL_ENABLE_ON_CONDITION(CONTROL_BUTTON_PLAY,
+                                VIDEO::UTILS::IsItemPlayable(*m_selectedVideoAsset));
 
     SET_CONTROL_FOCUS(CONTROL_LIST_ASSETS, 0);
   }
@@ -177,8 +186,7 @@ void CGUIDialogVideoManager::UpdateAssetsList()
   // find new item in list and select it
   for (int i = 0; i < m_videoAssetsList->Size(); ++i)
   {
-    if (m_videoAssetsList->Get(i)->GetVideoInfoTag()->m_iDbId ==
-        m_selectedVideoAsset->GetVideoInfoTag()->m_iDbId)
+    if (IsSameAsset(*m_videoAssetsList->Get(i), *m_selectedVideoAsset))
     {
       CONTROL_SELECT_ITEM(CONTROL_LIST_ASSETS, i);
       break;
@@ -208,7 +216,14 @@ void CGUIDialogVideoManager::DisableRemove()
 
 void CGUIDialogVideoManager::EnableRemove()
 {
-  CONTROL_ENABLE(CONTROL_BUTTON_REMOVE);
+  CONTROL_ENABLE_ON_CONDITION(CONTROL_BUTTON_REMOVE,
+                              MEDIA::Can(*m_selectedVideoAsset, MEDIA::Capability::DELETE));
+}
+
+bool CGUIDialogVideoManager::IsSameAsset(const CFileItem& a, const CFileItem& b)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(a)};
+  return reference && reference == MEDIA::ReferenceOf(b);
 }
 
 void CGUIDialogVideoManager::UpdateControls()
@@ -224,28 +239,35 @@ void CGUIDialogVideoManager::Refresh()
 
   Clear();
 
-  const int dbId{m_videoAsset->GetVideoInfoTag()->m_iDbId};
   const MEDIA::TYPE mediaType{m_videoAsset->GetVideoInfoTag()->GetMediaType()};
-  const VideoDbContentType itemType{m_videoAsset->GetVideoContentType()};
-  const int selectedId =
-      m_selectedVideoAsset != nullptr ? m_selectedVideoAsset->GetVideoInfoTag()->m_iDbId : -1;
+  const std::shared_ptr<CFileItem> selected{m_selectedVideoAsset};
+  const bool hadSelection{selected && MEDIA::ReferenceOf(*selected)};
 
-  //! @todo db refactor: should not be versions, but assets
-  m_database.GetVideoVersions(itemType, dbId, *m_videoAssetsList, GetVideoAssetType());
+  // Get the movie's versions or extras from its library
+  if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*m_videoAsset)})
+  {
+    XFILE::CDirectory::GetDirectory(
+        GetVideoAssetType() == VideoAssetType::VERSION
+            ? LIBRARIES::CMediaPath::VariantsPath(*reference)
+            : LIBRARIES::CMediaPath::RelatedPath(*reference, LIBRARIES::Relation{.owned = true}),
+        *m_videoAssetsList, "", XFILE::DIR_FLAG_DEFAULTS);
+  }
   m_videoAssetsList->SetContent(PluralNameOf(mediaType));
 
   CVideoThumbLoader loader;
 
   for (auto& item : *m_videoAssetsList)
   {
+    // Label each entry with its version or extra type
+    item->SetLabel(item->GetVideoInfoTag()->GetAssetInfo().GetTitle());
     loader.LoadItem(item.get());
 
-    if (selectedId != -1 && item.get()->GetVideoInfoTag()->m_iDbId == selectedId)
+    if (hadSelection && IsSameAsset(*item, *selected))
       m_selectedVideoAsset = item;
   }
 
   // A list that was empty has nothing, or the empty item Remove() leaves, selected
-  if ((!m_selectedVideoAsset || selectedId == -1) && !m_videoAssetsList->IsEmpty())
+  if ((!m_selectedVideoAsset || !hadSelection) && !m_videoAssetsList->IsEmpty())
     m_selectedVideoAsset = m_videoAssetsList->Get(0);
 
   CGUIMessage msg{GUI_MSG_LABEL_BIND, GetID(), CONTROL_LIST_ASSETS, 0, 0, m_videoAssetsList.get()};
@@ -271,7 +293,10 @@ void CGUIDialogVideoManager::SetVideoAsset(const std::shared_ptr<CFileItem>& ite
     const auto movie{std::make_shared<CFileItem>()};
     if (m_database.GetDetailsByTypeAndId(*movie, VideoDbContentType::MOVIES,
                                          item->GetVideoInfoTag()->m_iDbId))
+    {
+      LIBRARIES::CDatabaseBackend::NameItem(*movie);
       m_videoAsset = movie;
+    }
   }
 
   Refresh();
@@ -343,7 +368,7 @@ void CGUIDialogVideoManager::Remove()
     return;
   }
 
-  if (!m_database.RemoveVideoAsset(m_selectedVideoAsset->GetVideoInfoTag()->m_iDbId))
+  if (!LIBRARIES::RemoveItemWaiting(*m_selectedVideoAsset))
     return;
 
   m_hasUpdatedItems = true;
@@ -361,7 +386,7 @@ void CGUIDialogVideoManager::Rename()
   if (idAsset != -1)
   {
     //! @todo db refactor: should not be version, but asset
-    m_database.SetVideoVersion(m_selectedVideoAsset->GetVideoInfoTag()->m_iDbId, idAsset);
+    m_database.SetVideoVersion(m_selectedVideoAsset->GetVideoInfoTag()->m_iFileId, idAsset);
   }
 
   // refresh data and controls
@@ -393,10 +418,8 @@ void CGUIDialogVideoManager::ChooseArt()
 
 void CGUIDialogVideoManager::SetSelectedVideoAsset(const std::shared_ptr<CFileItem>& asset)
 {
-  const int dbId{asset->GetVideoInfoTag()->m_iDbId};
   const auto it{std::find_if(m_videoAssetsList->cbegin(), m_videoAssetsList->cend(),
-                             [dbId](const auto& entry)
-                             { return entry->GetVideoInfoTag()->m_iDbId == dbId; })};
+                             [&asset](const auto& entry) { return IsSameAsset(*entry, *asset); })};
   if (it != m_videoAssetsList->cend())
     m_selectedVideoAsset = (*it);
   else
@@ -679,10 +702,9 @@ void CGUIDialogVideoManager::RefreshSelectedVideoAsset()
     return;
   }
 
-  const int dbId{m_selectedVideoAsset->GetVideoInfoTag()->m_iDbId};
   const auto it{std::find_if(m_videoAssetsList->cbegin(), m_videoAssetsList->cend(),
-                             [dbId](const auto& entry)
-                             { return entry->GetVideoInfoTag()->m_iDbId == dbId; })};
+                             [this](const auto& entry)
+                             { return IsSameAsset(*entry, *m_selectedVideoAsset); })};
 
   if (it == m_videoAssetsList->cend())
     m_selectedVideoAsset = m_videoAssetsList->Get(0);

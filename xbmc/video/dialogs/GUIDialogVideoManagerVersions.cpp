@@ -116,8 +116,7 @@ void CGUIDialogVideoManagerVersions::UpdateButtons()
   CONTROL_ENABLE(CONTROL_BUTTON_ADD_VERSION);
 
   // Enabled for non-default version only
-  if (m_selectedVideoAsset->GetVideoInfoTag()->m_iDbId ==
-      m_defaultVideoVersion->GetVideoInfoTag()->m_iDbId)
+  if (IsSameAsset(*m_selectedVideoAsset, *m_defaultVideoVersion))
   {
     DisableRemove();
     CONTROL_DISABLE(CONTROL_BUTTON_UNGROUP_VERSION);
@@ -145,10 +144,9 @@ void CGUIDialogVideoManagerVersions::UpdateButtons()
 void CGUIDialogVideoManagerVersions::UpdateDefaultVideoVersionSelection()
 {
   // find new item in list and select it
-  const int defaultDbId{m_defaultVideoVersion->GetVideoInfoTag()->m_iDbId};
   for (const auto& item : *m_videoAssetsList)
   {
-    item->Select(item->GetVideoInfoTag()->m_iDbId == defaultDbId);
+    item->Select(IsSameAsset(*item, *m_defaultVideoVersion));
   }
 }
 
@@ -156,10 +154,11 @@ void CGUIDialogVideoManagerVersions::Refresh()
 {
   CGUIDialogVideoManager::Refresh();
 
-  // update default video version
-  const int dbId{m_videoAsset->GetVideoInfoTag()->m_iDbId};
-  const VideoDbContentType itemType{m_videoAsset->GetVideoContentType()};
-  m_database.GetDefaultVideoVersion(itemType, dbId, *m_defaultVideoVersion);
+  // The listing marks which version is the default
+  const auto it{std::ranges::find_if(*m_videoAssetsList, [](const auto& item)
+                                     { return item->GetVideoInfoTag()->IsDefaultVideoVersion(); })};
+  if (it != m_videoAssetsList->end())
+    m_defaultVideoVersion = *it;
 
   UpdateDefaultVideoVersionSelection();
 }
@@ -175,7 +174,7 @@ void CGUIDialogVideoManagerVersions::SetVideoAsset(const std::shared_ptr<CFileIt
 void CGUIDialogVideoManagerVersions::Remove()
 {
   // default video version is not allowed
-  if (m_database.IsDefaultVideoVersion(m_selectedVideoAsset->GetVideoInfoTag()->m_iDbId))
+  if (IsSameAsset(*m_selectedVideoAsset, *m_defaultVideoVersion))
   {
     CGUIDialogOK::ShowAndGetInput(CVariant{40018}, CVariant{40019});
     return;
@@ -187,7 +186,7 @@ void CGUIDialogVideoManagerVersions::Remove()
 void CGUIDialogVideoManagerVersions::Ungroup()
 {
   // default video version is not allowed
-  if (m_database.IsDefaultVideoVersion(m_selectedVideoAsset->GetVideoInfoTag()->m_iDbId))
+  if (IsSameAsset(*m_selectedVideoAsset, *m_defaultVideoVersion))
   {
     CGUIDialogOK::ShowAndGetInput(CVariant{40043}, CVariant{40044});
     return;
@@ -214,9 +213,11 @@ void CGUIDialogVideoManagerVersions::Ungroup()
 
 bool CGUIDialogVideoManagerVersions::UngroupImpl()
 {
+  // The database identifies a version by its file id, not the movie id
+  CVideoInfoTag version{*m_selectedVideoAsset->GetVideoInfoTag()};
+  version.m_iDbId = version.m_iFileId;
   if (!m_videoAsset->HasVideoInfoTag() ||
-      m_database.ConvertVersionToVideo(*m_videoAsset->GetVideoInfoTag(),
-                                       *m_selectedVideoAsset->GetVideoInfoTag()) < 0)
+      m_database.ConvertVersionToVideo(*m_videoAsset->GetVideoInfoTag(), version) < 0)
     return false;
 
   m_hasUpdatedItems = true;
@@ -228,14 +229,9 @@ void CGUIDialogVideoManagerVersions::SetDefault()
   // set the selected video version as default
   SetDefaultVideoVersion(*m_selectedVideoAsset);
 
-  const int dbId{m_videoAsset->GetVideoInfoTag()->m_iDbId};
-  const VideoDbContentType itemType{m_videoAsset->GetVideoContentType()};
-
-  // update our default video version
-  m_database.GetDefaultVideoVersion(itemType, dbId, *m_defaultVideoVersion);
-
+  // List the versions again so the new default is marked
+  Refresh();
   UpdateControls();
-  UpdateDefaultVideoVersionSelection();
 }
 
 void CGUIDialogVideoManagerVersions::SetDefaultVideoVersion(const CFileItem& version)
@@ -244,7 +240,7 @@ void CGUIDialogVideoManagerVersions::SetDefaultVideoVersion(const CFileItem& ver
   const VideoDbContentType itemType{m_videoAsset->GetVideoContentType()};
 
   // set the specified video version as default
-  m_database.SetDefaultVideoVersion(itemType, dbId, version.GetVideoInfoTag()->m_iDbId);
+  m_database.SetDefaultVideoVersion(itemType, dbId, version.GetVideoInfoTag()->m_iFileId);
 
   // update the video item
   m_videoAsset->SetDynPath(version.GetPath());
