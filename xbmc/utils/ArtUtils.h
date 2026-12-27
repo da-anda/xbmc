@@ -29,6 +29,27 @@ enum class AdditionalIdentifiers : uint8_t
 //! \brief Set default icon for item.
 void FillInDefaultIcon(CFileItem& item);
 
+//! \brief The localized name of an art type, or the type itself if it has none.
+std::string GetArtTypeLabel(const std::string& artType);
+
+/*!
+ * \brief Whether an item shows another item's art for an art type because it has none of its
+ * own, such as a song showing its album's cover.
+ * \return the art shown instead, such as "album.thumb"; empty if the item has its own art of the
+ * type, or shows none
+ */
+std::string GetInheritedArt(const CFileItem& item, const std::string& artType);
+
+/*!
+ * \brief Sets the label of an entry showing an item's art in the art dialogs. If the art is
+ * inherited, the label says so, and the entry's "fallback" property names the art shown, for
+ * skins.
+ */
+void LabelArtChoice(CFileItem& entry,
+                    const std::string& label,
+                    const CFileItem& item,
+                    const std::string& artType);
+
 /*!
  * \brief Get the folder image associated with item.
  * \param item Item to get folder image for

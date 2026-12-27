@@ -50,11 +50,11 @@
 #include "storage/MediaManager.h"
 #include "threads/IRunnable.h"
 #include "utils/ArtTypes.h"
+#include "utils/ArtUtils.h"
 #include "utils/Artwork.h"
 #include "utils/DefaultArt.h"
 #include "utils/FileUtils.h"
 #include "utils/ItemProperties.h"
-#include "utils/Map.h"
 #include "utils/SortUtils.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
@@ -944,7 +944,10 @@ void CArtTypeChooser::UpdateArtType(const std::string& type, const std::string& 
   if (!m_items.IsEmpty())
     for (auto& item : m_items)
       if (item->GetProperty("type") == type)
+      {
         item->SetArt(ART::TYPE::THUMB, art);
+        ART::LabelArtChoice(*item, ART::GetArtTypeLabel(type), *m_item, type);
+      }
 }
 
 bool CArtTypeChooser::ChooseArtType()
@@ -964,26 +967,13 @@ bool CArtTypeChooser::ChooseArtType()
   {
     const std::vector<std::string> availableArtTypes = GetArtTypesList(*m_item->GetVideoInfoTag());
 
-    // maps art types to resource ids
-    static constexpr auto name2idMap = make_map<std::string_view, int>({
-        {ART::TYPE::BANNER, 20020},
-        {ART::TYPE::FANART, 20445},
-        {ART::TYPE::POSTER, 20021},
-        {ART::TYPE::THUMB, 21371},
-    });
-
     for (const auto& type : availableArtTypes)
     {
       const auto item = std::make_shared<CFileItem>(type, false);
       item->SetProperty("type", type);
       if (m_item->HasArt(type))
         item->SetArt(ART::TYPE::THUMB, m_item->GetArt(type));
-
-      const auto it = name2idMap.find(type);
-      item->SetLabel(
-          it == name2idMap.cend()
-              ? type
-              : CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get((*it).second));
+      ART::LabelArtChoice(*item, ART::GetArtTypeLabel(type), *m_item, type);
 
       m_items.Add(item);
     }
@@ -1907,7 +1897,9 @@ bool CGUIDialogVideoInfo::ManageVideoItemArtwork(const std::shared_ptr<CFileItem
   {
     const auto itemCurrent = std::make_shared<CFileItem>(ART::CHOICE::CURRENT, false);
     itemCurrent->SetArt(ART::TYPE::THUMB, currentArt);
-    itemCurrent->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13512));
+    ART::LabelArtChoice(*itemCurrent,
+                        CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13512),
+                        *item, artType);
     items.Add(itemCurrent);
   }
 
@@ -1942,10 +1934,14 @@ bool CGUIDialogVideoInfo::ManageVideoItemArtwork(const std::shared_ptr<CFileItem
     items.Add(itemLocal);
   }
 
-  const auto itemNone = std::make_shared<CFileItem>(ART::CHOICE::NONE, false);
-  itemNone->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13515));
-  itemNone->SetArt(ART::TYPE::ICON, artHandler->GetDefaultIcon());
-  items.Add(itemNone);
+  // Only offer "None" for the item's own art; inherited art can't be removed from it
+  if (!currentArt.empty() && ART::GetInheritedArt(*item, artType).empty())
+  {
+    const auto itemNone = std::make_shared<CFileItem>(ART::CHOICE::NONE, false);
+    itemNone->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13515));
+    itemNone->SetArt(ART::TYPE::ICON, artHandler->GetDefaultIcon());
+    items.Add(itemNone);
+  }
 
   std::string result;
   std::vector<CMediaSource> sources =

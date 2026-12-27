@@ -117,6 +117,12 @@ void CGUIListItem::SetArtFallback(const std::string& from, std::string_view to)
   m_artFallbacks[from] = to;
 }
 
+std::string CGUIListItem::GetArtFallback(const std::string& type) const
+{
+  const auto it{m_artFallbacks.find(type)};
+  return it != m_artFallbacks.end() ? it->second : "";
+}
+
 void CGUIListItem::ClearArt()
 {
   {

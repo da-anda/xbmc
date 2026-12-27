@@ -95,6 +95,11 @@ public:
    */
   void SetArtFallback(const std::string& from, std::string_view to);
 
+  /*! \brief The art shown for an art type the item has none of
+   \return e.g. "album.thumb" for a song's thumb; empty if there is no fallback
+   */
+  std::string GetArtFallback(const std::string& type) const;
+
   /*! \brief clear art on an item
    \sa SetArt
    */

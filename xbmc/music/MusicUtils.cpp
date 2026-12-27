@@ -45,6 +45,7 @@
 #include "settings/SettingsComponent.h"
 #include "threads/IRunnable.h"
 #include "utils/ArtTypes.h"
+#include "utils/ArtUtils.h"
 #include "utils/Artwork.h"
 #include "utils/FileUtils.h"
 #include "utils/ItemProperties.h"
@@ -304,17 +305,7 @@ bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist)
   for (const auto& type : artTypes)
   {
     CFileItemPtr artitem(new CFileItem(type, false));
-    // Localise the names of common types of art
-    if (type == ART::TYPE::BANNER)
-      artitem->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(20020));
-    else if (type == ART::TYPE::FANART)
-      artitem->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(20445));
-    else if (type == ART::TYPE::POSTER)
-      artitem->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(20021));
-    else if (type == ART::TYPE::THUMB)
-      artitem->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(21371));
-    else
-      artitem->SetLabel(type);
+    ART::LabelArtChoice(*artitem, ART::GetArtTypeLabel(type), musicitem, type);
     // Set art type as art item property
     artitem->SetProperty("arttype", type);
     // Set current art as art item thumb

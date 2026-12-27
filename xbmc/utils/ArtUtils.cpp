@@ -19,6 +19,8 @@
 #include "music/MusicFileItemClassify.h"
 #include "network/NetworkFileItemClassify.h"
 #include "playlists/PlayListFileItemClassify.h"
+#include "resources/LocalizeStrings.h"
+#include "resources/ResourcesComponent.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/ArtTypes.h"
@@ -31,7 +33,11 @@
 #include "video/VideoInfoTag.h"
 #include "video/VideoThumbLoader.h"
 
+#include <algorithm>
+#include <array>
 #include <set>
+#include <string_view>
+#include <utility>
 
 #include <fmt/format.h>
 
@@ -174,6 +180,44 @@ void FillInDefaultIcon(CFileItem& item)
     else if (URIUtils::IsInArchive(item.GetPath()))
       item.SetOverlayImage(CGUIListItem::ICON_OVERLAY_RAR);
   }
+}
+
+std::string GetArtTypeLabel(const std::string& artType)
+{
+  static constexpr std::array<std::pair<std::string_view, int>, 4> LABELS{{
+      {TYPE::BANNER, 20020},
+      {TYPE::FANART, 20445},
+      {TYPE::POSTER, 20021},
+      {TYPE::THUMB, 21371},
+  }};
+  const auto it{std::ranges::find(LABELS, artType, &std::pair<std::string_view, int>::first)};
+  return it == LABELS.end()
+             ? artType
+             : CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(it->second);
+}
+
+std::string GetInheritedArt(const CFileItem& item, const std::string& artType)
+{
+  if (item.GetArt().contains(artType) || !item.HasArt(artType))
+    return {};
+  return item.GetArtFallback(artType);
+}
+
+void LabelArtChoice(CFileItem& entry,
+                    const std::string& label,
+                    const CFileItem& item,
+                    const std::string& artType)
+{
+  const std::string inherited{GetInheritedArt(item, artType)};
+  if (inherited.empty())
+  {
+    entry.SetLabel(label);
+    entry.ClearProperty("fallback");
+    return;
+  }
+  entry.SetLabel(StringUtils::Format(
+      CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13526), label));
+  entry.SetProperty("fallback", inherited);
 }
 
 std::string GetFolderThumb(const CFileItem& item, const std::string& folderJPG /* = "folder.jpg" */)

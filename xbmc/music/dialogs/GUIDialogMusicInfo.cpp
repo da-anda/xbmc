@@ -48,6 +48,7 @@
 #include "settings/SettingsComponent.h"
 #include "storage/MediaManager.h"
 #include "utils/ArtTypes.h"
+#include "utils/ArtUtils.h"
 #include "utils/Artwork.h"
 #include "utils/DefaultArt.h"
 #include "utils/FileExtensionProvider.h"
@@ -821,7 +822,9 @@ void CGUIDialogMusicInfo::OnGetArt()
     CFileItemPtr item(new CFileItem(ART::CHOICE::CURRENT, false));
     item->SetArt(ART::TYPE::THUMB, m_item->GetArt(type));
     item->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
-    item->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13512));
+    ART::LabelArtChoice(*item,
+                        CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13512),
+                        *m_item, type);
     items.Add(item);
   }
 
@@ -973,6 +976,7 @@ void CGUIDialogMusicInfo::OnGetArt()
       if (artitem->GetProperty("artType") == type)
       {
         artitem->SetArt(ART::TYPE::THUMB, newArt);
+        ART::LabelArtChoice(*artitem, ART::GetArtTypeLabel(type), *m_item, type);
         break;
       }
     }

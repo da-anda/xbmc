@@ -34,6 +34,7 @@
 #include "settings/SettingsComponent.h"
 #include "storage/MediaManager.h"
 #include "utils/ArtTypes.h"
+#include "utils/ArtUtils.h"
 #include "utils/Artwork.h"
 #include "utils/DefaultArt.h"
 #include "utils/FileUtils.h"
@@ -363,8 +364,9 @@ void CGUIDialogSongInfo::OnGetArt()
     CFileItemPtr item(new CFileItem(ART::CHOICE::CURRENT, false));
     item->SetArt(ART::TYPE::THUMB, m_song->GetArt(type));
     item->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
-    item->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(
-        13512)); //! @todo: label fallback art so user knows?
+    ART::LabelArtChoice(*item,
+                        CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13512),
+                        *m_song, type);
     items.Add(item);
   }
   else if (m_song->HasArt(ART::TYPE::THUMB))
@@ -475,6 +477,7 @@ void CGUIDialogSongInfo::OnGetArt()
       if (artitem->GetProperty("artType") == type)
       {
         artitem->SetArt(ART::TYPE::THUMB, newArt);
+        ART::LabelArtChoice(*artitem, ART::GetArtTypeLabel(type), *m_song, type);
         break;
       }
     }

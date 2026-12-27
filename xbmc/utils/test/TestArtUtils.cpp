@@ -1273,3 +1273,21 @@ TEST_F(AddLocalItemArtworkTest, AFilesOwnArtWinsOverTheFoldersWhicheverIsListedF
     EXPECT_EQ(Path("fanart.jpg"), art[ART::TYPE::FANART]);
   }
 }
+
+TEST(TestArtUtils, ArtShownThroughAFallbackIsInherited)
+{
+  CFileItem item("/music/song.mp3", false);
+  item.SetArt("album.thumb", "album.jpg");
+  item.SetArtFallback(ART::TYPE::THUMB, "album.thumb");
+  EXPECT_EQ(ART::GetInheritedArt(item, ART::TYPE::THUMB), "album.thumb");
+
+  item.SetArt(ART::TYPE::THUMB, "song.jpg");
+  EXPECT_EQ(ART::GetInheritedArt(item, ART::TYPE::THUMB), "");
+}
+
+TEST(TestArtUtils, AFallbackWithoutArtIsNotInherited)
+{
+  CFileItem item("/music/song.mp3", false);
+  item.SetArtFallback(ART::TYPE::THUMB, "album.thumb");
+  EXPECT_EQ(ART::GetInheritedArt(item, ART::TYPE::THUMB), "");
+}

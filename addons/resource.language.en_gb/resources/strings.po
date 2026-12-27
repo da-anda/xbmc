@@ -7991,7 +7991,13 @@ msgctxt "#13525"
 msgid "When enabled, use the original year of release rather than the album release year (if available)."
 msgstr ""
 
-#empty strings from id 13526 to 13549
+#. Added to the name of an artwork entry when the item has no artwork of its own and shows another item's instead, e.g. a song showing its album's cover. {0:s} is the entry's name, e.g. "Thumb" or "Current art"
+#: xbmc/utils/ArtUtils.cpp
+msgctxt "#13526"
+msgid "{0:s} (inherited)"
+msgstr ""
+
+#empty strings from id 13527 to 13549
 
 #: system/settings/settings.xml
 msgctxt "#13550"
