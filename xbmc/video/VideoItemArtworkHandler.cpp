@@ -15,8 +15,6 @@
 #include "Util.h"
 #include "filesystem/Directory.h"
 #include "imagefiles/ImageFileURL.h"
-#include "music/Artist.h"
-#include "music/MusicDatabase.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/Settings.h"
@@ -25,7 +23,6 @@
 #include "utils/ArtUtils.h"
 #include "utils/DefaultArt.h"
 #include "utils/FileExtensionProvider.h"
-#include "utils/FileUtils.h"
 #include "utils/ItemProperties.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
@@ -248,112 +245,6 @@ void CVideoItemArtworkHandler::AddItemPathStringToFileBrowserSources(
     itemSource.strName = label;
     itemSource.strPath = itemDir;
   }
-}
-
-//-------------------------------------------------------------------------------------------------
-// CVideoItemArtworkArtistHandler (Artist handler)
-//-------------------------------------------------------------------------------------------------
-
-class CVideoItemArtworkArtistHandler : public CVideoItemArtworkHandler
-{
-public:
-  explicit CVideoItemArtworkArtistHandler(const std::shared_ptr<CFileItem>& item,
-                                          const std::string& artType)
-    : CVideoItemArtworkHandler(item, artType)
-  {
-  }
-
-  std::string GetCurrentArt() const override;
-  std::vector<std::string> GetRemoteArt() const override;
-  std::string GetLocalArt() const override;
-
-  std::string GetDefaultIcon() const override { return ART::DEFAULT::ARTIST; }
-
-  void PersistArt(const std::string& art) override;
-};
-
-std::string CVideoItemArtworkArtistHandler::GetCurrentArt() const
-{
-  CMusicDatabase musicdb;
-  if (!musicdb.Open())
-  {
-    CLog::LogF(LOGERROR, "Cannot open music database!");
-    return {};
-  }
-
-  std::string currentArt{musicdb.GetArtistArtByName(m_item->GetLabel(), ART::TYPE::THUMB)};
-
-  if (currentArt.empty())
-  {
-    currentArt = LIBRARY::GetArtForItem(m_item->GetVideoInfoTag()->m_iDbId,
-                                        m_item->GetVideoInfoTag()->m_type, ART::TYPE::THUMB);
-  }
-  return currentArt;
-}
-
-std::vector<std::string> CVideoItemArtworkArtistHandler::GetRemoteArt() const
-{
-  return {};
-}
-
-std::string CVideoItemArtworkArtistHandler::GetLocalArt() const
-{
-  CMusicDatabase musicdb;
-  if (!musicdb.Open())
-  {
-    CLog::LogF(LOGERROR, "Cannot open music database!");
-    return {};
-  }
-
-  std::string localArt;
-  const int idArtist = musicdb.GetArtistByName(m_item->GetLabel());
-  if (idArtist >= 0)
-  {
-    // Get artist paths - possible locations for thumb - while music db open
-    CArtist artist;
-    musicdb.GetArtist(idArtist, artist);
-    std::string artistPath;
-    musicdb.GetArtistPath(artist, artistPath); // Artist path in artist info folder
-
-    std::string thumb;
-    bool existsThumb = false;
-
-    // First look for artist thumb in the primary location
-    if (!artistPath.empty())
-    {
-      thumb = URIUtils::AddFileToFolder(artistPath, "folder.jpg");
-      existsThumb = CFileUtils::Exists(thumb);
-    }
-    // If not there fall back local to music files (historic location for those album artists with a unique folder)
-    if (!existsThumb)
-    {
-      std::string artistOldPath;
-      musicdb.GetOldArtistPath(idArtist, artistOldPath); // Old artist path, local to music files
-      if (!artistOldPath.empty())
-      {
-        thumb = URIUtils::AddFileToFolder(artistOldPath, "folder.jpg");
-        existsThumb = CFileUtils::Exists(thumb);
-      }
-    }
-
-    if (existsThumb)
-      localArt = thumb;
-  }
-  return localArt;
-}
-
-void CVideoItemArtworkArtistHandler::PersistArt(const std::string& art)
-{
-  CMusicDatabase musicdb;
-  if (!musicdb.Open())
-  {
-    CLog::LogF(LOGERROR, "Cannot open music database!");
-    return;
-  }
-
-  const int idArtist = musicdb.GetArtistByName(m_item->GetLabel());
-  if (idArtist >= 0)
-    musicdb.SetArtForItem(idArtist, MEDIA::TYPE::ARTIST, m_artType, art);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -616,8 +507,6 @@ std::unique_ptr<IVideoItemArtworkHandler> IVideoItemArtworkHandlerFactory::Creat
 
   if (artType == ART::TYPE::FANART && mediaType != NameOf(MEDIA::TYPE::VIDEO_COLLECTION))
     artHandler = std::make_unique<CVideoItemArtworkFanartHandler>(item, artType);
-  else if (mediaType == NameOf(MEDIA::TYPE::ARTIST))
-    artHandler = std::make_unique<CVideoItemArtworkArtistHandler>(item, artType);
   else if (MEDIA::MediaTypeOf(mediaType) == MEDIA::TYPE::ACTOR)
     artHandler = std::make_unique<CVideoItemArtworkActorHandler>(item, artType);
   else if (mediaType == NameOf(MEDIA::TYPE::SEASON))
