@@ -282,7 +282,7 @@ TEST_F(TestItemCapabilities, LibrarySong)
   const CFileItem item{MusicItem("musicdb://songs/1.mp3", TYPE::SONG, 1)};
   EXPECT_EQ(CapabilitiesOf(item),
             (std::set{C::PROGRESS, C::MARK_FINISHED, C::MARK_UNFINISHED, C::CLEAR_POSITION,
-                      C::RESUME, C::USER_RATING, C::CHOOSE_ART}));
+                      C::RESUME, C::USER_RATING, C::EDIT_DETAILS, C::CHOOSE_ART}));
 }
 
 TEST_F(TestItemCapabilities, SongOutsideTheLibrary)
@@ -303,14 +303,15 @@ TEST_F(TestItemCapabilities, Album)
   const CFileItem item{MusicItem("musicdb://albums/1/", TYPE::ALBUM, 1, true)};
   EXPECT_EQ(CapabilitiesOf(item),
             (std::set{C::PROGRESS, C::MARK_FINISHED, C::MARK_UNFINISHED, C::CLEAR_POSITION,
-                      C::USER_RATING, C::CHOOSE_ART, C::REFRESH}));
+                      C::USER_RATING, C::EDIT_DETAILS, C::CHOOSE_ART, C::REFRESH}));
 }
 
 TEST_F(TestItemCapabilities, Artist)
 {
   const CFileItem item{MusicItem("musicdb://artists/1/", TYPE::ARTIST, 1, true)};
-  EXPECT_EQ(CapabilitiesOf(item), (std::set{C::PROGRESS, C::MARK_FINISHED, C::MARK_UNFINISHED,
-                                            C::CLEAR_POSITION, C::CHOOSE_ART, C::REFRESH}));
+  EXPECT_EQ(CapabilitiesOf(item),
+            (std::set{C::PROGRESS, C::MARK_FINISHED, C::MARK_UNFINISHED, C::CLEAR_POSITION,
+                      C::EDIT_DETAILS, C::CHOOSE_ART, C::REFRESH}));
 }
 
 TEST_F(TestItemCapabilities, EveryCapabilityHasAName)

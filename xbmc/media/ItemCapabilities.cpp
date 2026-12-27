@@ -111,6 +111,8 @@ bool CanMusic(const CFileItem& item, Capability capability)
   {
     case Capability::USER_RATING:
       return !item.IsPlugin() && (isSong || (inLibrary && type == TYPE::ALBUM));
+    // The database stores edited details, though no dialog edits them yet
+    case Capability::EDIT_DETAILS:
     case Capability::CHOOSE_ART:
       return inLibrary && IsOneOf(type, {TYPE::ARTIST, TYPE::ALBUM, TYPE::SONG});
     case Capability::REFRESH:
