@@ -47,6 +47,15 @@ namespace KODI::VIDEO
 
 namespace
 {
+//! Scraped image URLs as choices without separate previews
+std::vector<IVideoItemArtworkHandler::RemoteArt> ImagesOf(const std::vector<std::string>& urls)
+{
+  std::vector<IVideoItemArtworkHandler::RemoteArt> images;
+  for (const std::string& url : urls)
+    images.push_back({url, ""});
+  return images;
+}
+
 //! The art of a version (playlist) of a bluray, or of an episode of several in one file, named for
 //! it as a scan looks for it (index-00800-poster.jpg, Show-S01E01-thumb.jpg), or for a disc folder
 //! rip by its playlist or episode alone (00800-poster.jpg, S01E01-thumb.jpg)
@@ -131,7 +140,7 @@ public:
 
   std::string GetCurrentArt() const override;
   std::string GetEmbeddedArt() const override;
-  std::vector<std::string> GetRemoteArt() const override;
+  std::vector<RemoteArt> GetRemoteArt() const override;
   std::string GetLocalArt() const override;
 
   std::string GetDefaultIcon() const override;
@@ -175,13 +184,13 @@ std::string CVideoItemArtworkHandler::GetEmbeddedArt() const
   return {};
 }
 
-std::vector<std::string> CVideoItemArtworkHandler::GetRemoteArt() const
+std::vector<IVideoItemArtworkHandler::RemoteArt> CVideoItemArtworkHandler::GetRemoteArt() const
 {
   std::vector<std::string> remoteArt;
   CVideoInfoTag tag(*m_item->GetVideoInfoTag());
   tag.m_strPictureURL.Parse();
   tag.m_strPictureURL.GetThumbUrls(remoteArt, m_artType);
-  return remoteArt;
+  return ImagesOf(remoteArt);
 }
 
 std::string CVideoItemArtworkHandler::GetLocalArt() const
@@ -287,17 +296,18 @@ public:
   {
   }
 
-  std::vector<std::string> GetRemoteArt() const override;
+  std::vector<RemoteArt> GetRemoteArt() const override;
 };
 
-std::vector<std::string> CVideoItemArtworkSeasonHandler::GetRemoteArt() const
+std::vector<IVideoItemArtworkHandler::RemoteArt> CVideoItemArtworkSeasonHandler::GetRemoteArt()
+    const
 {
   std::vector<std::string> remoteArt;
   CVideoInfoTag tag;
   LIBRARY::GetTvShowInfo("", tag, m_item->GetVideoInfoTag()->m_iIdShow);
   tag.m_strPictureURL.Parse();
   tag.m_strPictureURL.GetThumbUrls(remoteArt, m_artType, m_item->GetVideoInfoTag()->m_iSeason);
-  return remoteArt;
+  return ImagesOf(remoteArt);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -313,7 +323,7 @@ public:
   {
   }
 
-  std::vector<std::string> GetRemoteArt() const override;
+  std::vector<RemoteArt> GetRemoteArt() const override;
   std::string GetLocalArt() const override;
 
   std::string GetDefaultIcon() const override { return ART::DEFAULT::VIDEO; }
@@ -321,7 +331,8 @@ public:
   void AddItemPathToFileBrowserSources(std::vector<CMediaSource>& sources) override;
 };
 
-std::vector<std::string> CVideoItemArtworkMovieSetHandler::GetRemoteArt() const
+std::vector<IVideoItemArtworkHandler::RemoteArt> CVideoItemArtworkMovieSetHandler::GetRemoteArt()
+    const
 {
   std::vector<std::string> remoteArt;
   const std::string baseDir =
@@ -336,7 +347,7 @@ std::vector<std::string> CVideoItemArtworkMovieSetHandler::GetRemoteArt() const
       videotag->m_strPictureURL.GetThumbUrls(remoteArt, "set." + m_artType, -1, true);
     }
   }
-  return remoteArt;
+  return ImagesOf(remoteArt);
 }
 
 std::string CVideoItemArtworkMovieSetHandler::GetLocalArt() const
@@ -394,14 +405,13 @@ public:
   }
 
   std::string GetCurrentArt() const override;
-  std::vector<std::string> GetRemoteArt() const override;
+  std::vector<RemoteArt> GetRemoteArt() const override;
   std::string GetLocalArt() const override;
 
   std::string GetDefaultIcon() const override { return ART::DEFAULT::PICTURE; }
   bool SupportsFlippedArt() const override { return true; }
 
-  std::string UpdateEmbeddedArt(const std::string& art) override;
-  std::string UpdateRemoteArt(const std::vector<std::string>& art, int index) override;
+  void PersistArt(const std::string& art) override;
 };
 
 std::string CVideoItemArtworkFanartHandler::GetCurrentArt() const
@@ -409,9 +419,10 @@ std::string CVideoItemArtworkFanartHandler::GetCurrentArt() const
   return m_item->GetArt(ART::TYPE::FANART);
 }
 
-std::vector<std::string> CVideoItemArtworkFanartHandler::GetRemoteArt() const
+std::vector<IVideoItemArtworkHandler::RemoteArt> CVideoItemArtworkFanartHandler::GetRemoteArt()
+    const
 {
-  std::vector<std::string> remoteArt;
+  std::vector<RemoteArt> remoteArt;
   const CVideoInfoTag* videoTag = m_item->GetVideoInfoTag();
   for (unsigned int i = 0; i < videoTag->m_fanart.GetNumFanarts(); ++i)
   {
@@ -419,7 +430,7 @@ std::vector<std::string> CVideoItemArtworkFanartHandler::GetRemoteArt() const
     if (URIUtils::IsProtocol(thumb, "image"))
       continue;
 
-    remoteArt.emplace_back(IMAGE_FILES::URLFromFile(thumb));
+    remoteArt.push_back({videoTag->m_fanart.GetImageURL(i), IMAGE_FILES::URLFromFile(thumb)});
   }
   return remoteArt;
 }
@@ -434,65 +445,67 @@ std::string CVideoItemArtworkFanartHandler::GetLocalArt() const
   return ART::GetLocalFanart(*m_item);
 }
 
-std::string CVideoItemArtworkFanartHandler::UpdateEmbeddedArt(const std::string& art)
+void CVideoItemArtworkFanartHandler::PersistArt(const std::string& art)
 {
-  CVideoDatabase videodb;
-  if (!videodb.Open())
-  {
-    CLog::LogF(LOGERROR, "Cannot open video database!");
-    return art;
-  }
-
+  // If the chosen fanart is in the item's fanart list or is embedded, make it the primary one
+  const IMAGE_FILES::CImageFileURL url{art};
+  const std::string image{url.flipped ? url.GetTargetFile() : art};
   CVideoInfoTag* videoTag = m_item->GetVideoInfoTag();
-  const int currentTag = videoTag->m_fanart.GetNumFanarts();
-  int matchingTag = -1;
-  for (int i = 0; i < currentTag; ++i)
-  {
-    if (URIUtils::IsProtocol(videoTag->m_fanart.GetImageURL(i), "image"))
-      matchingTag = i;
-  }
-
-  if (matchingTag == -1)
-  {
-    videoTag->m_fanart.AddFanart(art, "", "");
-    matchingTag = currentTag;
-  }
-
-  videoTag->m_fanart.SetPrimaryFanart(matchingTag);
-  videodb.UpdateFanart(*m_item, m_item->GetVideoContentType());
-  return art;
-}
-
-std::string CVideoItemArtworkFanartHandler::UpdateRemoteArt(const std::vector<std::string>& art,
-                                                            int index)
-{
-  CVideoInfoTag* videoTag = m_item->GetVideoInfoTag();
-
-  // index counts the remote fanart GetRemoteArt() offered, which leaves out embedded fanart
   std::optional<unsigned int> chosen;
-  for (unsigned int i = 0, remote = 0; i < videoTag->m_fanart.GetNumFanarts(); ++i)
+  for (unsigned int i = 0; i < videoTag->m_fanart.GetNumFanarts(); ++i)
   {
-    if (URIUtils::IsProtocol(videoTag->m_fanart.GetPreviewURL(i), "image"))
-      continue;
-    if (static_cast<int>(remote++) == index)
-    {
+    const std::string listed{videoTag->m_fanart.GetImageURL(i)};
+    if (listed == image ||
+        (URIUtils::IsProtocol(image, "image") && URIUtils::IsProtocol(listed, "image")))
       chosen = i;
-      break;
-    }
   }
-  if (!chosen)
-    return videoTag->m_fanart.GetImageURL();
+  if (!chosen && URIUtils::IsProtocol(image, "image"))
+  {
+    chosen = videoTag->m_fanart.GetNumFanarts();
+    videoTag->m_fanart.AddFanart(image, "", "");
+  }
+  if (chosen)
+    LIBRARY::WithDatabase(
+        [this, videoTag, fanart = *chosen](CVideoDatabase& videodb)
+        {
+          videoTag->m_fanart.SetPrimaryFanart(fanart);
+          videodb.UpdateFanart(*m_item, m_item->GetVideoContentType());
+        });
 
-  LIBRARY::WithDatabase(
-      [this, videoTag, fanart = *chosen](CVideoDatabase& videodb)
-      {
-        videoTag->m_fanart.SetPrimaryFanart(fanart);
-        videodb.UpdateFanart(*m_item, m_item->GetVideoContentType());
-      });
-  return videoTag->m_fanart.GetImageURL();
+  CVideoItemArtworkHandler::PersistArt(art);
 }
 
 } // unnamed namespace
+
+void IVideoItemArtworkHandler::GetChoices(CFileItemList& choices) const
+{
+  const auto& strings{CServiceBroker::GetResourcesComponent().GetLocalizeStrings()};
+
+  if (const std::string embedded{GetEmbeddedArt()}; !embedded.empty())
+  {
+    const auto choice{std::make_shared<CFileItem>(embedded, false)};
+    choice->SetArt(ART::TYPE::THUMB, embedded);
+    choice->SetLabel(strings.Get(13519));
+    choices.Add(choice);
+  }
+
+  for (const RemoteArt& remote : GetRemoteArt())
+  {
+    const auto choice{std::make_shared<CFileItem>(remote.image, false)};
+    choice->SetArt(ART::TYPE::THUMB, remote.preview.empty() ? remote.image : remote.preview);
+    choice->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
+    choice->SetLabel(strings.Get(13513));
+    choices.Add(choice);
+  }
+
+  if (const std::string local{GetLocalArt()}; !local.empty())
+  {
+    const auto choice{std::make_shared<CFileItem>(local, false)};
+    choice->SetArt(ART::TYPE::THUMB, local);
+    choice->SetLabel(strings.Get(13514));
+    choices.Add(choice);
+  }
+}
 
 //-------------------------------------------------------------------------------------------------
 // IVideoItemArtworkHandlerFactory

@@ -13,6 +13,7 @@
 #include <vector>
 
 class CFileItem;
+class CFileItemList;
 class CMediaSource;
 
 namespace KODI::VIDEO
@@ -22,23 +23,31 @@ class IVideoItemArtworkHandler
 public:
   virtual ~IVideoItemArtworkHandler() = default;
 
+  //! \brief A scraped image and, if there is one, a smaller preview of it.
+  struct RemoteArt
+  {
+    std::string image;
+    std::string preview;
+  };
+
   virtual std::string GetCurrentArt() const = 0;
 
   virtual std::string GetEmbeddedArt() const { return {}; }
-  virtual std::vector<std::string> GetRemoteArt() const { return {}; }
+  virtual std::vector<RemoteArt> GetRemoteArt() const { return {}; }
   virtual std::string GetLocalArt() const { return {}; }
+
+  /*!
+   * \brief Lists the embedded, scraped and local images to choose from, each with the image as
+   * its path.
+   */
+  void GetChoices(CFileItemList& choices) const;
 
   virtual std::string GetDefaultIcon() const = 0;
   virtual bool SupportsFlippedArt() const { return false; }
 
   virtual void AddItemPathToFileBrowserSources(std::vector<CMediaSource>& sources) {}
 
-  virtual std::string UpdateEmbeddedArt(const std::string& art) { return art; }
-  virtual std::string UpdateRemoteArt(const std::vector<std::string>& art, int index)
-  {
-    return art[index];
-  }
-
+  //! \brief Stores a chosen image; empty removes the art.
   virtual void PersistArt(const std::string& art) = 0;
 };
 

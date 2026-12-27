@@ -1816,30 +1816,24 @@ public:
   }
 
   const std::string& GetCurrentArt() const { return m_currentArt; }
-  const std::string& GetEmbeddedArt() const { return m_embeddedArt; }
-  const std::vector<std::string>& GetRemoteArt() const { return m_remoteArt; }
-  const std::string& GetLocalArt() const { return m_localArt; }
+  const CFileItemList& GetChoices() const { return m_choices; }
 
 private:
   // IRunnable implementation
   void Run() override
   {
     m_currentArt = m_handler.GetCurrentArt();
-    m_embeddedArt = m_handler.GetEmbeddedArt();
-    m_remoteArt = m_handler.GetRemoteArt();
-    m_localArt = m_handler.GetLocalArt();
+    m_handler.GetChoices(m_choices);
   }
 
   const VIDEO::IVideoItemArtworkHandler& m_handler;
 
-  // Note: No mutex needed to protect the strings, as correct usage sequence of this class is:
+  // Note: No mutex needed to protect the members, as correct usage sequence of this class is:
   // T1 calls FetchAllArt
-  // T1 blocks in CGUIDialogBusy::Wait until strings are filled by worker thread T2 in Run()
-  // T1: calls GetFooArt, which accesses the then completely filled strings
+  // T1 blocks in CGUIDialogBusy::Wait until the members are filled by worker thread T2 in Run()
+  // T1: calls GetCurrentArt or GetChoices, which access the then completely filled members
   std::string m_currentArt;
-  std::string m_embeddedArt;
-  std::vector<std::string> m_remoteArt;
-  std::string m_localArt;
+  CFileItemList m_choices;
 };
 } // unnamed namespace
 
@@ -1878,36 +1872,7 @@ bool CGUIDialogVideoInfo::ManageVideoItemArtwork(const std::shared_ptr<CFileItem
     items.Add(itemCurrent);
   }
 
-  const std::string embeddedArt = asyncArtHandler.GetEmbeddedArt();
-  if (!embeddedArt.empty())
-  {
-    const auto itemEmbedded = std::make_shared<CFileItem>(ART::CHOICE::EMBEDDED, false);
-    itemEmbedded->SetArt(ART::TYPE::THUMB, embeddedArt);
-    itemEmbedded->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13519));
-    items.Add(itemEmbedded);
-  }
-
-  const std::vector<std::string> remoteArt = asyncArtHandler.GetRemoteArt();
-  for (size_t i = 0; i < remoteArt.size(); ++i)
-  {
-    const auto itemRemote = std::make_shared<CFileItem>(ART::CHOICE::RemoteOf(i), false);
-    itemRemote->SetArt(ART::TYPE::THUMB, remoteArt[i]);
-    itemRemote->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
-    itemRemote->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13513));
-    items.Add(itemRemote);
-
-    //! @todo Do we need to clear the cached image?
-    //    CServiceBroker::GetTextureCache()->ClearCachedImage(remoteArt[i]);
-  }
-
-  const std::string localArt = asyncArtHandler.GetLocalArt();
-  if (!localArt.empty())
-  {
-    const auto itemLocal = std::make_shared<CFileItem>(ART::CHOICE::LOCAL, false);
-    itemLocal->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13514));
-    itemLocal->SetArt(ART::TYPE::THUMB, localArt);
-    items.Add(itemLocal);
-  }
+  items.Append(asyncArtHandler.GetChoices());
 
   // Only offer "None" for the item's own art; inherited art can't be removed from it
   if (!currentArt.empty() && ART::GetInheritedArt(*item, artType).empty())
@@ -1933,21 +1898,8 @@ bool CGUIDialogVideoInfo::ManageVideoItemArtwork(const std::shared_ptr<CFileItem
 
   if (result == ART::CHOICE::CURRENT)
     result = currentArt; // user chose the one they have
-
-  if (result == ART::CHOICE::LOCAL)
-    result = localArt;
-
-  if (result == ART::CHOICE::EMBEDDED)
-    result = artHandler->UpdateEmbeddedArt(embeddedArt);
-
-  // delete the thumbnail if that's what the user wants, else overwrite with the
-  // new thumbnail
-  if (result == ART::CHOICE::NONE)
-  {
+  else if (result == ART::CHOICE::NONE)
     result.clear();
-  }
-  else if (const auto index = ART::CHOICE::RemoteIndexOf(result))
-    result = artHandler->UpdateRemoteArt(remoteArt, static_cast<int>(*index));
 
   // flip selected image, if user wants it
   if (!result.empty() && flip)

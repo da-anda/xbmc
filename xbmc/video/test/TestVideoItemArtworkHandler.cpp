@@ -11,6 +11,7 @@
 #include "ServiceBroker.h"
 #include "filesystem/Directory.h"
 #include "filesystem/SpecialProtocol.h"
+#include "imagefiles/ImageFileURL.h"
 #include "media/MediaType.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
@@ -441,7 +442,7 @@ TEST_F(TestVideoItemArtworkHandler, ChoosingTheEmbeddedFanartMakesItTheFanart)
   const std::string embedded{"image://video@film.mkv/"};
   VIDEO::IVideoItemArtworkHandlerFactory::Create(item, MEDIA::NameOf(MEDIA::TYPE::MOVIE),
                                                  ART::TYPE::FANART)
-      ->UpdateEmbeddedArt(embedded);
+      ->PersistArt(embedded);
 
   CVideoInfoTag stored;
   ASSERT_TRUE(Library().GetMovieInfo("", stored, idMovie));
@@ -467,13 +468,41 @@ TEST_F(TestVideoItemArtworkHandler, ChoosingARemoteFanartAfterTheEmbeddedOneMake
 
   const auto handler{VIDEO::IVideoItemArtworkHandlerFactory::Create(
       item, MEDIA::NameOf(MEDIA::TYPE::MOVIE), ART::TYPE::FANART)};
-  handler->UpdateEmbeddedArt("image://video@film.mkv/");
-  const std::vector<std::string> remote{handler->GetRemoteArt()};
+  handler->PersistArt("image://video@film.mkv/");
+  const std::vector<VIDEO::IVideoItemArtworkHandler::RemoteArt> remote{handler->GetRemoteArt()};
   ASSERT_EQ(1u, remote.size());
-  handler->UpdateRemoteArt(remote, 0);
+  handler->PersistArt(remote[0].image);
 
   CVideoInfoTag stored;
   ASSERT_TRUE(Library().GetMovieInfo("", stored, idMovie));
   stored.m_fanart.Unpack();
   EXPECT_EQ("http://example.com/fanart.jpg", stored.m_fanart.GetImageURL());
+}
+
+TEST_F(TestVideoItemArtworkHandler, ChoosingARemoteFanartMirroredMakesItTheFanart)
+{
+  CVideoInfoTag tag;
+  tag.m_strTitle = "Film";
+  tag.m_strFileNameAndPath = File(m_root, "film.mkv");
+  tag.m_strPath = m_root;
+  tag.m_fanart.AddFanart("http://example.com/first.jpg", "", "");
+  tag.m_fanart.AddFanart("http://example.com/second.jpg", "", "");
+  tag.m_fanart.Pack();
+  const int idMovie{Library().SetDetailsForMovie(tag, ART::Artwork{})};
+  ASSERT_GT(idMovie, 0);
+  tag.m_iDbId = idMovie;
+  tag.SetMediaType(MEDIA::TYPE::MOVIE);
+  const auto item{
+      std::make_shared<CFileItem>(StringUtils::Format("videodb://movies/titles/{}", idMovie), tag)};
+
+  auto mirrored{IMAGE_FILES::CImageFileURL::FromFile("http://example.com/second.jpg")};
+  mirrored.flipped = true;
+  VIDEO::IVideoItemArtworkHandlerFactory::Create(item, MEDIA::NameOf(MEDIA::TYPE::MOVIE),
+                                                 ART::TYPE::FANART)
+      ->PersistArt(mirrored.ToString());
+
+  CVideoInfoTag stored;
+  ASSERT_TRUE(Library().GetMovieInfo("", stored, idMovie));
+  stored.m_fanart.Unpack();
+  EXPECT_EQ("http://example.com/second.jpg", stored.m_fanart.GetImageURL());
 }
