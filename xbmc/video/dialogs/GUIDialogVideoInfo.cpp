@@ -877,73 +877,8 @@ void CGUIDialogVideoInfo::Play(bool resume)
 
 namespace
 {
-void AddArt(std::vector<std::string>& artTypes, const std::vector<std::string>& candidates)
-{
-  std::ranges::copy_if(candidates, std::back_inserter(artTypes), [&artTypes](const auto& artType)
-                       { return std::ranges::find(artTypes, artType) == artTypes.end(); });
-}
-
-// Add art types required in Kodi and configured by the user
-void AddHardCodedAndExtendedArtTypes(std::vector<std::string>& artTypes, const CVideoInfoTag& tag)
-{
-  AddArt(artTypes, CVideoThumbLoader::GetArtTypes(tag.m_type));
-}
-
-// Add art types currently assigned to the media item
-void AddCurrentArtTypes(std::vector<std::string>& artTypes,
-                        const CVideoInfoTag& tag,
-                        CVideoDatabase& db)
-{
-  KODI::ART::Artwork currentArt;
-
-  if (tag.GetAssetInfo().GetId() >= 0)
-    db.GetArtForAsset(tag.m_iFileId, ArtFallbackOptions::NONE, currentArt);
-  else
-    db.GetArtForItem(tag.m_iDbId, tag.m_type, currentArt);
-
-  for (const auto& art : currentArt)
-  {
-    if (!art.second.empty() && std::ranges::find(artTypes, art.first) == artTypes.cend())
-      artTypes.emplace_back(art.first);
-  }
-}
-
-// Add art types that exist for other media items of the same type
-void AddMediaTypeArtTypes(std::vector<std::string>& artTypes,
-                          const CVideoInfoTag& tag,
-                          CVideoDatabase& db)
-{
-  std::vector<std::string> dbArtTypes;
-  db.GetArtTypes(tag.m_type, dbArtTypes);
-  AddArt(artTypes, dbArtTypes);
-}
-
-// Add art types from available but unassigned artwork for this media item
-void AddAvailableArtTypes(std::vector<std::string>& artTypes,
-                          const CVideoInfoTag& tag,
-                          CVideoDatabase& db)
-{
-  AddArt(artTypes, db.GetAvailableArtTypesForItem(tag.m_iDbId, tag.GetMediaType()));
-}
-
-std::vector<std::string> GetArtTypesList(const CVideoInfoTag& tag)
-{
-  CVideoDatabase db;
-  db.Open();
-
-  std::vector<std::string> artTypes;
-
-  AddHardCodedAndExtendedArtTypes(artTypes, tag);
-  AddCurrentArtTypes(artTypes, tag, db);
-  AddMediaTypeArtTypes(artTypes, tag, db);
-  AddAvailableArtTypes(artTypes, tag, db);
-
-  db.Close();
-  return artTypes;
-}
-
-//! The art types the backend of an item keeps for it, asked while the busy dialog shows
-std::vector<std::string> GetBackendArtTypes(const CFileItem& item)
+//! The item's art types from its library, fetched while the busy dialog shows
+std::vector<std::string> GetLibraryArtTypes(const CFileItem& item)
 {
   class CGetArtTypes : public IRunnable
   {
@@ -995,20 +930,16 @@ bool CArtTypeChooser::ChooseArtType()
   if (!dialog || !m_item->HasVideoInfoTag())
     return false;
 
-  // A backend names the art types it keeps, and whether it takes others
-  const bool isBackendItem{LIBRARIES::CLibraryManager::IsBackendItem(*m_item)};
-
+  // The item's library decides the art types and whether new ones can be added
   dialog->SetHeading(CVariant{13511});
   dialog->Reset();
   dialog->SetUseDetails(true);
-  dialog->EnableButton(
-      !isBackendItem || CServiceBroker::GetLibraryManager().GetArtOptions(*m_item, "").addArtType,
-      13516); // "Add art type" button
+  dialog->EnableButton(CServiceBroker::GetLibraryManager().GetArtOptions(*m_item, "").addArtType,
+                       13516); // "Add art type" button
 
   if (m_items.IsEmpty())
   {
-    const std::vector<std::string> availableArtTypes =
-        isBackendItem ? GetBackendArtTypes(*m_item) : GetArtTypesList(*m_item->GetVideoInfoTag());
+    const std::vector<std::string> availableArtTypes{GetLibraryArtTypes(*m_item)};
 
     for (const auto& type : availableArtTypes)
     {
@@ -1801,42 +1732,6 @@ bool CGUIDialogVideoInfo::ManageVideoItemArtwork(const std::shared_ptr<CFileItem
   return ManageVideoItemArtwork(item, mediaType, ART::TYPE::THUMB);
 }
 
-namespace
-{
-class CAsyncGetArt : private IRunnable
-{
-public:
-  CAsyncGetArt() = delete;
-  CAsyncGetArt(const VIDEO::IVideoItemArtworkHandler& handler) : m_handler(handler) {}
-
-  bool FetchAllArt()
-  {
-    CGUIDialogBusy::Wait(this, 100, false);
-    return true;
-  }
-
-  const std::string& GetCurrentArt() const { return m_currentArt; }
-  const CFileItemList& GetChoices() const { return m_choices; }
-
-private:
-  // IRunnable implementation
-  void Run() override
-  {
-    m_currentArt = m_handler.GetCurrentArt();
-    m_handler.GetChoices(m_choices);
-  }
-
-  const VIDEO::IVideoItemArtworkHandler& m_handler;
-
-  // Note: No mutex needed to protect the members, as correct usage sequence of this class is:
-  // T1 calls FetchAllArt
-  // T1 blocks in CGUIDialogBusy::Wait until the members are filled by worker thread T2 in Run()
-  // T1: calls GetCurrentArt or GetChoices, which access the then completely filled members
-  std::string m_currentArt;
-  CFileItemList m_choices;
-};
-} // unnamed namespace
-
 bool CGUIDialogVideoInfo::ManageVideoItemArtwork(const std::shared_ptr<CFileItem>& item,
                                                  const std::string& mediaType,
                                                  const std::string& artType)
@@ -1844,87 +1739,18 @@ bool CGUIDialogVideoInfo::ManageVideoItemArtwork(const std::shared_ptr<CFileItem
   if (item == nullptr || !item->HasVideoInfoTag() || mediaType.empty() || artType.empty())
     return false;
 
-  // The backend of the item offers the images and stores the choice
-  if (LIBRARIES::CLibraryManager::IsBackendItem(*item))
-  {
-    const std::optional<std::string> art{ART::ChooseArt(*item, artType)};
-    if (!art)
-      return false;
-    item->SetArt(artType, *art);
-    return true;
-  }
-
-  const std::unique_ptr<VIDEO::IVideoItemArtworkHandler> artHandler =
-      VIDEO::IVideoItemArtworkHandlerFactory::Create(item, mediaType, artType);
-  CAsyncGetArt asyncArtHandler{*artHandler};
-  asyncArtHandler.FetchAllArt();
-
-  CFileItemList items;
-
-  const std::string currentArt = asyncArtHandler.GetCurrentArt();
-  if (!currentArt.empty())
-  {
-    const auto itemCurrent = std::make_shared<CFileItem>(ART::CHOICE::CURRENT, false);
-    itemCurrent->SetArt(ART::TYPE::THUMB, currentArt);
-    ART::LabelArtChoice(*itemCurrent,
-                        CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13512),
-                        *item, artType);
-    items.Add(itemCurrent);
-  }
-
-  items.Append(asyncArtHandler.GetChoices());
-
-  // Only offer "None" for the item's own art; inherited art can't be removed from it
-  if (!currentArt.empty() && ART::GetInheritedArt(*item, artType).empty())
-  {
-    const auto itemNone = std::make_shared<CFileItem>(ART::CHOICE::NONE, false);
-    itemNone->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13515));
-    itemNone->SetArt(ART::TYPE::ICON, artHandler->GetDefaultIcon());
-    items.Add(itemNone);
-  }
-
-  std::string result;
-  std::vector<CMediaSource> sources =
-      CMediaSourceSettings::GetInstance().GetSources(MediaSection::VIDEO);
-  CServiceBroker::GetMediaManager().GetLocalDrives(sources);
-  artHandler->AddItemPathToFileBrowserSources(sources);
-
-  bool flip = false;
-  if (!CGUIDialogFileBrowser::ShowAndGetImage(
-          items, sources,
-          CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13511) /* Choose art */,
-          result, artHandler->SupportsFlippedArt() ? &flip : nullptr, 39123 /* Artwork */))
-    return false; // user cancelled
-
-  if (result == ART::CHOICE::CURRENT)
-    result = currentArt; // user chose the one they have
-  else if (result == ART::CHOICE::NONE)
-    result.clear();
-
-  // flip selected image, if user wants it
-  if (!result.empty() && flip)
-  {
-    auto file = IMAGE_FILES::CImageFileURL::FromFile(result);
-    file.flipped = true;
-    result = file.ToString();
-  }
-
-  // write the selected artwork to the database
-  artHandler->PersistArt(result);
-
-  item->SetArt(artType, result);
+  // The library of the item offers the images and stores the choice
+  const std::optional<std::string> art{ART::ChooseArt(*item, artType)};
+  if (!art)
+    return false;
+  item->SetArt(artType, *art);
 
   if (item->HasProperty(ITEM::PROPERTY::SET_FOLDER_THUMB))
   {
     // have a folder thumb to set as well
     VIDEO::CVideoInfoScannerArt::ApplyThumbToFolder(
-        item->GetProperty(ITEM::PROPERTY::SET_FOLDER_THUMB).asString(), result);
+        item->GetProperty(ITEM::PROPERTY::SET_FOLDER_THUMB).asString(), *art);
   }
-
-  CUtil::DeleteVideoDatabaseDirectoryCache();
-  CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_REFRESH_THUMBS, 0, item);
-  CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
-
   return true;
 }
 

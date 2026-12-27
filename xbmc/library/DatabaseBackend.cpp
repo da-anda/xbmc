@@ -51,6 +51,7 @@
 #include "video/VideoDbPaths.h"
 #include "video/VideoFileItemClassify.h"
 #include "video/VideoInfoTag.h"
+#include "video/VideoItemArtworkHandler.h"
 #include "video/VideoLibrary.h"
 #include "video/VideoLibraryQuery.h"
 #include "video/VideoLibraryQueue.h"
@@ -605,7 +606,8 @@ bool CDatabaseBackend::UpdateItem(const MEDIA::ItemReference& reference, const I
     return false;
   // No art changes during a scan, since the scan writes art itself
   if (!changes.art.empty() &&
-      (m_database != Database::MUSIC || CMusicLibraryQueue::GetInstance().IsScanningLibrary()))
+      (m_database == Database::VIDEO ? CVideoLibraryQueue::GetInstance().IsScanningLibrary()
+                                     : CMusicLibraryQueue::GetInstance().IsScanningLibrary()))
     return false;
 
   if (changes.HasPlayState() && !StorePlayState(reference, changes))
@@ -641,7 +643,10 @@ bool CDatabaseBackend::StoreArt(const MEDIA::ItemReference& reference,
   // An image file the user browsed to is stored by its path, like any other image
   for (const auto& [artType, chosen] : art)
   {
-    if (!MUSIC::CMusicItemArtworkHandler(*item, artType).PersistArt(chosen.image))
+    if (m_database == Database::VIDEO)
+      VIDEO::IVideoItemArtworkHandlerFactory::Create(item, item->GetVideoInfoTag()->m_type, artType)
+          ->PersistArt(chosen.image);
+    else if (!MUSIC::CMusicItemArtworkHandler(*item, artType).PersistArt(chosen.image))
       return false;
   }
   return true;
@@ -649,11 +654,12 @@ bool CDatabaseBackend::StoreArt(const MEDIA::ItemReference& reference,
 
 std::vector<std::string> CDatabaseBackend::GetArtTypes(const MEDIA::ItemReference& reference)
 {
-  if (m_database != Database::MUSIC)
-    return {};
   const std::shared_ptr<CFileItem> item{GetItem(reference, {})};
-  return item ? MUSIC::CMusicItemArtworkHandler::GetArtTypes(*item->GetMusicInfoTag())
-              : std::vector<std::string>{};
+  if (!item)
+    return {};
+  return m_database == Database::VIDEO
+             ? VIDEO::GetArtTypesOf(*item->GetVideoInfoTag())
+             : MUSIC::CMusicItemArtworkHandler::GetArtTypes(*item->GetMusicInfoTag());
 }
 
 ArtOptions CDatabaseBackend::GetArtOptions(const MEDIA::ItemReference& reference,
@@ -684,15 +690,24 @@ bool CDatabaseBackend::GetArtChoices(const MEDIA::ItemReference& reference,
     return true;
   }
 
-  if (m_database != Database::MUSIC)
-    return false;
   const std::shared_ptr<CFileItem> item{GetItem(reference, {Detail::ART})};
   if (!item)
     return false;
-  const MUSIC::CMusicItemArtworkHandler handler{*item, artType};
-  handler.GetChoices(choices);
   std::vector<CMediaSource> folders;
-  handler.AddItemFoldersToFileBrowserSources(folders);
+  if (m_database == Database::VIDEO)
+  {
+    const std::unique_ptr<VIDEO::IVideoItemArtworkHandler> handler{
+        VIDEO::IVideoItemArtworkHandlerFactory::Create(item, item->GetVideoInfoTag()->m_type,
+                                                       artType)};
+    handler->GetChoices(choices);
+    handler->AddItemPathToFileBrowserSources(folders);
+  }
+  else
+  {
+    const MUSIC::CMusicItemArtworkHandler handler{*item, artType};
+    handler.GetChoices(choices);
+    handler.AddItemFoldersToFileBrowserSources(folders);
+  }
   for (const CMediaSource& source : folders)
   {
     const auto choice{std::make_shared<CFileItem>(source.strPath, true)};

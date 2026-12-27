@@ -618,6 +618,47 @@ TEST(TestDatabaseBackend, GivesLocalSetsByTheirIds)
             MEDIA::ReferenceOf(*set));
 }
 
+TEST(TestDatabaseBackend, OffersAndStoresTheArtOfLocalVideos)
+{
+  CTestLibrary library{"TestDatabaseBackendVideoArt"};
+  const int idMovie{library.AddMovie("Movie", "Set")};
+  const int idShow{library.AddTvShow("Show")};
+  ASSERT_GT(library.AddEpisode(idShow, "Show", "Pilot", 1), 0);
+  CVideoDatabase& db{library.Video()};
+  const std::string idSet{db.GetSingleValue("SELECT idSet FROM sets")};
+  const std::string idSeason{db.GetSingleValue("SELECT idSeason FROM seasons WHERE season = 1")};
+  ASSERT_TRUE(db.SetArtForItem(idMovie, MOVIE, ART::TYPE::THUMB, "/thumb.jpg"));
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  const MEDIA::ItemReference movie{"database/video", MOVIE, std::to_string(idMovie)};
+  EXPECT_TRUE(video.GetArtOptions(movie, ART::TYPE::FANART).mirror);
+  const std::vector<std::string> types{video.GetArtTypes(movie)};
+  EXPECT_NE(types.end(), std::ranges::find(types, ART::TYPE::POSTER));
+
+  // Without a poster, the movie's own thumb is offered as one
+  CFileItemList choices;
+  ASSERT_TRUE(video.GetArtChoices(movie, ART::TYPE::POSTER, "", choices));
+  EXPECT_NE(choices.end(), std::ranges::find_if(choices, [](const auto& choice)
+                                                { return choice->GetPath() == "/thumb.jpg"; }));
+
+  ItemChanges changes;
+  changes.art.emplace(ART::TYPE::POSTER, ItemChanges::Art{"/poster.jpg", true});
+  ASSERT_TRUE(video.UpdateItem(movie, changes));
+  EXPECT_EQ("/poster.jpg", db.GetArtForItem(idMovie, MOVIE, ART::TYPE::POSTER));
+
+  for (const MEDIA::ItemReference& item :
+       {MEDIA::ItemReference{"database/video", VIDEO_COLLECTION, idSet},
+        MEDIA::ItemReference{"database/video", TV_SHOW, std::to_string(idShow)},
+        MEDIA::ItemReference{"database/video", SEASON, idSeason}})
+  {
+    CFileItemList offered;
+    EXPECT_TRUE(video.GetArtChoices(item, ART::TYPE::POSTER, "", offered))
+        << MEDIA::NameOf(item.type);
+    EXPECT_TRUE(video.UpdateItem(item, changes)) << MEDIA::NameOf(item.type);
+  }
+  EXPECT_EQ("/poster.jpg", db.GetArtForItem(std::stoi(idSeason), SEASON, ART::TYPE::POSTER));
+}
+
 TEST(TestDatabaseBackend, ListsThePicturesAndFoldersInAnArtFolder)
 {
   const std::string root{CSpecialProtocol::TranslatePath("special://temp/TestDatabaseBackendArt/")};

@@ -70,8 +70,8 @@ public:
   ArtOptions GetArtOptions(const MEDIA::ItemReference& reference,
                            const std::string& artType) const override;
   /*!
-   * \brief Lists the scraped and local images of an art type of one of its items, and the item's
-   * folders to browse; a folder's id is its path.
+   * \brief Lists the images to choose from (embedded, scraped and local) and the item's folders
+   * to browse. A folder's id is its path.
    */
   bool GetArtChoices(const MEDIA::ItemReference& reference,
                      const std::string& artType,

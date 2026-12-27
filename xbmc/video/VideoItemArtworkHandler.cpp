@@ -138,12 +138,11 @@ public:
   {
   }
 
-  std::string GetCurrentArt() const override;
   std::string GetEmbeddedArt() const override;
   std::vector<RemoteArt> GetRemoteArt() const override;
   std::string GetLocalArt() const override;
 
-  std::string GetDefaultIcon() const override;
+  void GetChoices(CFileItemList& choices) const override;
 
   void AddItemPathToFileBrowserSources(std::vector<CMediaSource>& sources) override;
 
@@ -157,24 +156,6 @@ protected:
   const std::shared_ptr<CFileItem> m_item;
   const std::string m_artType;
 };
-
-std::string CVideoItemArtworkHandler::GetCurrentArt() const
-{
-  if (m_artType.empty())
-  {
-    CLog::LogF(LOGERROR, "Art type not set!");
-    return {};
-  }
-
-  std::string currentArt;
-  if (m_item->HasArt(m_artType))
-    currentArt = m_item->GetArt(m_artType);
-  else if (m_item->HasArt(ART::TYPE::THUMB) &&
-           (m_artType == ART::TYPE::POSTER || m_artType == ART::TYPE::BANNER))
-    currentArt = m_item->GetArt(ART::TYPE::THUMB);
-
-  return currentArt;
-}
 
 std::string CVideoItemArtworkHandler::GetEmbeddedArt() const
 {
@@ -204,9 +185,47 @@ std::string CVideoItemArtworkHandler::GetLocalArt() const
   return CVideoThumbLoader::GetLocalArt(*m_item, m_artType);
 }
 
-std::string CVideoItemArtworkHandler::GetDefaultIcon() const
+void CVideoItemArtworkHandler::GetChoices(CFileItemList& choices) const
 {
-  return m_item->IsFolder() ? ART::DEFAULT::FOLDER : ART::DEFAULT::PICTURE;
+  const auto& strings{CServiceBroker::GetResourcesComponent().GetLocalizeStrings()};
+
+  if (const std::string embedded{GetEmbeddedArt()}; !embedded.empty())
+  {
+    const auto choice{std::make_shared<CFileItem>(embedded, false)};
+    choice->SetArt(ART::TYPE::THUMB, embedded);
+    choice->SetLabel(strings.Get(13519));
+    choices.Add(choice);
+  }
+
+  for (const RemoteArt& remote : GetRemoteArt())
+  {
+    const auto choice{std::make_shared<CFileItem>(remote.image, false)};
+    choice->SetArt(ART::TYPE::THUMB, remote.preview.empty() ? remote.image : remote.preview);
+    choice->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
+    choice->SetLabel(strings.Get(13513));
+    choices.Add(choice);
+  }
+
+  if (const std::string local{GetLocalArt()}; !local.empty())
+  {
+    const auto choice{std::make_shared<CFileItem>(local, false)};
+    choice->SetArt(ART::TYPE::THUMB, local);
+    choice->SetLabel(strings.Get(13514));
+    choices.Add(choice);
+  }
+
+  // Without a poster or banner, offer the item's own thumb for it
+  const ART::Artwork& own{m_item->GetArt()};
+  if ((m_artType == ART::TYPE::POSTER || m_artType == ART::TYPE::BANNER) &&
+      !own.contains(m_artType) && own.contains(ART::TYPE::THUMB) &&
+      !own.at(ART::TYPE::THUMB).empty())
+  {
+    const std::string& thumb{own.at(ART::TYPE::THUMB)};
+    const auto choice{std::make_shared<CFileItem>(thumb, false)};
+    choice->SetArt(ART::TYPE::THUMB, thumb);
+    choice->SetLabel(strings.Get(21371));
+    choices.Add(choice);
+  }
 }
 
 void CVideoItemArtworkHandler::AddItemPathToFileBrowserSources(std::vector<CMediaSource>& sources)
@@ -269,18 +288,10 @@ public:
   {
   }
 
-  std::string GetCurrentArt() const override;
   //! Actors have no local art
   std::string GetLocalArt() const override { return {}; }
 
-  std::string GetDefaultIcon() const override { return ART::DEFAULT::ACTOR; }
 };
-
-std::string CVideoItemArtworkActorHandler::GetCurrentArt() const
-{
-  return LIBRARY::GetArtForItem(m_item->GetVideoInfoTag()->m_iDbId,
-                                m_item->GetVideoInfoTag()->m_type, ART::TYPE::THUMB);
-}
 
 
 //-------------------------------------------------------------------------------------------------
@@ -326,7 +337,6 @@ public:
   std::vector<RemoteArt> GetRemoteArt() const override;
   std::string GetLocalArt() const override;
 
-  std::string GetDefaultIcon() const override { return ART::DEFAULT::VIDEO; }
 
   void AddItemPathToFileBrowserSources(std::vector<CMediaSource>& sources) override;
 };
@@ -404,20 +414,12 @@ public:
     m_item->GetVideoInfoTag()->m_fanart.Unpack();
   }
 
-  std::string GetCurrentArt() const override;
   std::vector<RemoteArt> GetRemoteArt() const override;
   std::string GetLocalArt() const override;
 
-  std::string GetDefaultIcon() const override { return ART::DEFAULT::PICTURE; }
-  bool SupportsFlippedArt() const override { return true; }
 
   void PersistArt(const std::string& art) override;
 };
-
-std::string CVideoItemArtworkFanartHandler::GetCurrentArt() const
-{
-  return m_item->GetArt(ART::TYPE::FANART);
-}
 
 std::vector<IVideoItemArtworkHandler::RemoteArt> CVideoItemArtworkFanartHandler::GetRemoteArt()
     const
@@ -477,34 +479,73 @@ void CVideoItemArtworkFanartHandler::PersistArt(const std::string& art)
 
 } // unnamed namespace
 
-void IVideoItemArtworkHandler::GetChoices(CFileItemList& choices) const
+namespace
 {
-  const auto& strings{CServiceBroker::GetResourcesComponent().GetLocalizeStrings()};
+void AddArt(std::vector<std::string>& artTypes, const std::vector<std::string>& candidates)
+{
+  std::ranges::copy_if(candidates, std::back_inserter(artTypes), [&artTypes](const auto& artType)
+                       { return std::ranges::find(artTypes, artType) == artTypes.end(); });
+}
 
-  if (const std::string embedded{GetEmbeddedArt()}; !embedded.empty())
-  {
-    const auto choice{std::make_shared<CFileItem>(embedded, false)};
-    choice->SetArt(ART::TYPE::THUMB, embedded);
-    choice->SetLabel(strings.Get(13519));
-    choices.Add(choice);
-  }
+// Add art types required in Kodi and configured by the user
+void AddHardCodedAndExtendedArtTypes(std::vector<std::string>& artTypes, const CVideoInfoTag& tag)
+{
+  AddArt(artTypes, CVideoThumbLoader::GetArtTypes(tag.m_type));
+}
 
-  for (const RemoteArt& remote : GetRemoteArt())
-  {
-    const auto choice{std::make_shared<CFileItem>(remote.image, false)};
-    choice->SetArt(ART::TYPE::THUMB, remote.preview.empty() ? remote.image : remote.preview);
-    choice->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
-    choice->SetLabel(strings.Get(13513));
-    choices.Add(choice);
-  }
+// Add art types currently assigned to the media item
+void AddCurrentArtTypes(std::vector<std::string>& artTypes,
+                        const CVideoInfoTag& tag,
+                        CVideoDatabase& db)
+{
+  KODI::ART::Artwork currentArt;
 
-  if (const std::string local{GetLocalArt()}; !local.empty())
+  if (tag.GetAssetInfo().GetId() >= 0)
+    db.GetArtForAsset(tag.m_iFileId, ArtFallbackOptions::NONE, currentArt);
+  else
+    db.GetArtForItem(tag.m_iDbId, tag.m_type, currentArt);
+
+  for (const auto& art : currentArt)
   {
-    const auto choice{std::make_shared<CFileItem>(local, false)};
-    choice->SetArt(ART::TYPE::THUMB, local);
-    choice->SetLabel(strings.Get(13514));
-    choices.Add(choice);
+    if (!art.second.empty() && std::ranges::find(artTypes, art.first) == artTypes.cend())
+      artTypes.emplace_back(art.first);
   }
+}
+
+// Add art types that exist for other media items of the same type
+void AddMediaTypeArtTypes(std::vector<std::string>& artTypes,
+                          const CVideoInfoTag& tag,
+                          CVideoDatabase& db)
+{
+  std::vector<std::string> dbArtTypes;
+  db.GetArtTypes(tag.m_type, dbArtTypes);
+  AddArt(artTypes, dbArtTypes);
+}
+
+// Add art types from available but unassigned artwork for this media item
+void AddAvailableArtTypes(std::vector<std::string>& artTypes,
+                          const CVideoInfoTag& tag,
+                          CVideoDatabase& db)
+{
+  AddArt(artTypes, db.GetAvailableArtTypesForItem(tag.m_iDbId, tag.GetMediaType()));
+}
+
+} // unnamed namespace
+
+std::vector<std::string> GetArtTypesOf(const CVideoInfoTag& tag)
+{
+  CVideoDatabase db;
+  db.Open();
+
+  std::vector<std::string> artTypes;
+
+  AddHardCodedAndExtendedArtTypes(artTypes, tag);
+  AddCurrentArtTypes(artTypes, tag, db);
+  AddMediaTypeArtTypes(artTypes, tag, db);
+  AddAvailableArtTypes(artTypes, tag, db);
+
+  db.Close();
+  return artTypes;
 }
 
 //-------------------------------------------------------------------------------------------------

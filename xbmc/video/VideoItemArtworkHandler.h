@@ -15,6 +15,7 @@
 class CFileItem;
 class CFileItemList;
 class CMediaSource;
+class CVideoInfoTag;
 
 namespace KODI::VIDEO
 {
@@ -30,26 +31,25 @@ public:
     std::string preview;
   };
 
-  virtual std::string GetCurrentArt() const = 0;
-
   virtual std::string GetEmbeddedArt() const { return {}; }
   virtual std::vector<RemoteArt> GetRemoteArt() const { return {}; }
   virtual std::string GetLocalArt() const { return {}; }
 
   /*!
    * \brief Lists the embedded, scraped and local images to choose from, each with the image as
-   * its path.
+   * its path, and for a poster or a banner the item's own thumb.
    */
-  void GetChoices(CFileItemList& choices) const;
+  virtual void GetChoices(CFileItemList& choices) const = 0;
 
-  virtual std::string GetDefaultIcon() const = 0;
-  virtual bool SupportsFlippedArt() const { return false; }
-
+  //! \brief Adds the folders of the item to browse for images.
   virtual void AddItemPathToFileBrowserSources(std::vector<CMediaSource>& sources) {}
 
   //! \brief Stores a chosen image; empty removes the art.
   virtual void PersistArt(const std::string& art) = 0;
 };
+
+//! \brief The art types a video of the video database can have.
+std::vector<std::string> GetArtTypesOf(const CVideoInfoTag& tag);
 
 class IVideoItemArtworkHandlerFactory
 {
