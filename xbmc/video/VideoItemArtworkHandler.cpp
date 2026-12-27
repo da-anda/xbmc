@@ -370,7 +370,8 @@ public:
   }
 
   std::string GetCurrentArt() const override;
-  std::string GetLocalArt() const override;
+  //! Actors have no local art
+  std::string GetLocalArt() const override { return {}; }
 
   std::string GetDefaultIcon() const override { return ART::DEFAULT::ACTOR; }
 };
@@ -381,16 +382,6 @@ std::string CVideoItemArtworkActorHandler::GetCurrentArt() const
                                 m_item->GetVideoInfoTag()->m_type, ART::TYPE::THUMB);
 }
 
-std::string CVideoItemArtworkActorHandler::GetLocalArt() const
-{
-  std::string localArt;
-  std::string picturePath;
-  const std::string thumb = URIUtils::AddFileToFolder(picturePath, "folder.jpg");
-  if (CFileUtils::Exists(thumb))
-    localArt = thumb;
-
-  return localArt;
-}
 
 //-------------------------------------------------------------------------------------------------
 // CVideoItemArtworkSeasonHandler (Season handler)
