@@ -27,6 +27,7 @@
 #include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
 #include "test/TestLibrary.h"
+#include "utils/ArtTypes.h"
 #include "utils/Variant.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoManagerTypes.h"
@@ -462,6 +463,28 @@ TEST(TestDatabaseBackend, NamesALibraryItemWithAPluginFile)
   item.GetVideoInfoTag()->m_iDbId = 1;
   item.GetVideoInfoTag()->m_strFileNameAndPath = item.GetPath();
   EXPECT_TRUE(CDatabaseBackend::ReferenceOf(item));
+}
+
+TEST(TestDatabaseBackend, GivesTheArtOfItsItemsAskedFor)
+{
+  CTestLibrary library{"TestDatabaseBackendArt"};
+  const int idMovie{library.AddMovie("Movie")};
+  const int idSong{library.AddSong("Song", "Album", "Artist")};
+  ASSERT_TRUE(library.Video().SetArtForItem(idMovie, MOVIE, ART::TYPE::POSTER, "/poster.jpg"));
+  const int idAlbum{std::stoi(
+      library.Music().GetSingleValue("SELECT idAlbum FROM album WHERE strAlbum = 'Album'"))};
+  ASSERT_TRUE(library.Music().SetArtForItem(idAlbum, ALBUM, ART::TYPE::THUMB, "/cover.jpg"));
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  const MEDIA::ItemReference movie{"database/video", MOVIE, std::to_string(idMovie)};
+  EXPECT_FALSE(video.GetItem(movie, {})->HasArt(ART::TYPE::POSTER));
+  EXPECT_EQ("/poster.jpg", video.GetItem(movie, {Detail::ART})->GetArt(ART::TYPE::POSTER));
+
+  // A song shows its album's thumb
+  CDatabaseBackend music{CDatabaseBackend::Database::MUSIC};
+  const auto song{music.GetItem({"database/music", SONG, std::to_string(idSong)}, {Detail::ART})};
+  ASSERT_TRUE(song);
+  EXPECT_EQ("/cover.jpg", song->GetArt(ART::TYPE::THUMB));
 }
 
 TEST(TestDatabaseBackend, NamesItsItemsWithTheItemsHoldingThem)

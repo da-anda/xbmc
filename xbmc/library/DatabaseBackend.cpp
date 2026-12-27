@@ -31,6 +31,7 @@
 #include "music/MusicDbPaths.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/MusicLibraryQueue.h"
+#include "music/MusicThumbLoader.h"
 #include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/NetworkFileItemClassify.h"
@@ -46,6 +47,7 @@
 #include "video/VideoLibrary.h"
 #include "video/VideoLibraryQueue.h"
 #include "video/VideoManagerTypes.h"
+#include "video/VideoThumbLoader.h"
 
 #include <algorithm>
 #include <array>
@@ -1047,6 +1049,15 @@ std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference&
     LoadVideoDetails(reference, details, *item);
   if (m_database == Database::MUSIC)
     LoadMusicDetails(reference, *item);
+  // The databases don't return art with items; the thumb loaders read it, including art taken
+  // from the album or show
+  if (details.contains(Detail::ART))
+  {
+    if (m_database == Database::VIDEO)
+      CVideoThumbLoader().FillLibraryArt(*item);
+    else
+      CMusicThumbLoader().FillLibraryArt(*item);
+  }
   return item;
 }
 
