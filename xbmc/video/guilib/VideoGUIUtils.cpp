@@ -722,4 +722,22 @@ void MakeVideoSettingsDefault(const std::function<void(CVideoSettings&)>& forget
   CServiceBroker::GetSettingsComponent()->GetSettings()->Save();
 }
 
+void ShowInVideoNav(const std::string& path)
+{
+  const int target = WINDOW_VIDEO_NAV;
+
+  auto& windowMgr = CServiceBroker::GetGUI()->GetWindowManager();
+
+  if (target == windowMgr.GetActiveWindow())
+  {
+    CGUIMessage msg(GUI_MSG_NOTIFY_ALL, target, 0, GUI_MSG_UPDATE);
+    msg.SetStringParam(path);
+    windowMgr.SendMessage(msg);
+  }
+  else
+  {
+    windowMgr.ActivateWindow(target, {path, "return"});
+  }
+}
+
 } // namespace KODI::VIDEO::UTILS

@@ -108,6 +108,14 @@ void SetVariantOf(CFileItem& variant, const std::string& itemId)
   variant.SetProperty(PROPERTY_VARIANT_OF, itemId);
 }
 
+std::optional<MEDIA::ItemReference> ItemWithVariantsOf(const CFileItem& item)
+{
+  std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (const std::optional<std::string> of{VariantOf(item)}; reference && of)
+    reference->id = *of;
+  return reference;
+}
+
 VariantLabels LabelsOf(const CFileItem& variant)
 {
   VariantLabels labels;

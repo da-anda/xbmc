@@ -484,30 +484,13 @@ std::optional<std::string> RelatedPathOf(const CFileItem& item, bool owned)
   return LIBRARIES::CMediaPath::RelatedPath(*reference, LIBRARIES::Relation{owned});
 }
 
-void ShowInVideoNav(const std::string& path)
-{
-  const int target = WINDOW_VIDEO_NAV;
-
-  auto& windowMgr = CServiceBroker::GetGUI()->GetWindowManager();
-
-  if (target == windowMgr.GetActiveWindow())
-  {
-    CGUIMessage msg(GUI_MSG_NOTIFY_ALL, target, 0, GUI_MSG_UPDATE);
-    msg.SetStringParam(path);
-    windowMgr.SendMessage(msg);
-  }
-  else
-  {
-    windowMgr.ActivateWindow(target, {path, "return"});
-  }
-}
 } // namespace
 
 bool CVideoShowExtras::Execute(const std::shared_ptr<CFileItem>& item) const
 {
   if (const std::optional<std::string> path{RelatedPathOf(*item, true)})
   {
-    ShowInVideoNav(*path);
+    VIDEO::UTILS::ShowInVideoNav(*path);
     return true;
   }
 
@@ -523,8 +506,8 @@ bool CVideoShowExtras::Execute(const std::shared_ptr<CFileItem>& item) const
   if (movieId < 0)
     return false;
 
-  ShowInVideoNav(StringUtils::Format("{}{}/{}/", VIDEO::DB_PATH::MOVIE_TITLES, movieId,
-                                     static_cast<int>(VideoAssetType::EXTRA)));
+  VIDEO::UTILS::ShowInVideoNav(StringUtils::Format(
+      "{}{}/{}/", VIDEO::DB_PATH::MOVIE_TITLES, movieId, static_cast<int>(VideoAssetType::EXTRA)));
   return true;
 }
 
@@ -538,7 +521,7 @@ bool CVideoShowRelated::Execute(const std::shared_ptr<CFileItem>& item) const
   const std::optional<std::string> path{RelatedPathOf(*item, false)};
   if (!path)
     return false;
-  ShowInVideoNav(*path);
+  VIDEO::UTILS::ShowInVideoNav(*path);
   return true;
 }
 

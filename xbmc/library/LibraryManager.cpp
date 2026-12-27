@@ -634,8 +634,9 @@ bool CLibraryManager::Allows(const CFileItem& item,
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
   if (!reference || reference->IsLocal())
     return MEDIA::CanLocally(item, capability);
+  // A variant can always show its movie's variants, also when listed in place of the movie
   if (capability == VERSIONS_LIST)
-    return HasVariants(item);
+    return HasVariants(item) || VariantOf(item);
   if (capability == EXTRAS_LIST)
     return HasExtras(item);
   if (capability == RELATED_LIST)

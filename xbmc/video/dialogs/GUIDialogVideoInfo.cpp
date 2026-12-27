@@ -38,6 +38,9 @@
 #include "input/actions/ActionIDs.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryNode.h"
+#include "library/LibraryVariants.h"
+#include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "messaging/helpers/DialogOKHelper.h"
@@ -79,6 +82,7 @@
 #include "video/VideoUtils.h"
 #include "video/dialogs/GUIDialogVideoManagerExtras.h"
 #include "video/dialogs/GUIDialogVideoManagerVersions.h"
+#include "video/guilib/VideoGUIUtils.h"
 #include "video/guilib/VideoPlayActionProcessor.h"
 #include "video/windows/GUIWindowVideoNav.h"
 
@@ -317,10 +321,13 @@ void CGUIDialogVideoInfo::OnInitWindow()
                                    type == MEDIA::TYPE::SEASON));
   CONTROL_ENABLE_ON_CONDITION(CONTROL_BTN_USERRATING,
                               MEDIA::Can(item, MEDIA::Capability::USER_RATING));
+  // Versions and extras are managed in their dialogs, else shown in the video window
   CONTROL_ENABLE_ON_CONDITION(CONTROL_BTN_MANAGE_VIDEO_VERSIONS,
-                              MEDIA::Can(item, MEDIA::Capability::VERSIONS_MANAGE));
+                              MEDIA::Can(item, MEDIA::Capability::VERSIONS_LIST) ||
+                                  MEDIA::Can(item, MEDIA::Capability::VERSIONS_MANAGE));
   CONTROL_ENABLE_ON_CONDITION(CONTROL_BTN_MANAGE_VIDEO_EXTRAS,
-                              MEDIA::Can(item, MEDIA::Capability::EXTRAS_MANAGE));
+                              MEDIA::Can(item, MEDIA::Capability::EXTRAS_LIST) ||
+                                  MEDIA::Can(item, MEDIA::Capability::EXTRAS_MANAGE));
 
   Update();
 
@@ -2230,12 +2237,29 @@ void CGUIDialogVideoInfo::ShowFor(const CFileItem& item)
 
 bool CGUIDialogVideoInfo::OnManageVideoVersions()
 {
-  return CGUIDialogVideoManagerVersions::ManageVideoVersions(m_movieItem);
+  if (MEDIA::Can(*m_movieItem, MEDIA::Capability::VERSIONS_MANAGE))
+    return CGUIDialogVideoManagerVersions::ManageVideoVersions(m_movieItem);
+  // Without management support, show them in the video window
+  if (const std::optional<MEDIA::ItemReference> reference{
+          LIBRARIES::ItemWithVariantsOf(*m_movieItem)})
+  {
+    Close();
+    VIDEO::UTILS::ShowInVideoNav(LIBRARIES::CMediaPath::VariantsPath(*reference));
+  }
+  return false;
 }
 
 bool CGUIDialogVideoInfo::OnManageVideoExtras()
 {
-  return CGUIDialogVideoManagerExtras::ManageVideoExtras(m_movieItem);
+  if (MEDIA::Can(*m_movieItem, MEDIA::Capability::EXTRAS_MANAGE))
+    return CGUIDialogVideoManagerExtras::ManageVideoExtras(m_movieItem);
+  if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*m_movieItem)})
+  {
+    Close();
+    VIDEO::UTILS::ShowInVideoNav(
+        LIBRARIES::CMediaPath::RelatedPath(*reference, LIBRARIES::Relation{.owned = true}));
+  }
+  return false;
 }
 
 void CGUIDialogVideoInfo::ManageVideoVersions(const std::shared_ptr<CFileItem>& item)

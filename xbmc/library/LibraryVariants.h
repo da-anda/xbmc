@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "media/LibraryItemReference.h"
+
 #include <functional>
 #include <map>
 #include <memory>
@@ -35,6 +37,11 @@ void SetHasVariants(CFileItem& item, bool hasVariants);
  */
 std::optional<std::string> VariantOf(const CFileItem& item);
 void SetVariantOf(CFileItem& variant, const std::string& itemId);
+
+/*!
+ * \brief The item to list variants for: the movie for a variant, otherwise the item itself.
+ */
+std::optional<MEDIA::ItemReference> ItemWithVariantsOf(const CFileItem& item);
 
 //! \brief The labels of a variant by type, as its backend gave them.
 VariantLabels LabelsOf(const CFileItem& variant);

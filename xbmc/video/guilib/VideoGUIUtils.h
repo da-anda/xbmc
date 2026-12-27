@@ -105,4 +105,9 @@ void NotifyItemPathChanged(const CFileItem& item, const std::string& oldPath, in
  */
 void MakeVideoSettingsDefault(const std::function<void(CVideoSettings&)>& forget = {});
 
+/*!
+ \brief Show a path in the video window: in the active one, else by opening it.
+ */
+void ShowInVideoNav(const std::string& path);
+
 } // namespace KODI::VIDEO::UTILS

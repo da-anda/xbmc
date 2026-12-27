@@ -714,13 +714,13 @@
 							<label>$LOCALIZE[40000]</label>
 							<icon>icons/infodialogs/versions.png</icon>
 							<onclick>SendClick(14)</onclick>
-							<visible>ListItem.Can(VersionsManage)</visible>
+							<visible>Control.IsEnabled(14)</visible>
 						</item>
 						<item>
 							<label>$LOCALIZE[40211]</label>
 							<icon>icons/infodialogs/extras.png</icon>
 							<onclick>SendClick(15)</onclick>
-							<visible>ListItem.Can(ExtrasManage)</visible>
+							<visible>Control.IsEnabled(15)</visible>
 						</item>
 						<item>
 							<label>$LOCALIZE[20457]</label>
