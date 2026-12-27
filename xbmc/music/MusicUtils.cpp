@@ -35,6 +35,7 @@
 #include "music/MusicDatabase.h"
 #include "music/MusicDbUrl.h"
 #include "music/MusicFileItemClassify.h"
+#include "music/MusicItemArtworkHandler.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/NetworkFileItemClassify.h"
 #include "playlists/PlayList.h"
@@ -196,75 +197,6 @@ void UpdateArtJob(const std::shared_ptr<CFileItem>& pItem,
   CServiceBroker::GetJobManager()->AddJob(job, nullptr);
 }
 
-// Add art types required in Kodi and configured by the user
-void AddHardCodedAndExtendedArtTypes(std::vector<std::string>& artTypes, const CMusicInfoTag& tag)
-{
-  for (const auto& artType : GetArtTypesToScan(tag.GetMediaType()))
-  {
-    if (find(artTypes.begin(), artTypes.end(), artType) == artTypes.end())
-      artTypes.push_back(artType);
-  }
-}
-
-// Add art types currently assigned to the media item
-void AddCurrentArtTypes(std::vector<std::string>& artTypes,
-                        const CMusicInfoTag& tag,
-                        CMusicDatabase& db)
-{
-  KODI::ART::Artwork currentArt;
-  db.GetArtForItem(tag.GetDatabaseId(), tag.GetType(), currentArt);
-  for (const auto& art : currentArt)
-  {
-    if (!art.second.empty() && find(artTypes.begin(), artTypes.end(), art.first) == artTypes.end())
-      artTypes.push_back(art.first);
-  }
-}
-
-// Add art types that exist for other media items of the same type
-void AddMediaTypeArtTypes(std::vector<std::string>& artTypes,
-                          const CMusicInfoTag& tag,
-                          CMusicDatabase& db)
-{
-  std::vector<std::string> dbArtTypes;
-  db.GetArtTypes(tag.GetType(), dbArtTypes);
-  for (const auto& artType : dbArtTypes)
-  {
-    if (find(artTypes.begin(), artTypes.end(), artType) == artTypes.end())
-      artTypes.push_back(artType);
-  }
-}
-
-// Add art types from available but unassigned artwork for this media item
-void AddAvailableArtTypes(std::vector<std::string>& artTypes,
-                          const CMusicInfoTag& tag,
-                          CMusicDatabase& db)
-{
-  for (const auto& artType : db.GetAvailableArtTypesForItem(tag.GetDatabaseId(), tag.GetMediaType()))
-  {
-    if (find(artTypes.begin(), artTypes.end(), artType) == artTypes.end())
-      artTypes.push_back(artType);
-  }
-}
-
-namespace
-{
-std::vector<std::string> ArtTypesOfDatabaseItem(const CMusicInfoTag& tag)
-{
-  CMusicDatabase db;
-  db.Open();
-
-  std::vector<std::string> artTypes;
-
-  AddHardCodedAndExtendedArtTypes(artTypes, tag);
-  AddCurrentArtTypes(artTypes, tag, db);
-  AddMediaTypeArtTypes(artTypes, tag, db);
-  AddAvailableArtTypes(artTypes, tag, db);
-
-  db.Close();
-  return artTypes;
-}
-} // namespace
-
 bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist)
 {
   const CMusicInfoTag& tag = *musicitem.GetMusicInfoTag();
@@ -280,7 +212,7 @@ bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist)
 
   const std::vector<std::string> artTypes{
       isBackendItem ? CServiceBroker::GetLibraryManager().GetArtTypes(musicitem)
-                    : ArtTypesOfDatabaseItem(tag)};
+                    : MUSIC::CMusicItemArtworkHandler::GetArtTypes(tag)};
 
   for (const auto& type : artTypes)
   {

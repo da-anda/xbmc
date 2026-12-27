@@ -8,6 +8,7 @@ set(SOURCES Album.cpp
             MusicEmbeddedImageFileLoader.cpp
             MusicFileItemClassify.cpp
             MusicInfoLoader.cpp
+            MusicItemArtworkHandler.cpp
             MusicLibraryQuery.cpp
             MusicLibraryQueue.cpp
             MusicThumbLoader.cpp
@@ -26,6 +27,7 @@ set(HEADERS Album.h
             MusicEmbeddedImageFileLoader.h
             MusicFileItemClassify.h
             MusicInfoLoader.h
+            MusicItemArtworkHandler.h
             MusicLibraryQuery.h
             MusicLibraryQueue.h
             MusicThumbLoader.h

@@ -11,7 +11,6 @@
 #include "GUIDialogMusicInfo.h"
 #include "GUIUserMessages.h"
 #include "ServiceBroker.h"
-#include "TextureCache.h"
 #include "Util.h"
 #include "dialogs/ArtChooser.h"
 #include "dialogs/GUIDialogBusy.h"
@@ -32,6 +31,7 @@
 #include "music/MusicDatabase.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/MusicInfoLoader.h"
+#include "music/MusicItemArtworkHandler.h"
 #include "music/MusicThumbLoader.h"
 #include "music/MusicUtils.h"
 #include "music/tags/MusicInfoTag.h"
@@ -43,7 +43,6 @@
 #include "utils/ArtUtils.h"
 #include "utils/Artwork.h"
 #include "utils/DefaultArt.h"
-#include "utils/FileUtils.h"
 #include "utils/LibraryItemUpdateJob.h"
 #include "utils/StringUtils.h"
 
@@ -451,46 +450,9 @@ void CGUIDialogSongInfo::OnGetArt()
                         *m_song, type);
     items.Add(item);
   }
-  else if (m_song->HasArt(ART::TYPE::THUMB))
-  { // For missing art of that type add the thumb (when it exists and not a fallback)
-    auto i = primeArt.find(ART::TYPE::THUMB);
-    if (i != primeArt.end())
-    {
-      CFileItemPtr item(new CFileItem(ART::CHOICE::THUMB, false));
-      item->SetArt(ART::TYPE::THUMB, m_song->GetArt(ART::TYPE::THUMB));
-      item->SetArt(ART::TYPE::ICON, ART::DEFAULT::ALBUM_COVER);
-      item->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(21371));
-      items.Add(item);
-    }
-  }
 
-  std::string localThumb;
-  if (type == ART::TYPE::THUMB)
-  { // Local thumb type art held in <filename>.tbn (for non-library items)
-    localThumb = m_song->GetUserMusicThumb(true);
-    if (MUSIC::IsMusicDb(*m_song))
-    {
-      CFileItem item(m_song->GetMusicInfoTag()->GetURL(), false);
-      localThumb = item.GetUserMusicThumb(true);
-    }
-    if (CFileUtils::Exists(localThumb))
-    {
-      CFileItemPtr item(new CFileItem(ART::CHOICE::LOCAL, false));
-      item->SetArt(ART::TYPE::THUMB, localThumb);
-      item->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(20017));
-      items.Add(item);
-    }
-  }
-
-  // Clear these local images from cache so user will see any recent
-  // local file changes immediately
-  for (auto& item : items)
-  {
-    std::string thumb(item->GetArt(ART::TYPE::THUMB));
-    if (thumb.empty())
-      continue;
-    CServiceBroker::GetTextureCache()->ClearCachedImage(thumb);
-  }
+  const MUSIC::CMusicItemArtworkHandler artHandler{*m_song, type};
+  artHandler.GetChoices(items);
 
   if (bHasArt && !bFallback)
   { // Actually has this type of art (not a fallback) so
@@ -507,15 +469,7 @@ void CGUIDialogSongInfo::OnGetArt()
   std::string result;
   std::vector<CMediaSource> sources(
       CMediaSourceSettings::GetInstance().GetSources(MediaSection::MUSIC));
-  // Add album folder as source (could be disc set)
-  std::string albumpath = m_song->GetProperty("album_path").asString();
-  if (!albumpath.empty())
-  {
-    CFileItem pathItem(albumpath, true);
-    CGUIDialogMusicInfo::AddItemPathToFileBrowserSources(sources, pathItem);
-  }
-  else  // Add parent folder of song
-    CGUIDialogMusicInfo::AddItemPathToFileBrowserSources(sources, *m_song);
+  artHandler.AddItemFoldersToFileBrowserSources(sources);
   CServiceBroker::GetMediaManager().GetLocalDrives(sources);
   if (CGUIDialogFileBrowser::ShowAndGetImage(
           items, sources, CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13511),
@@ -524,20 +478,10 @@ void CGUIDialogSongInfo::OnGetArt()
   {
     // User didn't choose the one they have, or the fallback image.
     // Overwrite with the new art or clear it
-    std::string newArt;
-    if (result == ART::CHOICE::THUMB)
-      newArt = m_song->GetArt(ART::TYPE::THUMB);
-    else if (result == ART::CHOICE::LOCAL)
-      newArt = localThumb;
-//    else if (result == "thumb://Embedded")
-//      newArt = embeddedArt;
-    else if (CFileUtils::Exists(result))
-      newArt = result;
-    else // none
-      newArt.clear();
+    const std::string newArt{result == ART::CHOICE::NONE ? "" : result};
 
     // Asynchronously update that type of art in the database
-    MUSIC_UTILS::UpdateArtJob(m_song, type, newArt);
+    artHandler.PersistArt(newArt);
 
     // Update local song with current art
     if (newArt.empty())
@@ -552,13 +496,12 @@ void CGUIDialogSongInfo::OnGetArt()
 
     // Update local art list with current art
     // Show any fallback art when song art removed
-    if (newArt.empty() && m_song->HasArt(type))
-      newArt = m_song->GetArt(type);
+    const std::string shown{m_song->GetArt(type)};
     for (const auto& artitem : m_artTypeList)
     {
       if (artitem->GetProperty("artType") == type)
       {
-        artitem->SetArt(ART::TYPE::THUMB, newArt);
+        artitem->SetArt(ART::TYPE::THUMB, shown);
         ART::LabelArtChoice(*artitem, ART::GetArtTypeLabel(type), *m_song, type);
         break;
       }

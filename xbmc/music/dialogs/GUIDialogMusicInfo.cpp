@@ -12,8 +12,6 @@
 #include "FileItemList.h"
 #include "GUIUserMessages.h"
 #include "ServiceBroker.h"
-#include "TextureCache.h"
-#include "URL.h"
 #include "addons/Scraper.h"
 #include "dialogs/ArtChooser.h"
 #include "dialogs/GUIDialogBusy.h"
@@ -25,7 +23,6 @@
 #include "filesystem/MusicDatabaseDirectory/QueryParams.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
-#include "imagefiles/ImageFileURL.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
@@ -41,6 +38,7 @@
 #include "music/MusicDatabase.h"
 #include "music/MusicDbPaths.h"
 #include "music/MusicFileItemClassify.h"
+#include "music/MusicItemArtworkHandler.h"
 #include "music/MusicLibraryQueue.h"
 #include "music/MusicThumbLoader.h"
 #include "music/MusicUtils.h"
@@ -50,15 +48,11 @@
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
 #include "settings/MediaSourceSettings.h"
-#include "settings/Settings.h"
-#include "settings/SettingsComponent.h"
 #include "storage/MediaManager.h"
 #include "utils/ArtTypes.h"
 #include "utils/ArtUtils.h"
 #include "utils/Artwork.h"
 #include "utils/DefaultArt.h"
-#include "utils/FileExtensionProvider.h"
-#include "utils/FileUtils.h"
 #include "utils/ItemProperties.h"
 #include "utils/LibraryItemUpdateJob.h"
 #include "utils/PlaceholderPaths.h"
@@ -237,30 +231,7 @@ private:
       if (!database.GetArtist(*id, artist))
         return false;
 
-      // Get artist folder where local art could be found
-      // Get the *name* of the folder for this artist within the Artist Info folder (may not exist).
-      // If there is no Artist Info folder specified in settings this will be blank
-      database.GetArtistPath(artist, artist.strPath);
-      // Get the old location for those album artists with a unique folder (local to music files)
-      // If there is no folder for the artist and *only* the artist this will be blank
-      std::string oldartistpath;
-      bool oldpathfound = database.GetOldArtistPath(artist.idArtist, oldartistpath);
-
-      // Set up path for *item folder when browsing for art, by default this is
-      // in the Artist Info Folder (when it exists), but could end up blank
-      std::string artistItemPath = artist.strPath;
-      if (!CDirectory::Exists(artistItemPath))
-      {
-        // Fall back local to music files (historic location for those album artists with a unique folder)
-        // although there may not be such a unique folder for the arist
-        if (oldpathfound)
-          artistItemPath = oldartistpath;
-        else
-          // Fall back further to browse the Artist Info Folder itself
-          artistItemPath = CServiceBroker::GetSettingsComponent()->GetSettings()->GetString(
-              CSettings::SETTING_MUSICLIBRARY_ARTISTSFOLDER);
-      }
-      dialog.SetArtist(artist, oldartistpath, artistItemPath);
+      dialog.SetArtist(artist);
       return true;
     }
 
@@ -539,13 +510,10 @@ void CGUIDialogMusicInfo::SetAlbum(const CAlbum& album, const std::string &path)
   m_itemArtPath = path;
 }
 
-void CGUIDialogMusicInfo::SetArtist(const CArtist& artist,
-                                    const std::string& path,
-                                    const std::string& itemArtPath)
+void CGUIDialogMusicInfo::SetArtist(const CArtist& artist)
 {
   m_artist = artist;
-  m_fallbackartpath = path;
-  m_itemArtPath = itemArtPath;
+  m_itemArtPath.clear();
 }
 
 void CGUIDialogMusicInfo::SetLibraryItem(const CFileItemList& children,
@@ -556,7 +524,6 @@ void CGUIDialogMusicInfo::SetLibraryItem(const CFileItemList& children,
   m_albumArtist = albumArtist;
   m_bArtistInfo = m_item->GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ARTIST;
   m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
-  m_fallbackartpath.clear();
   m_itemArtPath.clear();
   m_hasRefreshed = false;
   SetChildren(children);
@@ -742,47 +709,6 @@ std::string CGUIDialogMusicInfo::GetContent()
     return "albums";
 }
 
-void CGUIDialogMusicInfo::AddItemPathToFileBrowserSources(std::vector<CMediaSource>& sources,
-                                                          const CFileItem& item)
-{
-  std::string itemDir;
-  std::string artistFolder;
-
-  itemDir = item.GetPath();
-  if (item.HasMusicInfoTag())
-  {
-    const MEDIA::TYPE type = item.GetMusicInfoTag()->GetMediaType();
-    if (type == MEDIA::TYPE::SONG)
-      itemDir = URIUtils::GetParentPath(item.GetMusicInfoTag()->GetURL());
-
-    // For artist add Artist Info Folder path to browser sources
-    if (type == MEDIA::TYPE::ARTIST)
-    {
-      artistFolder = CServiceBroker::GetSettingsComponent()->GetSettings()->GetString(CSettings::SETTING_MUSICLIBRARY_ARTISTSFOLDER);
-      if (!artistFolder.empty() && artistFolder.compare(itemDir) == 0)
-        itemDir.clear();  // skip *item when artist not have a unique path
-    }
-  }
-  // Add "*Item folder" path to file browser sources
-  if (!itemDir.empty() && CDirectory::Exists(itemDir))
-  {
-    CMediaSource itemSource;
-    itemSource.strName = CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(36041);
-    itemSource.strPath = itemDir;
-    sources.push_back(itemSource);
-  }
-
-  // For artist add Artist Info Folder path to browser sources
-  if (!artistFolder.empty() && CDirectory::Exists(artistFolder))
-  {
-    CMediaSource itemSource;
-    itemSource.strName =
-        "* " + CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(20223);
-    itemSource.strPath = artistFolder;
-    sources.push_back(itemSource);
-  }
-}
-
 void CGUIDialogMusicInfo::SetArtTypeList(CFileItemList& artlist)
 {
   m_artTypeList->Clear();
@@ -851,78 +777,8 @@ void CGUIDialogMusicInfo::OnGetArt()
     items.Add(item);
   }
 
- // Grab the thumbnails of this art type scraped from the web
-  std::vector<std::string> remotethumbs;
-  // Art type is encoded into the scraper XML as optional "aspect=" field
-  // Type "thumb" returns URLs for all types of art including those without aspect.
-  // Those URL without aspect are also returned for all other type values.
-  if (m_bArtistInfo)
-    m_artist.thumbURL.GetThumbUrls(remotethumbs, type);
-  else
-    m_album.thumbURL.GetThumbUrls(remotethumbs, type);
-
-  for (unsigned int i = 0; i < remotethumbs.size(); ++i)
-  {
-    CFileItemPtr item(new CFileItem(ART::CHOICE::RemoteOf(i), false));
-    item->SetArt(ART::TYPE::THUMB, remotethumbs[i]);
-    item->SetArt(ART::TYPE::ICON, ART::DEFAULT::PICTURE);
-    item->SetLabel(CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13513));
-
-    items.Add(item);
-  }
-
-  // Local art
-  std::string localArt;
-  std::vector<std::string> paths;
-  if (m_bArtistInfo)
-  {
-    // Individual artist subfolder within the Artist Information Folder
-    paths.emplace_back(m_artist.strPath);
-    // Fallback local to music files (when there is a unique folder)
-    paths.emplace_back(m_fallbackartpath);
-  }
-  else
-    // Album folder, when a unique one exists, no fallback
-    paths.emplace_back(m_album.strPath);
-  for (const auto& path : paths)
-  {
-    if (!localArt.empty() && CFileUtils::Exists(localArt))
-      break;
-    if (!path.empty())
-    {
-      CFileItem item(path, true);
-      if (type == ART::TYPE::THUMB)
-        // Local music thumbnail images named by <musicthumbs>
-        localArt = item.GetUserMusicThumb(true);
-      else
-      { // Check case and ext insenitively for local images with type as name
-        // e.g. <arttype>.jpg
-        CFileItemList items;
-        CDirectory::GetDirectory(path, items,
-            CServiceBroker::GetFileExtensionProvider().GetPictureExtensions(),
-            DIR_FLAG_NO_FILE_DIRS | DIR_FLAG_READ_CACHE | DIR_FLAG_NO_FILE_INFO);
-
-        for (int j = 0; j < items.Size(); j++)
-        {
-          std::string strCandidate = URIUtils::GetFileName(items[j]->GetPath());
-          URIUtils::RemoveExtension(strCandidate);
-          if (StringUtils::EqualsNoCase(strCandidate, type))
-          {
-            localArt = items[j]->GetPath();
-            break;
-          }
-        }
-      }
-    }
-  }
-  if (!localArt.empty() && CFileUtils::Exists(localArt))
-  {
-    CFileItemPtr item(new CFileItem("Local Art: " + localArt, false));
-    item->SetArt(ART::TYPE::THUMB, localArt);
-    item->SetLabel(
-        CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13514)); // "Local art"
-    items.Add(item);
-  }
+  const MUSIC::CMusicItemArtworkHandler artHandler{*m_item, type};
+  artHandler.GetChoices(items);
 
   // No art
   if (bHasArt && !bFallback)
@@ -939,23 +795,6 @@ void CGUIDialogMusicInfo::OnGetArt()
 
   //! @todo: Add support for extracting embedded art from song files to use for album
 
-  // Clear local images of this type from cache so user will see any recent
-  // local file changes immediately
-  for (auto& item : items)
-  {
-    // Skip images from remote sources, recache done by refresh (could be slow)
-    if (ART::CHOICE::RemoteIndexOf(item->GetPath()))
-      continue;
-    std::string thumb(item->GetArt(ART::TYPE::THUMB));
-    if (thumb.empty())
-      continue;
-    CURL url(IMAGE_FILES::CImageFileURL(thumb).GetTargetFile());
-    // Skip images from remote sources (current thumb could be remote)
-    if (url.IsProtocol("http") || url.IsProtocol("https"))
-      continue;
-    CServiceBroker::GetTextureCache()->ClearCachedImage(thumb);
-  }
-
   // Show list of possible art for user selection
   // Note that during selection thumbs of *all* images shown are cached. When
   // browsing folders there could be many irrelevant thumbs cached that are
@@ -964,10 +803,7 @@ void CGUIDialogMusicInfo::OnGetArt()
   std::string result;
   std::vector<CMediaSource> sources(
       CMediaSourceSettings::GetInstance().GetSources(MediaSection::MUSIC));
-  CFileItem pathItem(m_itemArtPath, false);
-  pathItem.SetFolder(true);
-  *pathItem.GetMusicInfoTag() = *m_item->GetMusicInfoTag();
-  CGUIDialogMusicInfo::AddItemPathToFileBrowserSources(sources, pathItem);
+  artHandler.AddItemFoldersToFileBrowserSources(sources);
   CServiceBroker::GetMediaManager().GetLocalDrives(sources);
   if (CGUIDialogFileBrowser::ShowAndGetImage(
           items, sources, CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(13511),
@@ -976,21 +812,11 @@ void CGUIDialogMusicInfo::OnGetArt()
   {
     // User didn't choose the one they have.
     // Overwrite with the new art or clear it
-    std::string newArt;
-    if (const auto index = ART::CHOICE::RemoteIndexOf(result))
-      newArt = remotethumbs[*index];
-    else if (result == ART::CHOICE::THUMB)
-      newArt = m_item->GetArt(ART::TYPE::THUMB);
-    else if (StringUtils::StartsWith(result, "Local Art: "))
-      newArt = localArt;
-    else if (CFileUtils::Exists(result))
-      newArt = result;
-    else // none
-      newArt.clear();
+    const std::string newArt{result == ART::CHOICE::NONE ? "" : result};
 
     // Asynchronously update that type of art in the database and then
     // refresh artist, album and fallback art of currently playing song
-    MUSIC_UTILS::UpdateArtJob(m_item, type, newArt);
+    artHandler.PersistArt(newArt);
 
     // Update local item and art list with current art
     m_item->SetArt(type, newArt);

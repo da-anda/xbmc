@@ -32,7 +32,7 @@ public:
   //! \brief What refreshing and choosing art read of a local album, and its folder.
   void SetAlbum(const CAlbum& album, const std::string &path);
   //! \brief What refreshing and choosing art read of a local artist, and the folders of its art.
-  void SetArtist(const CArtist& artist, const std::string& path, const std::string& itemArtPath);
+  void SetArtist(const CArtist& artist);
   /*!
    * \brief Shows the dialog's item as its library has it, with what it lists (an artist's
    * discography, an album's songs), and of an album its album artist; null if it has none.
@@ -46,8 +46,6 @@ public:
   bool HasListItems() const override { return true; }
   CFileItemPtr GetCurrentListItem(int offset = 0) override;
   std::string GetContent();
-  static void AddItemPathToFileBrowserSources(std::vector<CMediaSource>& sources,
-                                              const CFileItem& item);
   void SetArtTypeList(CFileItemList& artlist);
   void SetScrapedInfo(bool bScraped) { m_scraperAddInfo = bScraped;  }
   CArtist& GetArtist() { return m_artist; }
@@ -85,6 +83,5 @@ protected:
   std::shared_ptr<CFileItem> m_albumArtist;
   std::unique_ptr<CFileItemList> m_artTypeList;
   CEvent m_event;
-  std::string m_fallbackartpath;
   std::string m_itemArtPath;
 };
