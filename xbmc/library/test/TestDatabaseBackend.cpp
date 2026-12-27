@@ -8,6 +8,7 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "ServiceBroker.h"
 #include "URL.h"
 #include "XBDateTime.h"
 #include "filesystem/Directory.h"
@@ -20,6 +21,7 @@
 #include "library/LibraryManager.h"
 #include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
+#include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryItemSource.h"
@@ -28,11 +30,14 @@
 #include "music/MusicDatabase.h"
 #include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
+#include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 #include "test/TestLibrary.h"
 #include "utils/ArtTypes.h"
 #include "utils/Variant.h"
 #include "video/VideoDatabase.h"
 #include "video/VideoManagerTypes.h"
+#include "video/VideoThumbLoader.h"
 
 #include <algorithm>
 #include <chrono>
@@ -193,6 +198,85 @@ TEST(TestDatabaseBackend, ListsTheMoviesOfAnEditionByItsVersionType)
   EXPECT_FALSE(backend.List(request, none)) << "a version type the database doesn't have";
   request.parent = Node{{"", NONE, "Blu-ray"}, Kind{Facet::VARIANT, "release"}};
   EXPECT_FALSE(backend.List(request, none)) << "the database keeps no releases";
+}
+
+TEST(TestDatabaseBackend, ListsTheVersionsOfALocalMovieAsItsVariants)
+{
+  CTestLibrary library{"TestDatabaseBackendVariants"};
+  const int movie{library.AddMovie("Movie one")};
+  ASSERT_GT(movie, 0);
+  ASSERT_GT(library.AddMovie("Movie two"), 0);
+  const int cut{library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
+                                                    VideoAssetType::VERSION)};
+  CFileItem version{"/videos/movies/Movie one DC.mkv", false};
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, movie, cut,
+                                            VideoAssetType::VERSION, version));
+  const CFileItem movieFile{"/videos/movies/Movie one.mkv", false};
+  const int defaultFile{library.Video().GetFileId(movieFile)};
+  ASSERT_GT(defaultFile, 0);
+
+  CDatabaseBackend backend{CDatabaseBackend::Database::VIDEO};
+  ListRequest request{Request(Kind{MOVIE}, MOVIE)};
+  request.ids = {std::to_string(movie)};
+  request.details = {Detail::VARIANTS};
+  CFileItemList items;
+  ASSERT_TRUE(backend.List(request, items));
+  ASSERT_EQ(3, items.Size()) << "the movie and its two versions";
+
+  // With "flatten versions" on, the movie must still be listed only once
+  const auto settings{CServiceBroker::GetSettingsComponent()->GetSettings()};
+  settings->SetBool(CSettings::SETTING_VIDEOLIBRARY_FLATTENVERSIONS, true);
+  CFileItemList flattened;
+  const bool listedFlattened{backend.List(request, flattened)};
+  settings->SetBool(CSettings::SETTING_VIDEOLIBRARY_FLATTENVERSIONS, false);
+  ASSERT_TRUE(listedFlattened);
+  EXPECT_EQ(3, flattened.Size());
+
+  const MEDIA::ItemReference defaultVariant{"database/video", MOVIE,
+                                            "variant:" + std::to_string(defaultFile)};
+  const auto it{std::ranges::find_if(items, [&defaultVariant](const auto& item)
+                                     { return MEDIA::ReferenceOf(*item) == defaultVariant; })};
+  ASSERT_NE(items.end(), it) << "the default version is a variant too";
+  EXPECT_EQ(std::to_string(movie), VariantOf(**it));
+  EXPECT_TRUE((*it)->GetVideoInfoTag()->IsDefaultVideoVersion());
+  EXPECT_TRUE(backend.Can(**it, MEDIA::Capability::CHOOSE_ART));
+  EXPECT_FALSE(backend.Can(**it, MEDIA::Capability::DELETE)) << "the default version stays";
+  EXPECT_FALSE(backend.Can(**it, MEDIA::Capability::EDIT_DETAILS)) << "edited on its movie";
+
+  // A variant listed through the library shows its version's art, else the movie's
+  ASSERT_TRUE(library.Video().SetArtForItem(movie, MOVIE, ART::TYPE::POSTER, "/movie.jpg"));
+  ASSERT_TRUE(library.Video().SetArtForItem(defaultFile, MEDIA::TYPE::VIDEO_VERSION,
+                                            ART::TYPE::POSTER, "/version.jpg"));
+  CFileItem listed{**it};
+  CVideoThumbLoader().FillLibraryArt(listed);
+  EXPECT_EQ("/version.jpg", listed.GetArt(ART::TYPE::POSTER));
+
+  const auto byVersion{backend.GetItem(defaultVariant, {})};
+  ASSERT_TRUE(byVersion);
+  EXPECT_EQ(defaultVariant, MEDIA::ReferenceOf(*byVersion));
+
+  // Asking with a version's reference gives the same variants
+  ListRequest ofVersion{request};
+  ofVersion.ids = {"variant:" + std::to_string(library.Video().GetFileId(version))};
+  CFileItemList siblings;
+  ASSERT_TRUE(backend.List(ofVersion, siblings));
+  EXPECT_EQ(3, siblings.Size()) << "the movie and its two versions";
+
+  // When variants replace the movie in a listing, each keeps its own file and version type
+  ListVariantsInPlace(items);
+  ASSERT_EQ(2, items.Size());
+  const auto cutVariant{std::ranges::find_if(
+      items, [](const auto& item) { return !item->GetVideoInfoTag()->IsDefaultVideoVersion(); })};
+  ASSERT_NE(items.end(), cutVariant);
+  EXPECT_EQ(version.GetPath(), (*cutVariant)->GetVideoInfoTag()->m_strFileNameAndPath);
+  EXPECT_EQ(version.GetPath(), (*cutVariant)->GetDynPath());
+  EXPECT_EQ("Director's Cut", (*cutVariant)->GetVideoInfoTag()->GetAssetInfo().GetTitle());
+  EXPECT_NE(defaultFile, (*cutVariant)->GetVideoInfoTag()->m_iFileId);
+
+  request.ids = {std::to_string(library.AddMovie("Movie three"))};
+  CFileItemList single;
+  ASSERT_TRUE(backend.List(request, single));
+  EXPECT_EQ(1, single.Size()) << "a movie with one version has no variants";
 }
 
 TEST(TestDatabaseBackend, NamesALocalVersionOrExtraByItsVersion)

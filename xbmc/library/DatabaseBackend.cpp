@@ -21,6 +21,7 @@
 #include "library/LibraryCredits.h"
 #include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
+#include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
@@ -493,7 +494,11 @@ bool CanVideo(const CFileItem& item, MEDIA::Capability capability)
   using enum MEDIA::TYPE;
   const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
   const MEDIA::TYPE type{tag.GetMediaType()};
-  const bool isAsset{VIDEO::IsVideoAssetFile(item)};
+  // Versions and extras are recognised by their videodb path or, when listed through the
+  // library, by their reference
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const bool isAsset{VIDEO::IsVideoAssetFile(item) ||
+                     (reference && CDatabaseBackend::AssetKeyOf(*reference))};
 
   switch (capability)
   {
@@ -793,12 +798,50 @@ bool CDatabaseBackend::ListAssets(MEDIA::TYPE type,
   std::ranges::transform(keys, std::back_inserter(listed),
                          [](int key) { return std::to_string(key); });
   CVideoDatabase db;
-  return db.Open() &&
-         db.GetMoviesByWhere(
-             StringUtils::Format("{}?assetType={}", VIDEO::DB_PATH::MOVIE_TITLES,
-                                 static_cast<int>(asset)),
-             CDatabase::Filter("videoVersionIdFile IN (" + StringUtils::Join(listed, ",") + ")"),
-             items);
+  CFileItemList versions;
+  if (!db.Open() ||
+      !db.GetMoviesByWhere(
+          StringUtils::Format("{}?assetType={}", VIDEO::DB_PATH::MOVIE_TITLES,
+                              static_cast<int>(asset)),
+          CDatabase::Filter("videoVersionIdFile IN (" + StringUtils::Join(listed, ",") + ")"),
+          versions))
+    return false;
+  // Asked for by file id, each entry gets its own reference, the default version too
+  for (const auto& version : versions)
+  {
+    NameItem(*version);
+    MEDIA::SetReference(*version,
+                        {m_id, type, AssetIdOf(type, version->GetVideoInfoTag()->m_iFileId)});
+  }
+  items.Append(versions);
+  return true;
+}
+
+bool CDatabaseBackend::ListVariantsOf(const std::vector<int>& movies, CFileItemList& items) const
+{
+  std::vector<std::string> listed;
+  std::ranges::transform(movies, std::back_inserter(listed),
+                         [](int id) { return std::to_string(id); });
+  CVideoDatabase db;
+  CFileItemList versions;
+  if (!db.Open() ||
+      !db.GetMoviesByWhere(StringUtils::Format("{}?assetType={}", VIDEO::DB_PATH::MOVIE_TITLES,
+                                               static_cast<int>(VideoAssetType::VERSION)),
+                           CDatabase::Filter("idMovie IN (" + StringUtils::Join(listed, ",") +
+                                             ") AND hasVideoVersions"),
+                           versions))
+    return false;
+  // Each version of a movie with several versions is a variant of it, the default one included
+  for (const auto& version : versions)
+  {
+    const CVideoInfoTag& tag{*version->GetVideoInfoTag()};
+    NameItem(*version);
+    MEDIA::SetReference(*version,
+                        {m_id, MEDIA::TYPE::MOVIE, AssetIdOf(MEDIA::TYPE::MOVIE, tag.m_iFileId)});
+    SetVariantOf(*version, std::to_string(tag.m_iDbId));
+  }
+  items.Append(versions);
+  return true;
 }
 
 bool CDatabaseBackend::Keeps(MEDIA::TYPE type) const
@@ -1054,10 +1097,20 @@ bool CDatabaseBackend::ListOwn(const ListRequest& request, CFileItemList& items)
       return ListVideoDetailsOnly(request, items);
     std::vector<int> ids;
     std::vector<int> versions;
+    // Asking for the variants of a version gives the variants of its movie
+    const bool variants{request.of == MEDIA::TYPE::MOVIE &&
+                        request.details.contains(Detail::VARIANTS)};
     for (const std::string& id : request.ids)
     {
       const MEDIA::ItemReference reference{m_id, request.of, id};
-      if (const std::optional<int> version{AssetKeyOf(reference)})
+      if (const std::optional<int> version{AssetKeyOf(reference)}; version && variants)
+      {
+        if (const std::optional<int> movie{ItemIdOf(reference)})
+          ids.push_back(*movie);
+        else
+          return false;
+      }
+      else if (version)
         versions.push_back(*version);
       else if (const std::optional<int> value{IdOf(reference)})
         ids.push_back(*value);
@@ -1072,6 +1125,8 @@ bool CDatabaseBackend::ListOwn(const ListRequest& request, CFileItemList& items)
           MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
       if (!type || !MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(),
                                                     ids, items))
+        return false;
+      if (variants && !ListVariantsOf(ids, items))
         return false;
     }
     if (m_database == Database::VIDEO)

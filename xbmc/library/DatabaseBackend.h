@@ -185,6 +185,8 @@ private:
   std::optional<int> ItemIdOf(const MEDIA::ItemReference& reference) const;
   //! Lists movie versions (as variants, of type movie) or extras by their file ids
   bool ListAssets(MEDIA::TYPE type, const std::vector<int>& keys, CFileItemList& items) const;
+  //! Lists the versions of movies that have more than one, each as a variant of its movie
+  bool ListVariantsOf(const std::vector<int>& movies, CFileItemList& items) const;
 
   Database m_database;
   std::string m_id;

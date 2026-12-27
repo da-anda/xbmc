@@ -22,6 +22,7 @@
 #include "guilib/GUIComponent.h"
 #include "guilib/StereoscopicsManager.h"
 #include "imagefiles/ImageFileURL.h"
+#include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "media/LibraryItemReference.h"
@@ -806,7 +807,10 @@ bool CVideoThumbLoader::FillLibraryArt(CFileItem &item)
     m_videoDatabase->Open();
 
     // @todo unify asset path for other items path
-    if (VIDEO::IsVideoAssetFile(item))
+    // Versions and extras listed through the library are recognised by their reference
+    const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+    if (VIDEO::IsVideoAssetFile(item) ||
+        (reference && LIBRARIES::CDatabaseBackend::AssetKeyOf(*reference)))
     {
       if (m_videoDatabase->GetArtForAsset(
               tag.m_iFileId,

@@ -61,6 +61,13 @@ void FillVideoOf(CFileItem& result, const CFileItem& variant)
   tag.SetPlayCount(own.GetPlayCount());
   tag.m_lastPlayed = own.m_lastPlayed;
   tag.SetResumePoint(own.GetResumePoint());
+  // A variant with its own file (as local versions are) keeps its version info
+  if (!own.m_strFileNameAndPath.empty())
+  {
+    tag.GetAssetInfo() = own.GetAssetInfo();
+    tag.SetIsDefaultVideoVersion(own.IsDefaultVideoVersion());
+    result.SetDynPath(own.m_strFileNameAndPath);
+  }
   result.SetOverlayImage(own.GetPlayCount() > 0 ? CGUIListItem::ICON_OVERLAY_WATCHED
                                                 : CGUIListItem::ICON_OVERLAY_UNWATCHED);
 }
