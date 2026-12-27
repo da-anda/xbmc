@@ -604,6 +604,20 @@ TEST(TestDatabaseBackend, OffersAndStoresTheArtOfLocalMusic)
   EXPECT_EQ("", db.GetArtForItem(std::stoi(idAlbum), ALBUM, ART::TYPE::THUMB));
 }
 
+TEST(TestDatabaseBackend, GivesLocalSetsByTheirIds)
+{
+  CTestLibrary library{"TestDatabaseBackendSets"};
+  ASSERT_GT(library.AddMovie("Movie", "Set"), 0);
+  const std::string idSet{library.Video().GetSingleValue("SELECT idSet FROM sets")};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  const auto set{video.GetItem({"database/video", VIDEO_COLLECTION, idSet}, {})};
+  ASSERT_TRUE(set);
+  EXPECT_EQ("Set", set->GetVideoInfoTag()->m_strTitle);
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", VIDEO_COLLECTION, idSet}),
+            MEDIA::ReferenceOf(*set));
+}
+
 TEST(TestDatabaseBackend, ListsThePicturesAndFoldersInAnArtFolder)
 {
   const std::string root{CSpecialProtocol::TranslatePath("special://temp/TestDatabaseBackendArt/")};

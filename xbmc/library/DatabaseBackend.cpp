@@ -52,6 +52,7 @@
 #include "video/VideoFileItemClassify.h"
 #include "video/VideoInfoTag.h"
 #include "video/VideoLibrary.h"
+#include "video/VideoLibraryQuery.h"
 #include "video/VideoLibraryQueue.h"
 #include "video/VideoManagerTypes.h"
 #include "video/VideoThumbLoader.h"
@@ -788,6 +789,20 @@ bool CDatabaseBackend::StoreUserRating(MEDIA::TYPE type, int id, int rating) con
   return false;
 }
 
+namespace
+{
+//! Lists video items by id for types without a library query type, such as movie sets
+bool ListVideosById(MEDIA::TYPE type, const std::vector<int>& ids, CFileItemList& items)
+{
+  std::vector<std::string> listed;
+  std::ranges::transform(ids, std::back_inserter(listed),
+                         [](int id) { return std::to_string(id); });
+  CVideoDatabase db;
+  return db.Open() &&
+         VIDEO::LIBRARY_QUERY::ItemsById(db, type, StringUtils::Join(listed, ","), items);
+}
+} // namespace
+
 bool CDatabaseBackend::ListAssets(MEDIA::TYPE type,
                                   const std::vector<int>& keys,
                                   CFileItemList& items) const
@@ -1123,8 +1138,9 @@ bool CDatabaseBackend::ListOwn(const ListRequest& request, CFileItemList& items)
     {
       const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{
           MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
-      if (!type || !MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(),
-                                                    ids, items))
+      if (type ? !MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(),
+                                                  ids, items)
+               : m_database != Database::VIDEO || !ListVideosById(request.of, ids, items))
         return false;
       if (variants && !ListVariantsOf(ids, items))
         return false;
