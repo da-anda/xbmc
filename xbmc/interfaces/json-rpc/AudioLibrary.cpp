@@ -14,6 +14,7 @@
 #include "Util.h"
 #include "filesystem/Directory.h"
 #include "imagefiles/ImageFileURL.h"
+#include "media/MediaType.h"
 #include "messaging/ApplicationMessenger.h"
 #include "music/Album.h"
 #include "music/Artist.h"
@@ -38,6 +39,16 @@
 using namespace MUSIC_INFO;
 using namespace JSONRPC;
 using namespace XFILE;
+
+namespace
+{
+CFileItem MusicItem(int id, KODI::MEDIA::TYPE type)
+{
+  CFileItem item;
+  item.GetMusicInfoTag()->SetDatabaseId(id, type);
+  return item;
+}
+} // namespace
 
 JSONRPC_STATUS CAudioLibrary::GetProperties(const CVariant& parameterObject, CVariant& result)
 {
@@ -766,6 +777,10 @@ JSONRPC_STATUS CAudioLibrary::SetArtistDetails(const CVariant& parameterObject, 
   if (!musicdatabase.GetArtist(id, artist) || artist.idArtist <= 0)
     return NotFound;
 
+  if (!CJSONRPCUtils::AllowsChanges(MusicItem(id, KODI::MEDIA::TYPE::ARTIST), parameterObject,
+                                    {"artistid"}))
+    return FailedToExecute;
+
   if (ParameterNotNull(parameterObject, "artist"))
     artist.strArtist = parameterObject["artist"].asString();
   if (ParameterNotNull(parameterObject, "instrument"))
@@ -857,6 +872,10 @@ JSONRPC_STATUS CAudioLibrary::SetAlbumDetails(const CVariant& parameterObject, C
   // Get current album details, but not songs as we do not want to update them here
   if (!musicdatabase.GetAlbum(id, album, false) || album.idAlbum <= 0)
     return NotFound;
+
+  if (!CJSONRPCUtils::AllowsChanges(MusicItem(id, KODI::MEDIA::TYPE::ALBUM), parameterObject,
+                                    {"albumid"}))
+    return FailedToExecute;
 
   if (ParameterNotNull(parameterObject, "title"))
     album.strAlbum = parameterObject["title"].asString();
@@ -962,6 +981,10 @@ JSONRPC_STATUS CAudioLibrary::SetSongDetails(const CVariant& parameterObject, CV
   CSong song;
   if (!musicdatabase.GetSong(id, song) || song.idSong != id)
     return NotFound;
+
+  if (!CJSONRPCUtils::AllowsChanges(MusicItem(id, KODI::MEDIA::TYPE::SONG), parameterObject,
+                                    {"songid"}))
+    return FailedToExecute;
 
   if (ParameterNotNull(parameterObject, "title"))
     song.strTitle = parameterObject["title"].asString();

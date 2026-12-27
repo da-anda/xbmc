@@ -17,6 +17,9 @@
 #include "guilib/GUIWindowManager.h"
 #include "interfaces/AnnouncementManager.h"
 #include "interfaces/json-rpc/VideoLibrary.h"
+#include "profiles/Profile.h"
+#include "profiles/ProfileManager.h"
+#include "settings/SettingsComponent.h"
 #include "utils/Artwork.h"
 #include "utils/StringUtils.h"
 #include "utils/Variant.h"
@@ -476,4 +479,44 @@ TEST_F(TestVideoLibrarySetDetails, ClearingAShowWithPlaycountZeroClearsEveryEpis
 
   ExpectPlayed("episode1.mkv", 0, nullptr);
   ExpectPlayed("episode2.mkv", 0, nullptr);
+}
+
+TEST_F(TestVideoLibrarySetDetails, ASpecialsSeasonKeepsItsTitle)
+{
+  // The GUI doesn't edit the title of season 0 either
+  CVideoInfoTag special{Tag("special.mkv")};
+  special.m_iSeason = 0;
+  special.m_iEpisode = 1;
+  ASSERT_GT(m_db.SetDetailsForEpisode(special, KODI::ART::Artwork{}, AddShow(0, 0)), 0);
+  const int specials{m_db.GetSeasonId(m_showId, 0)};
+  ASSERT_GT(specials, 0);
+  CVariant params(CVariant::VariantTypeObject);
+  params["seasonid"] = specials;
+  params["title"] = "Changed";
+
+  CVariant result;
+  EXPECT_EQ(FailedToExecute, CVideoLibrary::SetSeasonDetails(params, result));
+
+  CVideoInfoTag season;
+  m_db.GetSeasonInfo(specials, season);
+  EXPECT_NE("Changed", season.m_strTitle);
+}
+
+TEST_F(TestVideoLibrarySetDetails, AProfileThatCantWriteTheLibraryChangesNothing)
+{
+  const auto profileManager{CServiceBroker::GetSettingsComponent()->GetProfileManager()};
+  CProfile* profile{profileManager->GetProfile(profileManager->GetCurrentProfileIndex())};
+  ASSERT_NE(nullptr, profile);
+  const bool couldWrite{profile->canWriteDatabases()};
+  profile->setWriteDatabases(false);
+
+  CVariant result;
+  const JSONRPC_STATUS status{
+      CVideoLibrary::SetMovieDetails(Params("movieid", AddMovie(0), 0), result)};
+  profile->setWriteDatabases(couldWrite);
+
+  EXPECT_EQ(FailedToExecute, status);
+  CVideoInfoTag movie;
+  ASSERT_TRUE(m_db.GetMovieInfo("", movie, m_movieId));
+  EXPECT_EQ("Original", movie.m_strTitle);
 }

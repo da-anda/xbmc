@@ -254,6 +254,11 @@ JSONRPC_STATUS CFileOperations::SetFileDetails(const CVariant& parameterObject, 
   if (!videodatabase.GetFileInfo("", infos, fileId))
     return InvalidParams;
 
+  CFileItem item{file, false};
+  *item.GetVideoInfoTag() = infos;
+  if (!CJSONRPCUtils::AllowsChanges(item, parameterObject, {"file", "media"}))
+    return FailedToExecute;
+
   CDateTime lastPlayed = infos.m_lastPlayed;
   int playcount = infos.GetPlayCount();
   if (!parameterObject["lastplayed"].isNull())
