@@ -34,6 +34,11 @@ public:
   ~CBackgroundInfoLoader() override;
 
   void Load(CFileItemList& items);
+  /*!
+   \brief Loads one more item, such as one a window has just updated: right away if the loader
+   is idle, otherwise before the next item it looks up, or after its quick pass.
+   */
+  void Load(const CFileItemPtr& item);
   bool IsLoading();
   void Run() override;
   void SetObserver(IBackgroundLoaderObserver* pObserver);
@@ -101,6 +106,12 @@ private:
 
   void Reset();
   void RunStages();
+  /*!
+   * \brief Moves the items added while loading into \p into, to be loaded with the items set aside.
+   * \param last whether no items follow: then, with none added, the loader is done loading
+   * \return whether there were any
+   */
+  bool TakeAddedItems(std::vector<CFileItemPtr>& into, bool last);
   bool LoadReleasedItems(std::vector<CFileItemPtr>& heldBeforeCached,
                          std::vector<CFileItemPtr>& heldBeforeLookup);
   ItemState ProcessItem(Stage stage, CFileItem* item, bool waitWhileHeld);
@@ -109,5 +120,7 @@ private:
 
   XbmcThreads::ConditionVariable m_itemChanged;
   const CFileItem* m_currentItem{nullptr}; //!< item the loader thread is working on
+  std::vector<CFileItemPtr> m_addedItems; //!< items added while loading, not yet taken over
+  std::unique_ptr<CFileItemList> m_oneItem; //!< the list of an item loaded on its own
 };
 

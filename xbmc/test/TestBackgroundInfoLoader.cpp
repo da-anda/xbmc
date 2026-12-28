@@ -148,3 +148,52 @@ TEST(TestBackgroundInfoLoader, ItemHeldTwiceIsLoadedAfterBothHolds)
   EXPECT_EQ(loader.Calls(),
             (std::vector<std::string>{"cached:b", "lookup:b", "cached:a", "lookup:a"}));
 }
+
+TEST(TestBackgroundInfoLoader, AnItemIsLoadedOnItsOwnWhenIdle)
+{
+  CRecordingLoader loader;
+  loader.Load(std::make_shared<CFileItem>("c", false));
+  ASSERT_TRUE(ConditionPoll::poll([&loader] { return !loader.IsLoading(); }));
+  EXPECT_EQ(loader.Calls(), (std::vector<std::string>{"cached:c", "lookup:c"}));
+}
+
+TEST(TestBackgroundInfoLoader, AnItemAddedWhileLoadingIsLoadedBeforeTheNextItem)
+{
+  CFileItemList items;
+  AddItems(items);
+  CRecordingLoader loader;
+  loader.m_blockLookupOf = items[0].get();
+  loader.Load(items);
+  ASSERT_TRUE(loader.m_lookupStarted.Wait(5s));
+
+  loader.Load(std::make_shared<CFileItem>("c", false));
+  loader.m_continueLookup.Set();
+  ASSERT_TRUE(ConditionPoll::poll([&loader] { return !loader.IsLoading(); }));
+  EXPECT_EQ(loader.Calls(), (std::vector<std::string>{"cached:a", "cached:b", "lookup:a",
+                                                      "cached:c", "lookup:c", "lookup:b"}))
+      << "likely on screen, before the next item; the loading list isn't cut off";
+}
+
+TEST(TestBackgroundInfoLoader, AnAddedItemThatIsHeldIsLoadedOnceReleased)
+{
+  CFileItemList items;
+  AddItems(items);
+  const auto added{std::make_shared<CFileItem>("c", false)};
+  CRecordingLoader loader;
+  loader.m_blockLookupOf = items[0].get();
+  loader.Load(items);
+  ASSERT_TRUE(loader.m_lookupStarted.Wait(5s));
+  {
+    const CBackgroundInfoLoader::CItemHold hold{loader, added.get()};
+    loader.Load(added);
+    loader.m_continueLookup.Set();
+    ASSERT_TRUE(ConditionPoll::poll([&loader] { return loader.Calls().size() >= 4; }));
+    EXPECT_EQ(loader.Calls(),
+              (std::vector<std::string>{"cached:a", "cached:b", "lookup:a", "lookup:b"}))
+        << "set aside while held";
+  }
+  ASSERT_TRUE(ConditionPoll::poll([&loader] { return !loader.IsLoading(); }));
+  EXPECT_EQ(loader.Calls(), (std::vector<std::string>{"cached:a", "cached:b", "lookup:a",
+                                                      "lookup:b", "cached:c", "lookup:c"}));
+}
+

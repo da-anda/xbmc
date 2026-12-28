@@ -27,8 +27,10 @@ CBackgroundInfoLoader::~CBackgroundInfoLoader()
 
 void CBackgroundInfoLoader::Reset()
 {
+  std::unique_lock lock(m_lock);
   m_pVecItems = nullptr;
   m_vecItems.clear();
+  m_addedItems.clear();
   m_bIsLoading = false;
 }
 
@@ -54,6 +56,7 @@ void CBackgroundInfoLoader::Run()
 
 void CBackgroundInfoLoader::RunStages()
 {
+  // Items set aside: held by another thread, or added while loading (see Load(item))
   std::vector<CFileItemPtr> heldBeforeCached;
   std::vector<CFileItemPtr> heldBeforeLookup;
   const auto putAside{[](std::vector<CFileItemPtr>& items, const CFileItemPtr& item)
@@ -75,9 +78,11 @@ void CBackgroundInfoLoader::RunStages()
   // their lookup follows their cached stuff, in LoadReleasedItems() or in stage 3
   const std::vector<CFileItemPtr> heldInStage1{heldBeforeCached};
 
-  // Stage 2: All "slow" stuff that we need to lookup
+  // Stage 2: All "slow" stuff that we need to lookup. Items added meanwhile, such as one a window
+  // just updated, are likely on screen, so they come before the next item, as released ones do.
   for (const auto& item : m_vecItems)
   {
+    TakeAddedItems(heldBeforeCached, false);
     if (!LoadReleasedItems(heldBeforeCached, heldBeforeLookup))
       return;
 
@@ -91,18 +96,42 @@ void CBackgroundInfoLoader::RunStages()
       putAside(heldBeforeLookup, item);
   }
 
-  // Stage 3: The items still held, once they are released
-  for (const auto& item : heldBeforeCached)
+  // Stage 3: The items still set aside, once they are released, until no more are added
+  do
   {
-    if (ProcessItem(Stage::CACHED, item.get(), true) == ItemState::STOPPED ||
-        ProcessItem(Stage::LOOKUP, item.get(), true) == ItemState::STOPPED)
-      return;
-  }
-  for (const auto& item : heldBeforeLookup)
+    for (const auto& item : heldBeforeCached)
+    {
+      if (ProcessItem(Stage::CACHED, item.get(), true) == ItemState::STOPPED ||
+          ProcessItem(Stage::LOOKUP, item.get(), true) == ItemState::STOPPED)
+        return;
+    }
+    for (const auto& item : heldBeforeLookup)
+    {
+      if (ProcessItem(Stage::LOOKUP, item.get(), true) == ItemState::STOPPED)
+        return;
+    }
+    heldBeforeCached.clear();
+    heldBeforeLookup.clear();
+  } while (TakeAddedItems(heldBeforeCached, true));
+}
+
+bool CBackgroundInfoLoader::TakeAddedItems(std::vector<CFileItemPtr>& into, bool last)
+{
+  std::unique_lock lock(m_lock);
+  if (m_addedItems.empty())
   {
-    if (ProcessItem(Stage::LOOKUP, item.get(), true) == ItemState::STOPPED)
-      return;
+    // From now on, an item added starts a load of its own
+    if (last)
+      m_bIsLoading = false;
+    return false;
   }
+  for (const auto& item : m_addedItems)
+  {
+    if (std::ranges::find(into, item) == into.end())
+      into.emplace_back(item);
+  }
+  m_addedItems.clear();
+  return true;
 }
 
 bool CBackgroundInfoLoader::LoadReleasedItems(std::vector<CFileItemPtr>& heldBeforeCached,
@@ -208,6 +237,29 @@ void CBackgroundInfoLoader::Load(CFileItemList& items)
   m_thread = std::make_unique<CThread>(this, "BackgroundLoader");
   m_thread->Create();
   m_thread->SetPriority(ThreadPriority::BELOW_NORMAL);
+}
+
+void CBackgroundInfoLoader::Load(const CFileItemPtr& item)
+{
+  if (g_application.IsStopping() || !item)
+    return;
+
+  {
+    std::unique_lock lock(m_lock);
+    if (m_bIsLoading && !m_bStop)
+    {
+      if (std::ranges::find(m_addedItems, item) == m_addedItems.end())
+        m_addedItems.push_back(item);
+      return;
+    }
+  }
+
+  if (!m_oneItem)
+    m_oneItem = std::make_unique<CFileItemList>();
+  StopThread();
+  m_oneItem->Clear();
+  m_oneItem->Add(item);
+  Load(*m_oneItem);
 }
 
 void CBackgroundInfoLoader::StopAsync()
