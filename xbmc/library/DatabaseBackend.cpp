@@ -424,7 +424,10 @@ void CDatabaseBackend::NameItem(CFileItem& item)
     else if (reference->type == SEASON)
       hold(TV_SHOW, tag.m_iIdShow);
     else if (reference->type == MOVIE && !AssetKeyOf(*reference))
+    {
       hold(VIDEO_COLLECTION, tag.m_set.GetID());
+      SetHasVariants(item, tag.HasVideoVersions());
+    }
   }
   else if (reference->type == SONG)
     hold(ALBUM, item.GetMusicInfoTag()->GetAlbumId());
@@ -816,6 +819,18 @@ bool ListVideosById(MEDIA::TYPE type, const std::vector<int>& ids, CFileItemList
   return db.Open() &&
          VIDEO::LIBRARY_QUERY::ItemsById(db, type, StringUtils::Join(listed, ","), items);
 }
+
+//! Makes a listed movie version a variant of its movie, with its version type as edition
+void NameAsVariant(CFileItem& version)
+{
+  const CVideoInfoTag& tag{*version.GetVideoInfoTag()};
+  MEDIA::SetReference(version, {std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MEDIA::TYPE::MOVIE,
+                                AssetIdOf(MEDIA::TYPE::MOVIE, tag.m_iFileId)});
+  SetHasVariants(version, false);
+  SetVariantOf(version, std::to_string(tag.m_iDbId));
+  // The database keeps the edition of a version as the name of its version type
+  SetLabels(version, {{std::string{VARIANT_LABEL::EDITION}, tag.GetAssetInfo().GetTitle()}});
+}
 } // namespace
 
 bool CDatabaseBackend::ListAssets(MEDIA::TYPE type,
@@ -840,8 +855,11 @@ bool CDatabaseBackend::ListAssets(MEDIA::TYPE type,
   for (const auto& version : versions)
   {
     NameItem(*version);
-    MEDIA::SetReference(*version,
-                        {m_id, type, AssetIdOf(type, version->GetVideoInfoTag()->m_iFileId)});
+    if (type == MEDIA::TYPE::MOVIE)
+      NameAsVariant(*version);
+    else
+      MEDIA::SetReference(*version,
+                          {m_id, type, AssetIdOf(type, version->GetVideoInfoTag()->m_iFileId)});
   }
   items.Append(versions);
   return true;
@@ -864,11 +882,8 @@ bool CDatabaseBackend::ListVariantsOf(const std::vector<int>& movies, CFileItemL
   // Each version of a movie with several versions is a variant of it, the default one included
   for (const auto& version : versions)
   {
-    const CVideoInfoTag& tag{*version->GetVideoInfoTag()};
     NameItem(*version);
-    MEDIA::SetReference(*version,
-                        {m_id, MEDIA::TYPE::MOVIE, AssetIdOf(MEDIA::TYPE::MOVIE, tag.m_iFileId)});
-    SetVariantOf(*version, std::to_string(tag.m_iDbId));
+    NameAsVariant(*version);
   }
   items.Append(versions);
   return true;

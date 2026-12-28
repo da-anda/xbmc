@@ -222,6 +222,15 @@ TEST(TestDatabaseBackend, ListsTheVersionsOfALocalMovieAsItsVariants)
   CFileItemList items;
   ASSERT_TRUE(backend.List(request, items));
   ASSERT_EQ(3, items.Size()) << "the movie and its two versions";
+  const auto listedMovie{std::ranges::find_if(items,
+                                              [&movie](const auto& item)
+                                              {
+                                                return MEDIA::ReferenceOf(*item) ==
+                                                       MEDIA::ItemReference{"database/video", MOVIE,
+                                                                            std::to_string(movie)};
+                                              })};
+  ASSERT_NE(items.end(), listedMovie);
+  EXPECT_TRUE(HasVariants(**listedMovie)) << "it tells that it has variants, as backends do";
 
   // With "flatten versions" on, the movie must still be listed only once
   const auto settings{CServiceBroker::GetSettingsComponent()->GetSettings()};
@@ -271,12 +280,15 @@ TEST(TestDatabaseBackend, ListsTheVersionsOfALocalMovieAsItsVariants)
   EXPECT_EQ(version.GetPath(), (*cutVariant)->GetVideoInfoTag()->m_strFileNameAndPath);
   EXPECT_EQ(version.GetPath(), (*cutVariant)->GetDynPath());
   EXPECT_EQ("Director's Cut", (*cutVariant)->GetVideoInfoTag()->GetAssetInfo().GetTitle());
+  EXPECT_EQ((VariantLabels{{"edition", "Director's Cut"}}), LabelsOf(**cutVariant))
+      << "its version type is its edition";
   EXPECT_NE(defaultFile, (*cutVariant)->GetVideoInfoTag()->m_iFileId);
 
   request.ids = {std::to_string(library.AddMovie("Movie three"))};
   CFileItemList single;
   ASSERT_TRUE(backend.List(request, single));
-  EXPECT_EQ(1, single.Size()) << "a movie with one version has no variants";
+  ASSERT_EQ(1, single.Size()) << "a movie with one version has no variants";
+  EXPECT_FALSE(HasVariants(*single[0]));
 }
 
 TEST(TestDatabaseBackend, NamesALocalVersionOrExtraByItsVersion)
@@ -1249,12 +1261,18 @@ TEST_F(TestDatabaseBackendReports, AVersionsChangeIsReportedForItsVariant)
   m_backend->Report(LIBRARY::Update{.type = MOVIE, .id = idMovie, .item = written});
 
   const auto events{Flushed()};
-  ASSERT_EQ(1u, events.size());
+  ASSERT_EQ(3u, events.size());
   const auto* update{std::get_if<LIBRARY::Update>(&events[0])};
   ASSERT_NE(nullptr, update);
   ASSERT_NE(nullptr, update->item);
   EXPECT_EQ((MEDIA::ItemReference{"database/video", MOVIE, "variant:" + std::to_string(file)}),
             MEDIA::ReferenceOf(*update->item));
+  const auto* movie{std::get_if<LIBRARY::Update>(&events[1])};
+  ASSERT_NE(nullptr, movie);
+  ASSERT_NE(nullptr, movie->item);
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", MOVIE, std::to_string(idMovie)}),
+            MEDIA::ReferenceOf(*movie->item))
+      << "its movie too, which shows the progress of its versions";
 }
 
 TEST_F(TestDatabaseBackendReports, AnAnnouncedRatingAffectsOnlyTheItemsType)
