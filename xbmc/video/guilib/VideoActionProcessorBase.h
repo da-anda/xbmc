@@ -35,6 +35,9 @@ protected:
   virtual Action GetDefaultAction() = 0;
   virtual bool Process(Action action) = 0;
 
+  //! \brief Makes another item the one to act on, such as the variant of an item chosen to play.
+  void SetItem(const std::shared_ptr<CFileItem>& item) { m_item = item; }
+
 private:
   CVideoActionProcessorBase() = delete;
 

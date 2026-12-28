@@ -33,6 +33,8 @@
 #include "video/VideoDatabase.h"
 #include "video/VideoInfoTag.h"
 
+#include <algorithm>
+
 #include <gtest/gtest.h>
 
 using namespace KODI;
@@ -105,6 +107,30 @@ TEST_F(TestMediaDirectory, TheDatabasesItemsKeepTheirPaths)
   ASSERT_EQ(1, items.Size());
   EXPECT_EQ(idMovie, items[0]->GetVideoInfoTag()->m_iDbId);
   EXPECT_FALSE(items[0]->GetPath().starts_with("media://"));
+}
+
+TEST_F(TestMediaDirectory, TheVariantsOfALocalMovieAreListedByItsLibrary)
+{
+  CTestLibrary library{"TestMediaDirectoryVariants"};
+  const int idMovie{library.AddMovie("Movie one")};
+  const int cut{library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
+                                                    VideoAssetType::VERSION)};
+  CFileItem version{"/videos/movies/Movie one DC.mkv", false};
+  ASSERT_TRUE(library.Video().AddVideoAsset(VideoDbContentType::MOVIES, idMovie, cut,
+                                            VideoAssetType::VERSION, version));
+
+  CFileItemList items;
+  ASSERT_TRUE(List(
+      CMediaPath::VariantsPath({"database/video", MEDIA::TYPE::MOVIE, std::to_string(idMovie)}),
+      items));
+  ASSERT_EQ(2, items.Size()) << "the movie's two versions, which play their own files";
+  std::vector<std::string> files;
+  for (const auto& item : items)
+    files.push_back(item->GetDynPath());
+  std::ranges::sort(files);
+  EXPECT_EQ(
+      (std::vector<std::string>{"/videos/movies/Movie one DC.mkv", "/videos/movies/Movie one.mkv"}),
+      files);
 }
 
 TEST_F(TestMediaDirectory, ListsTheSectionsABackendServes)

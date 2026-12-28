@@ -11,6 +11,7 @@
 #include "video/guilib/VideoActionProcessorBase.h"
 
 #include <memory>
+#include <optional>
 
 class CFileItem;
 
@@ -36,6 +37,13 @@ protected:
 private:
   CVideoPlayActionProcessor() = delete;
   unsigned int ChooseStackPart() const;
+  /*!
+   * \brief Of an item with variants, chooses the variant to play and makes it the item: for
+   * resuming one of those in progress, else the default variant or one the user chooses.
+   * \return the action for the chosen variant; nullopt if the user cancelled, the action as it is
+   * if the variants can't be listed
+   */
+  std::optional<Action> ChooseVariant(Action action);
   Action ChoosePlayOrResume() const;
   static Action ChoosePlayOrResume(const std::string& resumeString);
   void SetResumeData();
@@ -43,6 +51,7 @@ private:
   void Play(const std::string& player);
 
   bool m_chooseStackPart{false};
+  bool m_variantChosen{false};
   bool m_choosePlayer{false};
   unsigned int m_chosenStackPart{0};
 };

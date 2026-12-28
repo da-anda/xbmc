@@ -17,6 +17,9 @@
 #include "filesystem/Directory.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "library/LibraryVariants.h"
+#include "library/MediaPath.h"
+#include "media/LibraryItemReference.h"
 #include "playlists/PlayListTypes.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
@@ -31,6 +34,9 @@
 #include "video/VideoInfoTag.h"
 #include "video/VideoUtils.h"
 #include "video/guilib/VideoGUIUtils.h"
+
+#include <algorithm>
+#include <vector>
 
 namespace KODI::VIDEO::GUILIB
 {
@@ -50,6 +56,18 @@ Action CVideoPlayActionProcessor::GetDefaultAction()
 
 bool CVideoPlayActionProcessor::Process(Action action)
 {
+  if (!m_variantChosen && LIBRARIES::HasVariants(*GetItem()))
+  {
+    m_variantChosen = true;
+    const std::optional<Action> chosen{ChooseVariant(action)};
+    if (!chosen)
+    {
+      SetUserCancelled(true);
+      return true; // User cancelled choosing a variant. We're done.
+    }
+    action = *chosen;
+  }
+
   if (m_chooseStackPart && m_chosenStackPart == 0)
   {
     if (!URIUtils::IsStack(GetItem()->GetDynPath()))
@@ -147,6 +165,94 @@ Action CVideoPlayActionProcessor::ChoosePlayOrResume(const CFileItem& item)
     return ChoosePlayOrResume(VIDEO::UTILS::GetResumeString(item));
   else
     return action;
+}
+
+std::optional<Action> CVideoPlayActionProcessor::ChooseVariant(Action action)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*GetItem())};
+  CFileItemList variants;
+  if (!reference ||
+      !XFILE::CDirectory::GetDirectory(LIBRARIES::CMediaPath::VariantsPath(*reference), variants,
+                                       "", XFILE::DIR_FLAG_DEFAULTS) ||
+      variants.IsEmpty())
+    return action;
+
+  // Those in progress, the one played last first
+  std::vector<std::shared_ptr<CFileItem>> inProgress;
+  for (const auto& variant : variants)
+  {
+    if (variant->HasVideoInfoTag() && variant->GetVideoInfoTag()->GetResumePoint().IsPartWay())
+      inProgress.push_back(variant);
+  }
+  std::ranges::stable_sort(
+      inProgress, [](const auto& a, const auto& b)
+      { return a->GetVideoInfoTag()->m_lastPlayed > b->GetVideoInfoTag()->m_lastPlayed; });
+  const auto& strings{CServiceBroker::GetResourcesComponent().GetLocalizeStrings()};
+  const auto nameOf{[](const CFileItem& variant)
+                    {
+                      const std::string labels{LIBRARIES::ShownLabelsOf(variant)};
+                      return labels.empty() ? variant.GetLabel() : labels;
+                    }};
+
+  if (action == ACTION_PLAY_OR_RESUME && !inProgress.empty())
+  {
+    // One entry to resume each variant in progress, named by its labels
+    constexpr int FIRST_VARIANT{100};
+    CContextButtons choices;
+    for (size_t i = 0; i < inProgress.size(); ++i)
+    {
+      const CBookmark& resume{inProgress[i]->GetVideoInfoTag()->GetResumePoint()};
+      choices.Add(FIRST_VARIANT + static_cast<int>(i),
+                  StringUtils::Format(strings.Get(12024), nameOf(*inProgress[i]),
+                                      StringUtils::SecondsToTimeString(
+                                          static_cast<long>(resume.timeInSeconds),
+                                          TIME_FORMAT_HH_MM_SS))); // Resume "…" from ##:##:##
+    }
+    choices.Add(ACTION_PLAY_FROM_BEGINNING, 12021); // Play from beginning
+    const int choice{CGUIDialogContextMenu::ShowAndGetChoice(choices)};
+    if (choice < 0)
+      return std::nullopt;
+    if (choice >= FIRST_VARIANT)
+    {
+      SetItem(inProgress[choice - FIRST_VARIANT]);
+      return ACTION_RESUME;
+    }
+    action = ACTION_PLAY_FROM_BEGINNING;
+  }
+  else if (action == ACTION_RESUME && !inProgress.empty())
+  {
+    SetItem(inProgress.front());
+    return ACTION_RESUME;
+  }
+
+  // From the beginning: the default variant, else the one the user chooses
+  for (const auto& variant : variants)
+  {
+    if (LIBRARIES::IsDefaultVariant(*variant) ||
+        (variant->HasVideoInfoTag() && variant->GetVideoInfoTag()->IsDefaultVideoVersion()))
+    {
+      SetItem(variant);
+      return ACTION_PLAY_FROM_BEGINNING;
+    }
+  }
+  CFileItemList choices;
+  for (const auto& variant : variants)
+  {
+    auto choice{std::make_shared<CFileItem>(*variant)};
+    choice->SetLabel(nameOf(*variant));
+    choices.Add(choice);
+  }
+  CGUIDialogSelect* dialog{CServiceBroker::GetGUI()->GetWindowManager().GetWindow<CGUIDialogSelect>(
+      WINDOW_DIALOG_SELECT)};
+  dialog->Reset();
+  dialog->SetHeading(CVariant{21338}); // Select version
+  dialog->SetItems(choices);
+  dialog->SetUseDetails(true);
+  dialog->Open();
+  if (!dialog->IsConfirmed() || dialog->GetSelectedItem() < 0)
+    return std::nullopt;
+  SetItem(variants[dialog->GetSelectedItem()]);
+  return ACTION_PLAY_FROM_BEGINNING;
 }
 
 unsigned int CVideoPlayActionProcessor::ChooseStackPart() const

@@ -121,5 +121,4 @@ private:
   static bool ManageVideoItemArtwork(const std::shared_ptr<CFileItem>& item,
                                      const std::string& mediaType,
                                      const std::string& artType);
-  bool ChooseVideoVersion();
 };

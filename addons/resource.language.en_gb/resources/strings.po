@@ -5979,7 +5979,13 @@ msgctxt "#12023"
 msgid "Resume from"
 msgstr ""
 
-#empty strings from id 12024 to 12307
+#. Label of the entry for resuming one of the variants of an item, e.g. Resume "Director's Cut" from 1:02:30. {0:s} is the variant's name, {1:s} the time to resume from
+#: xbmc/video/guilib/VideoPlayActionProcessor.cpp
+msgctxt "#12024"
+msgid "Resume \"{0:s}\" from {1:s}"
+msgstr ""
+
+#empty strings from id 12025 to 12307
 
 #. Label of the show password button in the keyboard dialog
 #: xbmc/dialogs/GUIDialogKeyboardGeneric.cpp
@@ -14612,6 +14618,7 @@ msgid "Never"
 msgstr ""
 
 #: xbmc/addons/GUIDialogAddonInfo.cpp
+#: xbmc/video/guilib/VideoPlayActionProcessor.cpp
 msgctxt "#21338"
 msgid "Select version"
 msgstr ""
