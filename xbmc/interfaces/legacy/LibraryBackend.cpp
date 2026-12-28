@@ -975,6 +975,11 @@ void Item::addVariant(Item* variant)
   m_record.hasLinks.try_emplace(KODI::LIBRARIES::LinkHint::VARIANT);
 }
 
+void Item::setVariantOf(const String& itemId)
+{
+  m_record.variantOf = itemId;
+}
+
 void Item::setLabels(const Properties& labels)
 {
   m_record.labels.clear();

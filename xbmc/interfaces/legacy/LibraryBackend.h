@@ -513,11 +513,17 @@ public:
   void setHasLinks(const String& kind, int total = -1, int finished = -1);
   /*!
    * A variant of the item, of its type and with an id of its own, given when the detail "variants"
-   * is asked for; it also means the item has variants. What the variant doesn't set it takes from
-   * the item, such as the plot and the cast; it sets what differs, such as its source, stream
-   * details, duration, art and progress. Kodi asks getItem() and update() for a variant by its id.
+   * is asked for; it also means the item has variants. A variant is a complete item, but values it
+   * leaves out, such as the plot or the cast, are shown from the item; its progress is always its
+   * own. Kodi asks getItem() and update() for a variant by its id.
    */
   void addVariant(Item* variant);
+  /*!
+   * Of a variant given on its own, such as by getItem(), the id of the item that holds it. Kodi
+   * then asks for the item to show its values where the variant leaves them out, and offers the
+   * item's other variants. Not needed for a variant given with addVariant().
+   */
+  void setVariantOf(const String& itemId);
   /*!
    * The labels of a variant by type, for what its streams don't tell, such as
    * {"edition": "Director's Cut", "release": "Blu-ray Remux"}: the types its content type declares

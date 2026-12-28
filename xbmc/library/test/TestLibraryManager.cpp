@@ -556,6 +556,26 @@ TEST(TestLibraryManager, ABackendThatDoesntStoreThePlayStateListsNone)
   EXPECT_FALSE(one->GetVideoInfoTag()->IsPlayCountSet());
 }
 
+TEST(TestLibraryManager, AVariantAskedForOnItsOwnShowsItsItemsValuesItLeavesOut)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  manager.Register(backend);
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  movie->GetVideoInfoTag()->SetPlot("The Borg");
+  const auto cut{Listed(MEDIA::TYPE::MOVIE, "m1-dc")};
+  cut->SetLabel({});
+  SetVariantOf(*cut, "m1");
+  backend->listed = {movie, cut};
+
+  const auto shown{manager.GetItem({std::string{FAKE}, MEDIA::TYPE::MOVIE, "m1-dc"})};
+  ASSERT_TRUE(shown);
+  EXPECT_EQ("m1-dc", MEDIA::ReferenceOf(*shown)->id);
+  EXPECT_EQ("m1", shown->GetLabel());
+  EXPECT_EQ("The Borg", shown->GetVideoInfoTag()->m_strPlot);
+  EXPECT_EQ("m1", VariantOf(*shown)) << "the item is known for its other variants";
+}
+
 TEST(TestLibraryManager, ABackendThatStoresThePlayStateListsItsOwn)
 {
   CLibraryManager manager;

@@ -554,6 +554,12 @@ TEST(TestLibraryBackendBinding, AnItemGivesItsVariantsWhereTheyAreAskedFor)
       (KODI::LIBRARIES::VariantLabels{{"edition", "Director's Cut"}, {"release", "Blu-ray Remux"}}),
       KODI::LIBRARIES::LabelsOf(variant));
   EXPECT_TRUE(KODI::LIBRARIES::IsDefaultVariant(variant));
+
+  XBMCAddon::AddonClass::Ref<XBMCAddon::kodilibrary::Item> alone(
+      new XBMCAddon::kodilibrary::Item("m1-dc", "movie"));
+  alone->setVariantOf("m1");
+  EXPECT_EQ("m1", KODI::LIBRARIES::VariantOf(*alone->ToFileItem("library.backend.test/srv1")))
+      << "a variant given on its own names its item";
 }
 
 TEST(TestLibraryBackendBinding, AValueAndAListingTellTheirTotals)

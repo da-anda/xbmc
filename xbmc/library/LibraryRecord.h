@@ -289,6 +289,8 @@ public:
   VariantLabels labels;
   //! Of a variant, whether it is the one the item plays
   bool isDefaultVariant{false};
+  //! Of a variant, the id of the item that holds it; empty if not known
+  std::string variantOf;
   //! The copy the backend plays, for a playable item
   std::optional<MEDIA::ItemSource> source;
   std::optional<Progress> progress;

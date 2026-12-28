@@ -536,6 +536,8 @@ std::shared_ptr<CFileItem> ToFileItem(const CLibraryRecord& record)
     SetLabels(*item, record.labels);
   if (record.isDefaultVariant)
     SetDefaultVariant(*item, true);
+  if (!record.variantOf.empty())
+    SetVariantOf(*item, record.variantOf);
   for (const Link& link : record.links)
   {
     if (link.kind == LinkKind::RELATED)

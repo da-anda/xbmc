@@ -445,6 +445,12 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
   std::shared_ptr<CFileItem> item{backend->GetItem(reference, details)};
   if (!item)
     return nullptr;
+  if (const std::optional<std::string> of{VariantOf(*item)})
+  {
+    if (const std::shared_ptr<CFileItem> holder{
+            backend->GetItem({reference.backend, reference.type, *of}, details)})
+      item = CompleteVariant(*holder, *item);
+  }
   if (ShowsNoPlayState(*backend))
     ClearPlayState(*item);
   if (!MEDIA::IsLocalLibrary(backend->GetId()))
