@@ -1079,20 +1079,23 @@ void CFileItemList::Swap(unsigned int item1, unsigned int item2)
     std::swap(m_items[item1], m_items[item2]);
 }
 
-bool CFileItemList::UpdateItem(const CFileItem* item, bool replaceLabels /* = true */)
+std::optional<CFileItem::InfoUpdate> CFileItemList::UpdateItem(
+    const CFileItem* item,
+    bool replaceLabels /* = true */,
+    const std::set<KODI::MEDIA::Capability>& changed /* = {} */)
 {
   if (!item)
-    return false;
+    return std::nullopt;
 
   std::unique_lock lock(m_lock);
   // ".." has the path of the item it leads back to, but is not that item
   const auto it =
       std::ranges::find_if(m_items, [&item](const auto& pItem)
                            { return !pItem->IsParentFolder() && pItem->IsSamePath(item); });
-  if (it != m_items.end())
-    (*it)->UpdateInfo(*item, replaceLabels);
-
-  return it != m_items.end();
+  if (it == m_items.end())
+    return std::nullopt;
+  return (*it)->UpdateInfo(*item, replaceLabels, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES,
+                           changed);
 }
 
 void CFileItemList::AddSortMethod(SortBy sortBy,

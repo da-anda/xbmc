@@ -53,6 +53,9 @@ enum class Capability
  */
 std::optional<Capability> CapabilityFromName(std::string_view name);
 
+//! \brief The name of a capability, such as "userrating" for USER_RATING.
+std::string_view NameOf(Capability capability);
+
 /*!
  * \brief Whether \p item supports \p capability for the current profile.
  *

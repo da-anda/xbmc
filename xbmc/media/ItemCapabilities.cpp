@@ -55,6 +55,13 @@ std::optional<Capability> CapabilityFromName(std::string_view name)
   return {};
 }
 
+std::string_view NameOf(Capability capability)
+{
+  const auto it{
+      std::ranges::find(NAMES, capability, &std::pair<std::string_view, Capability>::second)};
+  return it != NAMES.end() ? it->first : std::string_view{};
+}
+
 bool Can(const CFileItem& item, Capability capability)
 {
   return CServiceBroker::GetLibraryManager().Can(item, capability);

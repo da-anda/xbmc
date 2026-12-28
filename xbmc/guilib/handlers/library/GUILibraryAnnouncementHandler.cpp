@@ -20,6 +20,7 @@
 #include "interfaces/AnnouncementEvents.h"
 #include "interfaces/AnnouncementManager.h"
 #include "library/LibraryManager.h"
+#include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
 #include "playlists/PlayList.h"
@@ -106,9 +107,14 @@ void CGUILibraryAnnouncementHandler::OnLibraryBackendEvent(
     // the title changes its labels
     const bool keepLabels{!update->changed.empty() &&
                           !update->changed.contains(KODI::MEDIA::Capability::EDIT_DETAILS)};
-    // Windows find the item by its path, which is the same in every listing
+    // Windows find the item by its path, which is the same in every listing, and take from it what
+    // changed
     CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM,
                         keepLabels ? GUI_MSG_FLAG_KEEP_CURRENT_LABELS : 0, item);
+    std::vector<std::string> changed;
+    for (const KODI::MEDIA::Capability capability : update->changed)
+      changed.emplace_back(KODI::MEDIA::NameOf(capability));
+    message.SetStringParams(changed);
     CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
 
     if (const auto reference{KODI::MEDIA::ReferenceOf(*update->item)})

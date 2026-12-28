@@ -18,6 +18,7 @@
 
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -177,9 +178,13 @@ public:
   /*! \brief Update an item in the item list
    \param item the new item, which we match based on path to an existing item in the list
    \param replaceLabels whether to replace labels (defaults to true)
-   \return true if the item exists in the list (and was thus updated), false otherwise.
+   \param changed what changed of the item; empty for anything (see CFileItem::UpdateInfo())
+   \return how the item was updated (see CFileItem::UpdateInfo()); nullopt if it isn't in the list
    */
-  bool UpdateItem(const CFileItem* item, bool replaceLabels = true);
+  std::optional<CFileItem::InfoUpdate> UpdateItem(
+      const CFileItem* item,
+      bool replaceLabels = true,
+      const std::set<KODI::MEDIA::Capability>& changed = {});
 
   void AddSortMethod(SortBy sortBy,
                      int buttonLabel,

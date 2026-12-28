@@ -23,6 +23,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -47,6 +48,11 @@ class IAddon;
 namespace KODI::GAME
 {
 class CGameInfoTag;
+}
+
+namespace KODI::MEDIA
+{
+enum class Capability;
 }
 
 namespace MUSIC_INFO
@@ -485,6 +491,13 @@ public:
   void SetExtraInfo(std::string_view info) { m_extrainfo = info; }
   const std::string& GetExtraInfo() const { return m_extrainfo; }
 
+  //! How UpdateInfo() updated an item
+  enum class InfoUpdate
+  {
+    PARTIAL, //!< only what changed; the rest of the item, such as details loaded later, stays
+    FULL, //!< all of its information replaced
+  };
+
   /*! \brief Update an item with information from another item
    We take metadata information from the given item and supplement the current item
    with that info.  If tags exist in the new item we use the entire tag information.
@@ -493,11 +506,15 @@ public:
    \param item the item used to supplement information
    \param replaceLabels whether to replace labels (defaults to true)
    \param replaceEpisodes whether to list all episodes on multi-episode disc (defaults to not)
+   \param changed what changed of the item, such as its progress; empty for anything
+   \return PARTIAL if only what changed was taken from the given item, as for a change of the
+   progress, the resume point, the user rating or the art; FULL otherwise
    */
-  void UpdateInfo(
+  InfoUpdate UpdateInfo(
       const CFileItem& item,
       bool replaceLabels = true,
-      MultipleEpisodes replaceEpisodes = MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES);
+      MultipleEpisodes replaceEpisodes = MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES,
+      const std::set<KODI::MEDIA::Capability>& changed = {});
 
   /*! \brief Merge an item with information from another item
   We take metadata/art information from the given item and supplement the current

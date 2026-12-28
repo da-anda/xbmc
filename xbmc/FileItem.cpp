@@ -26,6 +26,7 @@
 #include "games/GameUtils.h"
 #include "games/tags/GameInfoTag.h"
 #include "library/DatabaseBackend.h"
+#include "media/ItemCapabilities.h"
 #include "media/MediaType.h"
 #include "music/Album.h"
 #include "music/Artist.h"
@@ -78,6 +79,7 @@
 #include "video/VideoLibrary.h"
 #include "video/VideoUtils.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -1419,10 +1421,56 @@ bool CFileItem::IsAlbum() const
   return m_bIsAlbum;
 }
 
-void CFileItem::UpdateInfo(const CFileItem& item,
-                           bool replaceLabels /* = true */,
-                           MultipleEpisodes replaceEpisodes /* = DONT_GROUP_MULTIPLE_EPISODES */)
+CFileItem::InfoUpdate CFileItem::UpdateInfo(
+    const CFileItem& item,
+    bool replaceLabels /* = true */,
+    MultipleEpisodes replaceEpisodes /* = DONT_GROUP_MULTIPLE_EPISODES */,
+    const std::set<KODI::MEDIA::Capability>& changed /* = {} */)
 {
+  using enum KODI::MEDIA::Capability;
+  // Changes that touch only some known fields; any other change can touch anything
+  const bool partial{!changed.empty() && std::ranges::all_of(changed,
+                                                             [](KODI::MEDIA::Capability capability)
+                                                             {
+                                                               return capability == PROGRESS ||
+                                                                      capability == RESUME ||
+                                                                      capability == USER_RATING ||
+                                                                      capability == CHOOSE_ART;
+                                                             })};
+  if (partial)
+  {
+    // Only what changed, keeping what else the item has, such as details loaded after listing it
+    if (changed.contains(PROGRESS) || changed.contains(RESUME))
+    {
+      if (HasVideoInfoTag() && item.HasVideoInfoTag())
+      {
+        CVideoInfoTag& tag{*GetVideoInfoTag()};
+        const CVideoInfoTag& other{*item.GetVideoInfoTag()};
+        tag.SetPlayCount(other.GetPlayCount());
+        tag.m_lastPlayed = other.m_lastPlayed;
+        tag.SetResumePoint(other.GetResumePoint());
+        SetOverlayImage(tag.GetPlayCount() > 0 ? CGUIListItem::ICON_OVERLAY_WATCHED
+                                               : CGUIListItem::ICON_OVERLAY_UNWATCHED);
+      }
+      if (HasMusicInfoTag() && item.HasMusicInfoTag())
+      {
+        GetMusicInfoTag()->SetPlayCount(item.GetMusicInfoTag()->GetPlayCount());
+        GetMusicInfoTag()->SetLastPlayed(item.GetMusicInfoTag()->GetLastPlayed());
+      }
+    }
+    if (changed.contains(USER_RATING))
+    {
+      if (HasVideoInfoTag() && item.HasVideoInfoTag())
+        GetVideoInfoTag()->SetUserrating(item.GetVideoInfoTag()->m_iUserRating);
+      if (HasMusicInfoTag() && item.HasMusicInfoTag())
+        GetMusicInfoTag()->SetUserrating(item.GetMusicInfoTag()->GetUserrating());
+    }
+    if (changed.contains(CHOOSE_ART) && !item.GetArt().empty())
+      SetArt(item.GetArt());
+    SetInvalid();
+    return InfoUpdate::PARTIAL;
+  }
+
   if (item.HasVideoInfoTag())
   { // copy info across
     //! @todo premiered info is normally stored in m_dateTime by the db
@@ -1524,6 +1572,7 @@ void CFileItem::UpdateInfo(const CFileItem& item,
   SetContentLookup(item.m_doContentLookup);
   SetMimeType(item.m_mimetype);
   UpdateMimeType(m_doContentLookup);
+  return InfoUpdate::FULL;
 }
 
 void CFileItem::MergeInfo(const CFileItem& item)

@@ -24,6 +24,7 @@
 #include "addons/addoninfo/AddonType.h"
 #include "application/Application.h"
 #include "filesystem/SourcesDirectory.h"
+#include "media/ItemCapabilities.h"
 #include "media/LibraryQuery.h"
 #include "media/MediaSection.h"
 #include "messaging/ApplicationMessenger.h"
@@ -443,7 +444,14 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
         if (IsActive() || (flag & GUI_MSG_FLAG_FORCE_UPDATE))
         {
           const bool replaceLabels = !(flag & GUI_MSG_FLAG_KEEP_CURRENT_LABELS);
-          m_vecItems->UpdateItem(newItem.get(), replaceLabels);
+          // What changed of the item, as a library change names it; empty for anything
+          std::set<KODI::MEDIA::Capability> changed;
+          for (size_t i = 0; i < message.GetNumStringParams(); ++i)
+          {
+            if (const auto capability{KODI::MEDIA::CapabilityFromName(message.GetStringParam(i))})
+              changed.insert(*capability);
+          }
+          m_vecItems->UpdateItem(newItem.get(), replaceLabels, changed);
           if (replaceLabels && m_guiState)
           {
             // The updated item's labels as the listing shows them, not as they came

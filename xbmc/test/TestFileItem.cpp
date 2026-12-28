@@ -15,6 +15,7 @@
 #include "filesystem/SpecialProtocol.h"
 #include "language/LanguageLoader.h"
 #include "library/ListingCache.h"
+#include "media/ItemCapabilities.h"
 #include "media/MediaType.h"
 #include "music/Artist.h"
 #include "music/Song.h"
@@ -28,6 +29,7 @@
 #include "settings/lib/SettingsManager.h"
 #include "utils/ArtTypes.h"
 #include "utils/ItemProperties.h"
+#include "utils/StreamDetails.h"
 #include "utils/URIUtils.h"
 #include "video/VideoInfoTag.h"
 
@@ -1698,4 +1700,61 @@ TEST(TestFileItemList, CachesALibraryListingUnderItsGroupForALifetime)
   EXPECT_FALSE(expired.Load(10025));
 
   XFILE::CDirectory::RemoveRecursive(cache);
+}
+
+namespace
+{
+//! A listed movie with what a list loader added later: streams and art
+CFileItem ListedMovie()
+{
+  CFileItem item{"media://backends/p/i/items/movie/m1", false};
+  item.SetLabel("Director's Cut");
+  CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  tag.SetTitle("Movie One");
+  tag.m_streamDetails.AddStream(new CStreamDetailVideo());
+  item.SetArt("poster", "poster.jpg");
+  return item;
+}
+
+//! The same movie as a library change gives it: played, without streams or art
+CFileItem ChangedMovie()
+{
+  CFileItem item{"media://backends/p/i/items/movie/m1", false};
+  item.SetLabel("Movie One");
+  CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  tag.SetTitle("Movie One");
+  tag.SetPlayCount(1);
+  tag.SetUserrating(8);
+  return item;
+}
+} // namespace
+
+TEST(TestFileItem, AnUpdateOfTheProgressTakesOnlyTheProgress)
+{
+  CFileItem item{ListedMovie()};
+  EXPECT_EQ(CFileItem::InfoUpdate::PARTIAL,
+            item.UpdateInfo(ChangedMovie(), true, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES,
+                            {KODI::MEDIA::Capability::PROGRESS}));
+  const CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  EXPECT_EQ(1, tag.GetPlayCount());
+  EXPECT_EQ(0, tag.m_iUserRating) << "the rating didn't change";
+  EXPECT_TRUE(tag.HasStreamDetails()) << "what was loaded after listing it stays";
+  EXPECT_EQ("poster.jpg", item.GetArt("poster"));
+  EXPECT_EQ("Director's Cut", item.GetLabel()) << "the listing's label stays";
+}
+
+TEST(TestFileItem, AnUpdateOfAnythingReplacesTheInfo)
+{
+  CFileItem item{ListedMovie()};
+  EXPECT_EQ(CFileItem::InfoUpdate::FULL, item.UpdateInfo(ChangedMovie())) << "empty for anything";
+  EXPECT_FALSE(item.GetVideoInfoTag()->HasStreamDetails());
+  EXPECT_EQ(8, item.GetVideoInfoTag()->m_iUserRating);
+  EXPECT_EQ("Movie One", item.GetLabel());
+
+  using enum KODI::MEDIA::Capability;
+  CFileItem edited{ListedMovie()};
+  EXPECT_EQ(CFileItem::InfoUpdate::FULL,
+            edited.UpdateInfo(ChangedMovie(), true, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES,
+                              {PROGRESS, EDIT_DETAILS}))
+      << "edited details can be any of them";
 }
