@@ -451,7 +451,12 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
             if (const auto capability{KODI::MEDIA::CapabilityFromName(message.GetStringParam(i))})
               changed.insert(*capability);
           }
-          m_vecItems->UpdateItem(newItem.get(), replaceLabels, changed);
+          if (m_vecItems->UpdateItem(newItem.get(), replaceLabels, changed) ==
+              CFileItem::InfoUpdate::FULL)
+          {
+            if (const CFileItemPtr updated{m_vecItems->Get(newItem->GetPath())})
+              OnItemReplaced(updated);
+          }
           if (replaceLabels && m_guiState)
           {
             // The updated item's labels as the listing shows them, not as they came

@@ -70,6 +70,7 @@ protected:
   void OnItemLoaded(CFileItem* pItem) override {};
   void GetGroupedItems(CFileItemList &items) override;
   void OnFilterItems(const std::string& filter) override;
+  void OnItemReplaced(const std::shared_ptr<CFileItem>& item) override;
 
   bool CheckFilterAdvanced(CFileItemList &items) const override;
   bool CanContainFilter(const std::string &strDirectory) const override;

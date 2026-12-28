@@ -1091,6 +1091,13 @@ void CGUIWindowMusicBase::OnRemoveSource(int iItem)
   database.Close();
 }
 
+void CGUIWindowMusicBase::OnItemReplaced(const std::shared_ptr<CFileItem>& item)
+{
+  // Its library art was loaded for the information it had before
+  item->ClearProperty(ITEM::PROPERTY::LIBRARY_ART_FILLED);
+  m_thumbLoader.Load(item);
+}
+
 void CGUIWindowMusicBase::OnPrepareFileItems(CFileItemList &items)
 {
   CGUIMediaWindow::OnPrepareFileItems(items);

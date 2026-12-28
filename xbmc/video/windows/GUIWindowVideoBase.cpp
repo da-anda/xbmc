@@ -1558,6 +1558,13 @@ bool CGUIWindowVideoBase::StackingAvailable(const CFileItemList &items)
            url.IsProtocol("playlistvideo"));
 }
 
+void CGUIWindowVideoBase::OnItemReplaced(const std::shared_ptr<CFileItem>& item)
+{
+  // Its library art was loaded for the information it had before
+  item->ClearProperty(ITEM::PROPERTY::LIBRARY_ART_FILLED);
+  m_thumbLoader.Load(item);
+}
+
 void CGUIWindowVideoBase::GetGroupedItems(CFileItemList &items)
 {
   CGUIMediaWindow::GetGroupedItems(items);

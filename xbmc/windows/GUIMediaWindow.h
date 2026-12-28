@@ -114,6 +114,11 @@ protected:
   virtual void FormatAndSort(CFileItemList &items);
   virtual void OnPrepareFileItems(CFileItemList &items);
   virtual void OnCacheFileItems(CFileItemList &items);
+  /*!
+   \brief After an update replaced all of an item's information, such as one of a library change
+   that doesn't say what changed. A window with a loader has it load what the item lacks now.
+   */
+  virtual void OnItemReplaced(const std::shared_ptr<CFileItem>& item) {}
   virtual void GetGroupedItems(CFileItemList &items) { }
 
   void ClearFileItems();
