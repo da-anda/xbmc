@@ -253,8 +253,14 @@ TEST(TestAddonBackend, ValidInstanceIds)
 TEST(TestAddonBackend, IsAvailableWhileConnectedAndOnline)
 {
   CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  const auto first{std::make_shared<CFakeConnection>()};
   EXPECT_FALSE(backend.IsAvailable());
-  backend.Connect(std::make_shared<CFakeConnection>());
+  EXPECT_FALSE(backend.MarkContentKnown(first.get())) << "not connected";
+  backend.Connect(first);
+  EXPECT_FALSE(backend.IsAvailable()) << "not before it is known what it has";
+  EXPECT_FALSE(backend.MarkContentKnown(nullptr)) << "for a connection that went away";
+  EXPECT_TRUE(backend.MarkContentKnown(first.get()));
+  EXPECT_FALSE(backend.MarkContentKnown(first.get())) << "available already";
   EXPECT_TRUE(backend.IsAvailable());
 
   EXPECT_TRUE(backend.SetOnline(false));
@@ -264,8 +270,12 @@ TEST(TestAddonBackend, IsAvailableWhileConnectedAndOnline)
   EXPECT_TRUE(backend.IsAvailable());
 
   backend.SetOnline(false);
-  backend.Connect(std::make_shared<CFakeConnection>());
-  EXPECT_TRUE(backend.IsAvailable()) << "registering again starts online";
+  const auto second{std::make_shared<CFakeConnection>()};
+  backend.Connect(second);
+  EXPECT_FALSE(backend.IsAvailable()) << "registering again learns what it has again";
+  EXPECT_FALSE(backend.MarkContentKnown(first.get())) << "not for the connection before";
+  backend.MarkContentKnown(second.get());
+  EXPECT_TRUE(backend.IsAvailable()) << "and starts online";
 }
 
 TEST(TestAddonBackend, RatesWhatItDeclaresItRates)

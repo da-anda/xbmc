@@ -24,6 +24,7 @@
 #include "library/LibraryManager.h"
 #include "library/ListingCache.h"
 #include "library/MediaPath.h"
+#include "threads/Timer.h"
 #include "utils/JSONVariantParser.h"
 #include "utils/JSONVariantWriter.h"
 #include "utils/StringUtils.h"
@@ -31,6 +32,7 @@
 #include "utils/log.h"
 
 #include <algorithm>
+#include <chrono>
 #include <mutex>
 #include <variant>
 #include <vector>
@@ -39,6 +41,9 @@ namespace KODI::LIBRARIES
 {
 namespace
 {
+//! How long a connected backend may take to learn what it has before it takes part anyway
+constexpr std::chrono::seconds CONTENT_TIME_LIMIT{5};
+
 constexpr char DECLARED_IDS_FILE[] = "special://profile/librarybackends.json";
 constexpr char DEFAULT_INSTANCE[] = "0";
 constexpr size_t MAX_INSTANCE_ID_LENGTH{64};
@@ -212,7 +217,7 @@ void CAddonBackends::Add(const std::shared_ptr<ADDON::IAddon>& addon)
     std::unique_lock lock(m_lock);
     if (const auto it{m_backends.find(addon->ID())}; it != m_backends.end())
       m_manager.Unregister(it->second.backend->GetId());
-    m_backends[addon->ID()] = {backend, addon->Name(), nullptr};
+    m_backends[addon->ID()] = {backend, addon->Name(), nullptr, nullptr};
   }
   m_manager.Register(backend);
 }
@@ -262,18 +267,33 @@ bool CAddonBackends::Connect(const std::string& addonId,
     CLog::Log(LOGINFO, "Library backend {} declares the instance id {}", addonId, instanceId);
   }
   registered.connection = connection;
+  const IAddonBackendConnection* const connected{connection.get()};
   registered.backend->Connect(std::move(connection));
-  // Listings cached while it wasn't connected show it unavailable
-  LISTING_CACHE::Clear(LISTING_CACHE::GroupsOf(registered.backend->GetContentTypes()));
-  m_manager.NotifyBackendChanged();
+
+  // A backend takes part once it is known what it has, so that listings and the content the skins
+  // ask for see it at once. A slow or unreachable server makes it available after a time limit,
+  // with what it has unknown.
+  const auto makeAvailable{
+      [backend = registered.backend, &manager = m_manager, connected]
+      {
+        if (!backend->MarkContentKnown(connected))
+          return false;
+        // Listings cached while it wasn't available show it unavailable
+        LISTING_CACHE::Clear(LISTING_CACHE::GroupsOf(backend->GetContentTypes()));
+        manager.NotifyBackendChanged();
+        return true;
+      }};
+  registered.contentTimeLimit = std::make_unique<CTimer>([makeAvailable] { makeAvailable(); });
+  registered.contentTimeLimit->Start(CONTENT_TIME_LIMIT);
 
   // The add-on answers on its own thread, once its script serves
   CServiceBroker::GetJobManager()->Submit(
-      [backend = registered.backend, &manager = m_manager]
+      [backend = registered.backend, &manager = m_manager, makeAvailable]
       {
         backend->LearnContent();
-        LISTING_CACHE::Clear(LISTING_CACHE::GroupsOf(backend->GetContentTypes()));
-        manager.NotifyBackendChanged();
+        // Available already after the time limit: what it has changed for the skins
+        if (!makeAvailable() && backend->IsAvailable())
+          manager.NotifyBackendChanged();
       });
   return true;
 }

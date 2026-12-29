@@ -171,8 +171,21 @@ public:
   //! \brief The add-on registered; null when it went away. Forgets what it has.
   void Connect(std::shared_ptr<IAddonBackendConnection> connection);
 
-  //! \brief Available while its add-on is connected and doesn't report being offline.
+  /*!
+   * \brief Available while its add-on is connected and doesn't report being offline, once what it
+   * has is known (see MarkContentKnown()).
+   */
   bool IsAvailable() const override;
+
+  /*!
+   * \brief Makes the connected backend available: once it has learned what it has (LearnContent()),
+   * or once the time for that is up.
+   * \param connection the connection it learned that for, so that a connection that went away
+   * doesn't make a new one available
+   * \return whether it became available now; false if it was already, or isn't connected with
+   * \p connection
+   */
+  bool MarkContentKnown(const IAddonBackendConnection* connection);
 
   /*!
    * \brief The add-on reports whether its backend is available, such as whether its server can be
@@ -197,6 +210,8 @@ private:
   mutable CCriticalSection m_lock;
   std::shared_ptr<IAddonBackendConnection> m_connection;
   bool m_online{true};
+  //! Whether what it has is known, or the time to learn it is up, since it connected
+  bool m_contentKnown{false};
   std::map<Content, bool> m_content;
 };
 

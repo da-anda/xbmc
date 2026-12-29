@@ -27,6 +27,8 @@ class IAddon;
 struct AddonEvent;
 } // namespace ADDON
 
+class CTimer;
+
 namespace KODI::LIBRARIES
 {
 class CAddonBackend;
@@ -113,6 +115,8 @@ private:
     std::shared_ptr<CAddonBackend> backend;
     std::string name;
     std::shared_ptr<IAddonBackendConnection> connection;
+    //! Makes the backend available if learning what it has takes too long
+    std::unique_ptr<CTimer> contentTimeLimit;
   };
   //! The backend of each enabled add-on
   std::map<std::string, Registered, std::less<>> m_backends;

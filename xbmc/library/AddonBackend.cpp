@@ -229,12 +229,22 @@ void CAddonBackend::Connect(std::shared_ptr<IAddonBackendConnection> connection)
   m_connection = std::move(connection);
   m_online = true;
   m_content.clear();
+  m_contentKnown = false;
 }
 
 bool CAddonBackend::IsAvailable() const
 {
   std::unique_lock lock(m_lock);
-  return m_connection && m_online;
+  return m_connection && m_online && m_contentKnown;
+}
+
+bool CAddonBackend::MarkContentKnown(const IAddonBackendConnection* connection)
+{
+  std::unique_lock lock(m_lock);
+  if (!m_connection || m_connection.get() != connection || m_contentKnown)
+    return false;
+  m_contentKnown = true;
+  return true;
 }
 
 bool CAddonBackend::SetOnline(bool online)
