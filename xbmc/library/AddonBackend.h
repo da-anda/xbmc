@@ -200,6 +200,18 @@ public:
    */
   void LearnContent() override;
 
+  /*!
+   * \brief What LearnContent() learned, by item type ("movie", "set", "tvshow", "musicvideo",
+   * "song"), to remember it for the next time the add-on connects.
+   */
+  std::map<std::string, bool, std::less<>> GetContent() const;
+
+  /*!
+   * \brief Takes what it had when its add-on last connected, until LearnContent() learns it again.
+   * Item types it doesn't serve or Kodi doesn't know are left out.
+   */
+  void SetContent(const std::map<std::string, bool, std::less<>>& content);
+
 private:
   std::string m_id;
   std::string m_name;

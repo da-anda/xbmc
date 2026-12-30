@@ -43,8 +43,13 @@ namespace
 {
 //! How long a connected backend may take to learn what it has before it takes part anyway
 constexpr std::chrono::seconds CONTENT_TIME_LIMIT{5};
+//! How long a backend whose content Kodi remembers waits before it learns what it has again, so
+//! that the listings at startup are answered first
+constexpr std::chrono::seconds CONTENT_CHECK_DELAY{5};
 
-constexpr char DECLARED_IDS_FILE[] = "special://profile/librarybackends.json";
+//! What Kodi remembers of the backend of each add-on for the next start: the instance id its
+//! add-on declared, and what it has
+constexpr char REMEMBERED_FILE[] = "special://profile/librarybackends.json";
 constexpr char DEFAULT_INSTANCE[] = "0";
 constexpr size_t MAX_INSTANCE_ID_LENGTH{64};
 
@@ -94,6 +99,80 @@ ArtOptions DeclaredArtOptions(const ADDON::IAddon& addon)
   const auto* info{dynamic_cast<const ADDON::CAddon*>(&addon)};
   const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
   return type ? CAddonBackends::ArtOptionsOf(*type) : ArtOptions{};
+}
+
+struct Remembered
+{
+  std::string instance;
+  //! What it has, by item type, as CAddonBackend::GetContent() tells it
+  std::map<std::string, bool, std::less<>> content;
+};
+
+//! Guards reading and writing the file
+CCriticalSection rememberedLock;
+
+std::map<std::string, Remembered, std::less<>> LoadRemembered()
+{
+  std::map<std::string, Remembered, std::less<>> remembered;
+  std::vector<uint8_t> buffer;
+  XFILE::CFile file;
+  if (!XFILE::CFile::Exists(REMEMBERED_FILE) || file.LoadFile(REMEMBERED_FILE, buffer) <= 0)
+    return remembered;
+
+  CVariant json;
+  if (!CJSONVariantParser::Parse(std::string(buffer.begin(), buffer.end()), json) ||
+      !json.isObject())
+    return remembered;
+  for (auto it = json.begin_map(); it != json.end_map(); ++it)
+  {
+    const CVariant& instance{it->second["instance"]};
+    if (!instance.isString() || !CAddonBackends::IsValidInstanceId(instance.asString()))
+      continue;
+    Remembered& backend{remembered[it->first]};
+    backend.instance = instance.asString();
+    const CVariant& content{it->second["content"]};
+    if (!content.isObject())
+      continue;
+    for (auto type = content.begin_map(); type != content.end_map(); ++type)
+    {
+      if (type->second.isBoolean())
+        backend.content.emplace(type->first, type->second.asBoolean());
+    }
+  }
+  return remembered;
+}
+
+void SaveRemembered(const std::map<std::string, Remembered, std::less<>>& remembered)
+{
+  CVariant json{CVariant::VariantTypeObject};
+  for (const auto& [addonId, backend] : remembered)
+  {
+    CVariant content{CVariant::VariantTypeObject};
+    for (const auto& [type, has] : backend.content)
+      content[type] = has;
+    json[addonId]["instance"] = backend.instance;
+    json[addonId]["content"] = content;
+  }
+  std::string text;
+  XFILE::CFile file;
+  if (!CJSONVariantWriter::Write(json, text, false) || !file.OpenForWrite(REMEMBERED_FILE, true) ||
+      file.Write(text.data(), text.size()) != static_cast<ssize_t>(text.size()))
+    CLog::Log(LOGERROR, "Could not save what Kodi remembers of the library backends to {}",
+              REMEMBERED_FILE);
+}
+
+//! Remembers what a backend has, unless its add-on declared another instance meanwhile
+void RememberContent(const std::string& addonId,
+                     const std::string& instanceId,
+                     const std::map<std::string, bool, std::less<>>& content)
+{
+  std::unique_lock lock(rememberedLock);
+  auto remembered{LoadRemembered()};
+  const auto it{remembered.find(addonId)};
+  if (it == remembered.end() || it->second.instance != instanceId)
+    return;
+  it->second.content = content;
+  SaveRemembered(remembered);
 }
 } // namespace
 
@@ -207,9 +286,13 @@ void CAddonBackends::OnSystemEvent(const ANNOUNCEMENT::SystemEvent& event)
 
 void CAddonBackends::Add(const std::shared_ptr<ADDON::IAddon>& addon)
 {
-  const auto declared{LoadDeclaredIds()};
-  const auto known{declared.find(addon->ID())};
-  const std::string instance{known != declared.end() ? known->second : DEFAULT_INSTANCE};
+  std::string instance{DEFAULT_INSTANCE};
+  {
+    std::unique_lock lock(rememberedLock);
+    const auto remembered{LoadRemembered()};
+    if (const auto known{remembered.find(addon->ID())}; known != remembered.end())
+      instance = known->second.instance;
+  }
   auto backend{std::make_shared<CAddonBackend>(addon->ID(), instance, addon->Name(), addon->Icon(),
                                                DeclaredContentTypes(*addon), DeclaredStored(*addon),
                                                DeclaredArtOptions(*addon))};
@@ -252,11 +335,13 @@ bool CAddonBackends::Connect(const std::string& addonId,
   }
 
   Registered& registered{it->second};
+  std::map<std::string, bool, std::less<>> rememberedContent;
   if (registered.backend->GetId() != addonId + "/" + instanceId)
   {
-    auto ids{LoadDeclaredIds()};
-    ids[addonId] = instanceId;
-    SaveDeclaredIds(ids);
+    std::unique_lock rememberedGuard(rememberedLock);
+    auto remembered{LoadRemembered()};
+    remembered[addonId] = {instanceId, {}};
+    SaveRemembered(remembered);
 
     m_manager.Unregister(registered.backend->GetId());
     registered.backend = std::make_shared<CAddonBackend>(
@@ -266,13 +351,21 @@ bool CAddonBackends::Connect(const std::string& addonId,
     m_manager.Register(registered.backend);
     CLog::Log(LOGINFO, "Library backend {} declares the instance id {}", addonId, instanceId);
   }
+  else
+  {
+    std::unique_lock rememberedGuard(rememberedLock);
+    const auto remembered{LoadRemembered()};
+    if (const auto known{remembered.find(addonId)};
+        known != remembered.end() && known->second.instance == instanceId)
+      rememberedContent = known->second.content;
+  }
   registered.connection = connection;
   const IAddonBackendConnection* const connected{connection.get()};
   registered.backend->Connect(std::move(connection));
 
   // A backend takes part once it is known what it has, so that listings and the content the skins
-  // ask for see it at once. A slow or unreachable server makes it available after a time limit,
-  // with what it has unknown.
+  // ask for see it at once: what it had when it last connected, else what it learns now. A slow
+  // or unreachable server makes it available after a time limit, with what it has unknown.
   const auto makeAvailable{
       [backend = registered.backend, &manager = m_manager, connected]
       {
@@ -283,18 +376,39 @@ bool CAddonBackends::Connect(const std::string& addonId,
         manager.NotifyBackendChanged();
         return true;
       }};
-  registered.contentTimeLimit = std::make_unique<CTimer>([makeAvailable] { makeAvailable(); });
-  registered.contentTimeLimit->Start(CONTENT_TIME_LIMIT);
+  if (!rememberedContent.empty())
+  {
+    registered.backend->SetContent(rememberedContent);
+    rememberedContent = registered.backend->GetContent();
+    makeAvailable();
+  }
 
   // The add-on answers on its own thread, once its script serves
-  CServiceBroker::GetJobManager()->Submit(
-      [backend = registered.backend, &manager = m_manager, makeAvailable]
-      {
-        backend->LearnContent();
-        // Available already after the time limit: what it has changed for the skins
-        if (!makeAvailable() && backend->IsAvailable())
-          manager.NotifyBackendChanged();
-      });
+  const auto learnContent = [backend = registered.backend, &manager = m_manager, makeAvailable,
+                             addonId, instanceId, rememberedContent]
+  {
+    backend->LearnContent();
+    const auto content{backend->GetContent()};
+    const bool changed{content != rememberedContent};
+    if (changed && !content.empty())
+      RememberContent(addonId, instanceId, content);
+    // Available already, with what it had or after the time limit: what it has changed for the
+    // skins
+    if (!makeAvailable() && changed && backend->IsAvailable())
+      manager.NotifyBackendChanged();
+  };
+  if (!rememberedContent.empty())
+  {
+    registered.contentTimeLimit = std::make_unique<CTimer>(
+        [learnContent] { CServiceBroker::GetJobManager()->Submit(learnContent); });
+    registered.contentTimeLimit->Start(CONTENT_CHECK_DELAY);
+  }
+  else
+  {
+    registered.contentTimeLimit = std::make_unique<CTimer>([makeAvailable] { makeAvailable(); });
+    registered.contentTimeLimit->Start(CONTENT_TIME_LIMIT);
+    CServiceBroker::GetJobManager()->Submit(learnContent);
+  }
   return true;
 }
 
@@ -334,40 +448,6 @@ bool CAddonBackends::IsValidInstanceId(std::string_view id)
   { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'; };
   return std::ranges::all_of(id, allowed) &&
          !std::ranges::all_of(id, [](char c) { return c >= '0' && c <= '9'; });
-}
-
-std::map<std::string, std::string, std::less<>> CAddonBackends::LoadDeclaredIds() const
-{
-  std::map<std::string, std::string, std::less<>> ids;
-  std::vector<uint8_t> buffer;
-  XFILE::CFile file;
-  if (!XFILE::CFile::Exists(DECLARED_IDS_FILE) || file.LoadFile(DECLARED_IDS_FILE, buffer) <= 0)
-    return ids;
-
-  CVariant json;
-  if (!CJSONVariantParser::Parse(std::string(buffer.begin(), buffer.end()), json) ||
-      !json.isObject())
-    return ids;
-  for (auto it = json.begin_map(); it != json.end_map(); ++it)
-  {
-    if (it->second.isString() && IsValidInstanceId(it->second.asString()))
-      ids.emplace(it->first, it->second.asString());
-  }
-  return ids;
-}
-
-void CAddonBackends::SaveDeclaredIds(
-    const std::map<std::string, std::string, std::less<>>& ids) const
-{
-  CVariant json{CVariant::VariantTypeObject};
-  for (const auto& [addonId, id] : ids)
-    json[addonId] = id;
-  std::string text;
-  XFILE::CFile file;
-  if (!CJSONVariantWriter::Write(json, text, false) ||
-      !file.OpenForWrite(DECLARED_IDS_FILE, true) ||
-      file.Write(text.data(), text.size()) != static_cast<ssize_t>(text.size()))
-    CLog::Log(LOGERROR, "Could not save the library backend instance ids to {}", DECLARED_IDS_FILE);
 }
 
 } // namespace KODI::LIBRARIES

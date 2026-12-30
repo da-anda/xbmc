@@ -203,6 +203,24 @@ TEST(TestAddonBackend, LearnsWhatItHasWhileConnected)
   EXPECT_EQ(std::nullopt, backend.HasContent(Content::MOVIES));
 }
 
+TEST(TestAddonBackend, StartsWithWhatItHadUntilItLearnsWhatItHas)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies", "tvshows"}};
+  const auto connection{std::make_shared<CMoviesConnection>()};
+  backend.Connect(connection);
+  backend.SetContent({{"movie", false}, {"tvshow", true}, {"song", true}, {"unknown", true}});
+  EXPECT_EQ(false, backend.HasContent(Content::MOVIES));
+  EXPECT_EQ(true, backend.HasContent(Content::TV_SHOWS));
+  EXPECT_EQ(std::nullopt, backend.HasContent(Content::SONGS)) << "not of its content types";
+  EXPECT_EQ((std::map<std::string, bool, std::less<>>{{"movie", false}, {"tvshow", true}}),
+            backend.GetContent());
+
+  backend.LearnContent();
+  EXPECT_EQ((std::map<std::string, bool, std::less<>>{
+                {"movie", true}, {"set", false}, {"tvshow", false}}),
+            backend.GetContent());
+}
+
 TEST(TestAddonBackend, ItsItemsHaveNoPlayStateUnlessItStoresIt)
 {
   const CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};

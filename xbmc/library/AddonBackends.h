@@ -104,9 +104,6 @@ private:
   void Add(const std::shared_ptr<ADDON::IAddon>& addon);
   void Remove(const std::string& addonId);
 
-  std::map<std::string, std::string, std::less<>> LoadDeclaredIds() const;
-  void SaveDeclaredIds(const std::map<std::string, std::string, std::less<>>& ids) const;
-
   ADDON::CAddonMgr& m_addonMgr;
   CLibraryManager& m_manager;
   mutable CCriticalSection m_lock;
@@ -115,7 +112,8 @@ private:
     std::shared_ptr<CAddonBackend> backend;
     std::string name;
     std::shared_ptr<IAddonBackendConnection> connection;
-    //! Makes the backend available if learning what it has takes too long
+    //! Makes the backend available if learning what it has takes too long, or, when Kodi
+    //! remembers what it has, starts learning it again after the listings at startup
     std::unique_ptr<CTimer> contentTimeLimit;
   };
   //! The backend of each enabled add-on

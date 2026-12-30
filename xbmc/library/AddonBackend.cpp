@@ -286,4 +286,29 @@ void CAddonBackend::LearnContent()
     m_content = std::move(content);
 }
 
+std::map<std::string, bool, std::less<>> CAddonBackend::GetContent() const
+{
+  std::map<std::string, bool, std::less<>> content;
+  std::unique_lock lock(m_lock);
+  for (const auto& asked : CONTENT_REQUESTS)
+  {
+    if (const auto it{m_content.find(asked.content)}; it != m_content.end())
+      content.emplace(MEDIA::NameOf(asked.kind), it->second);
+  }
+  return content;
+}
+
+void CAddonBackend::SetContent(const std::map<std::string, bool, std::less<>>& content)
+{
+  std::map<Content, bool> known;
+  for (const auto& asked : CONTENT_REQUESTS)
+  {
+    const auto it{content.find(MEDIA::NameOf(asked.kind))};
+    if (it != content.end() && Serves(CMediaPath::SectionOf(asked.of)))
+      known[asked.content] = it->second;
+  }
+  std::unique_lock lock(m_lock);
+  m_content = std::move(known);
+}
+
 } // namespace KODI::LIBRARIES
