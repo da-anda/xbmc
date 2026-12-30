@@ -62,6 +62,7 @@ set(SOURCES TestActorProtocol.cpp
             TestURIUtilsEncoding.cpp
             TestURIUtilsPaths.cpp
             TestUrlOptions.cpp
+            TestUserRatingSteps.cpp
             TestVariant.cpp
             TestXBMCTinyXML.cpp
             TestXBMCTinyXML2.cpp

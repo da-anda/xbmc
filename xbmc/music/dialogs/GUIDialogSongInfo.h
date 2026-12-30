@@ -11,9 +11,11 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "guilib/GUIDialog.h"
+#include "media/ItemCapabilities.h"
 #include "threads/Event.h"
 
 #include <memory>
+#include <set>
 
 class CGUIDialogSongInfo :
       public CGUIDialog
@@ -42,8 +44,9 @@ protected:
   void OnInitWindow() override;
   void Update();
   void OnGetArt();
-  void SetUserrating(int userrating);
   void OnSetUserrating();
+  //! Shows what a report of its library changed of the song shown
+  void OnLibraryChange(const CFileItem& item, const std::set<KODI::MEDIA::Capability>& changed);
   void OnPlaySong(const std::shared_ptr<CFileItem>& item);
 
   CFileItemPtr m_song;
@@ -51,7 +54,6 @@ protected:
   //! The people credited on the song besides its artists, each with its credit
   CFileItemList m_people;
   CEvent m_event;
-  int m_startUserrating;
   bool m_cancelled;
   std::shared_ptr<CFileItem> m_album;
 };

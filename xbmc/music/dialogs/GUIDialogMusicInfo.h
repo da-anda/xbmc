@@ -70,16 +70,12 @@ protected:
   //! The selected entry of the list if it is a library item, such as an album of the discography
   std::shared_ptr<CFileItem> SelectedLibraryItem();
   void OnSetUserrating() const;
-  //! Stores the album's user rating if the user changed it
-  void SaveUserrating();
   //! Shows what a report of its library changed of the item shown, or the item that replaces it
   void OnLibraryChange(const CFileItem& item, const std::set<KODI::MEDIA::Capability>& changed);
-  void SetUserrating(int userrating) const;
   void OnPlayItem(const std::shared_ptr<CFileItem>& item);
 
   CAlbum m_album;
   CArtist m_artist;
-  int m_startUserrating = -1;
   bool m_hasRefreshed = false;
   bool m_bArtistInfo = false;
   bool m_cancelled = false;

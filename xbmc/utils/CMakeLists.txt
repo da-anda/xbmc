@@ -74,6 +74,7 @@ set(SOURCES ActorProtocol.cpp
             URIRedactor.cpp
             URIUtils.cpp
             UrlOptions.cpp
+            UserRatingSteps.cpp
             Utf8Utils.cpp
             Variant.cpp
             Vector.cpp
@@ -189,6 +190,7 @@ set(HEADERS ActorProtocol.h
             URIRedactor.h
             URIUtils.h
             UrlOptions.h
+            UserRatingSteps.h
             Utf8Utils.h
             Variant.h
             Vector.h

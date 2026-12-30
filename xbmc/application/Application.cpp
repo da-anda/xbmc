@@ -154,6 +154,7 @@
 #include "utils/SystemInfo.h"
 #include "utils/TimeUtils.h"
 #include "utils/URIUtils.h"
+#include "utils/UserRatingSteps.h"
 #include "utils/Variant.h"
 #include "utils/log.h"
 #include "video/PlayerController.h"
@@ -1134,22 +1135,8 @@ bool CApplication::OnAction(const CAction &action)
   else if ((action.GetID() == ACTION_INCREASE_RATING || action.GetID() == ACTION_DECREASE_RATING) &&
            (appPlayer->IsPlayingAudio() || appPlayer->IsPlayingVideo()))
   {
-    // The item shows the new rating once its library reports it stored. Until then the rating
-    // can't change again, so quick presses count once; counting each would need a debounce.
-    if (!MEDIA::Can(*m_itemCurrentFile, MEDIA::Capability::USER_RATING))
-      return true;
-    const bool audio{appPlayer->IsPlayingAudio()};
-    const int rating{audio ? m_itemCurrentFile->GetMusicInfoTag()->GetUserrating()
-                           : m_itemCurrentFile->GetVideoInfoTag()->m_iUserRating};
-    // A song can be rated down to none, a video to 1
-    const int lowest{audio ? 0 : 1};
-    LIBRARIES::ItemChanges changes;
-    if (rating > lowest && action.GetID() == ACTION_DECREASE_RATING)
-      changes.userRating = rating - 1;
-    else if (rating < 10 && action.GetID() == ACTION_INCREASE_RATING)
-      changes.userRating = rating + 1;
-    if (changes.userRating)
-      LIBRARIES::UpdateItemInBackground(*m_itemCurrentFile, changes);
+    KODI::UTILS::CUserRatingSteps::GetInstance().ChangeBy(
+        *m_itemCurrentFile, action.GetID() == ACTION_INCREASE_RATING ? 1 : -1);
     return true;
   }
 

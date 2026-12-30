@@ -74,7 +74,6 @@ protected:
   void OnInitWindow() override;
   void Update();
   void SetLabel(int iControl, const std::string& strLabel);
-  void SetUserrating(int userrating) const;
 
   // link cast to movies
   void ClearCastList();
@@ -104,7 +103,6 @@ protected:
   void OnGetArt();
   void OnGetFanart();
   void OnSetUserrating() const;
-  void SaveUserrating();
   void PlayTrailer();
 
   static bool UpdateVideoItemSortTitle(const std::shared_ptr<CFileItem>& pItem);
@@ -118,7 +116,6 @@ protected:
   bool m_bRefresh = false;
   bool m_bRefreshAll = true;
   bool m_hasUpdatedThumb = false;
-  int m_startUserrating = -1;
   bool m_hasUpdatedItems{false}; //!< Other items changed, or the art of an item moved on from
 
 private:

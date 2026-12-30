@@ -67,6 +67,7 @@
 #include "utils/SortUtils.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
+#include "utils/UserRatingSteps.h"
 #include "utils/Variant.h"
 #include "video/VideoDbPaths.h"
 #include "video/VideoDbUrl.h"
@@ -144,7 +145,6 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
   case GUI_MSG_WINDOW_DEINIT:
     {
       ClearCastList();
-      SaveUserrating();
     }
     break;
 
@@ -256,7 +256,6 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
           std::string strItem = m_castList->Get(iItem)->GetLabel();
           if (m_movieItem->GetVideoInfoTag()->GetMediaType() == MEDIA::TYPE::VIDEO_COLLECTION)
           {
-            SaveUserrating();
             SetMovie(m_castList->Get(iItem).get());
             const bool hasUpdatedThumb{m_hasUpdatedThumb};
             const bool hasUpdatedItems{m_hasUpdatedItems};
@@ -302,14 +301,11 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
 void CGUIDialogVideoInfo::OnLibraryChange(const CFileItem& item,
                                           const std::set<MEDIA::Capability>& changed)
 {
-  SaveUserrating();
   // What alone changed, such as the progress, is in the report; anything else is asked again with
   // the details the dialog shows
-  if (!changed.empty() &&
+  if (changed.empty() ||
       m_movieItem->UpdateInfo(item, true, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES,
-                              changed) == CFileItem::InfoUpdate::PARTIAL)
-    m_startUserrating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
-  else
+                              changed) != CFileItem::InfoUpdate::PARTIAL)
     SetMovie(&item);
   UpdateRefreshButton();
   Update();
@@ -362,11 +358,10 @@ void CGUIDialogVideoInfo::OnInitWindow()
 
 bool CGUIDialogVideoInfo::OnAction(const CAction &action)
 {
-  int userrating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
   if (action.GetID() == ACTION_INCREASE_RATING || action.GetID() == ACTION_DECREASE_RATING)
   {
-    if (MEDIA::Can(*m_movieItem, MEDIA::Capability::USER_RATING))
-      SetUserrating(action.GetID() == ACTION_INCREASE_RATING ? userrating + 1 : userrating - 1);
+    KODI::UTILS::CUserRatingSteps::GetInstance().ChangeBy(
+        *m_movieItem, action.GetID() == ACTION_INCREASE_RATING ? 1 : -1);
     return true;
   }
   else if (action.GetID() == ACTION_SHOW_INFO)
@@ -375,25 +370,6 @@ bool CGUIDialogVideoInfo::OnAction(const CAction &action)
     return true;
   }
   return CGUIDialog::OnAction(action);
-}
-
-void CGUIDialogVideoInfo::SetUserrating(int userrating) const
-{
-  userrating = std::max(userrating, 0);
-  userrating = std::min(userrating, 10);
-  if (userrating != m_movieItem->GetVideoInfoTag()->m_iUserRating)
-    m_movieItem->GetVideoInfoTag()->SetUserrating(userrating);
-}
-
-void CGUIDialogVideoInfo::SaveUserrating()
-{
-  if (m_startUserrating == m_movieItem->GetVideoInfoTag()->m_iUserRating)
-    return;
-
-  LIBRARIES::ItemChanges changes;
-  changes.userRating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
-  if (LIBRARIES::UpdateItemWaiting(*m_movieItem, changes))
-    m_startUserrating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
 }
 
 namespace
@@ -472,7 +448,6 @@ void CGUIDialogVideoInfo::SetMovie(const CFileItem *item)
     }
   }
 
-  m_startUserrating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
 
   if (type == MEDIA::TYPE::MUSIC_VIDEO)
   { // music video
@@ -800,8 +775,6 @@ void CGUIDialogVideoInfo::DoSearch(std::string& strSearch, CFileItemList& items)
 
 void CGUIDialogVideoInfo::OnSearchItemFound(const CFileItem* pItem)
 {
-  SaveUserrating();
-
   VideoDbContentType type = pItem->GetVideoContentType();
 
   CVideoInfoTag movieDetails;
@@ -1047,11 +1020,14 @@ void CGUIDialogVideoInfo::OnSetUserrating() const
 
     dialog->Open();
 
+    // Nothing selected leaves the rating as it is
     int iItem = dialog->GetSelectedItem();
-    if (iItem < 0)
+    if (iItem < 0 || iItem == m_movieItem->GetVideoInfoTag()->m_iUserRating)
       return;
 
-    SetUserrating(iItem);
+    LIBRARIES::ItemChanges changes;
+    changes.userRating = iItem;
+    LIBRARIES::UpdateItemWaiting(*m_movieItem, changes);
   }
 }
 

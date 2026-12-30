@@ -55,6 +55,7 @@
 #include "utils/ProgressJob.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
+#include "utils/UserRatingSteps.h"
 
 using namespace XFILE;
 using namespace MUSIC_INFO;
@@ -381,7 +382,6 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
   case GUI_MSG_WINDOW_DEINIT:
     {
       m_artTypeList->Clear();
-      SaveUserrating();
 
       CGUIMessage msg(GUI_MSG_LABEL_RESET, GetID(), CONTROL_LIST);
       OnMessage(msg);
@@ -468,11 +468,10 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
 
 bool CGUIDialogMusicInfo::OnAction(const CAction &action)
 {
-  int userrating = m_item->GetMusicInfoTag()->GetUserrating();
   if (action.GetID() == ACTION_INCREASE_RATING || action.GetID() == ACTION_DECREASE_RATING)
   {
-    if (MEDIA::Can(*m_item, MEDIA::Capability::USER_RATING))
-      SetUserrating(action.GetID() == ACTION_INCREASE_RATING ? userrating + 1 : userrating - 1);
+    KODI::UTILS::CUserRatingSteps::GetInstance().ChangeBy(
+        *m_item, action.GetID() == ACTION_INCREASE_RATING ? 1 : -1);
     return true;
   }
   else if (action.GetID() == ACTION_SHOW_INFO)
@@ -525,7 +524,6 @@ void CGUIDialogMusicInfo::SetLibraryItem(const CFileItemList& children,
   m_artist = CArtist{};
   m_albumArtist = albumArtist;
   m_bArtistInfo = m_item->GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ARTIST;
-  m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
   m_itemArtPath.clear();
   m_hasRefreshed = false;
   SetChildren(children);
@@ -688,28 +686,14 @@ void CGUIDialogMusicInfo::RefreshInfo()
     dlgProgress->Close();
 }
 
-void CGUIDialogMusicInfo::SaveUserrating()
-{
-  // An album's user rating is stored when it changed
-  if (m_bArtistInfo || m_startUserrating == m_item->GetMusicInfoTag()->GetUserrating())
-    return;
-  KODI::LIBRARIES::ItemChanges changes;
-  changes.userRating = m_item->GetMusicInfoTag()->GetUserrating();
-  if (KODI::LIBRARIES::UpdateItemWaiting(*m_item, changes))
-    m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
-}
-
 void CGUIDialogMusicInfo::OnLibraryChange(const CFileItem& item,
                                           const std::set<MEDIA::Capability>& changed)
 {
-  SaveUserrating();
   // What alone changed, such as the user rating, is in the report; anything else is asked again,
   // with the item's songs or albums
-  if (!changed.empty() &&
-      m_item->UpdateInfo(item, true, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES, changed) ==
+  if (changed.empty() ||
+      m_item->UpdateInfo(item, true, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES, changed) !=
           CFileItem::InfoUpdate::PARTIAL)
-    m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
-  else
   {
     CFileItem shown{item};
     if (!SetItem(&shown))
@@ -720,16 +704,6 @@ void CGUIDialogMusicInfo::OnLibraryChange(const CFileItem& item,
   // background. It takes them again when the dialog shows the item anew, as after a refresh.
   if (changed.empty())
     RunLoadActions();
-}
-
-void CGUIDialogMusicInfo::SetUserrating(int userrating) const
-{
-  userrating = std::max(userrating, 0);
-  userrating = std::min(userrating, 10);
-  if (userrating != m_item->GetMusicInfoTag()->GetUserrating())
-  {
-    m_item->GetMusicInfoTag()->SetUserrating(userrating);
-  }
 }
 
 CFileItemPtr CGUIDialogMusicInfo::GetCurrentListItem(int offset)
@@ -782,10 +756,12 @@ void CGUIDialogMusicInfo::OnGetArt()
 void CGUIDialogMusicInfo::OnSetUserrating() const
 {
   int userrating = MUSIC_UTILS::ShowSelectRatingDialog(m_item->GetMusicInfoTag()->GetUserrating());
-  if (userrating < 0) // Nothing selected, so rating unchanged
-    return;
+  if (userrating < 0 || userrating == m_item->GetMusicInfoTag()->GetUserrating())
+    return; // Nothing selected, so rating unchanged
 
-  SetUserrating(userrating);
+  KODI::LIBRARIES::ItemChanges changes;
+  changes.userRating = std::min(userrating, 10);
+  KODI::LIBRARIES::UpdateItemWaiting(*m_item, changes);
 }
 
 

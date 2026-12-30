@@ -16,6 +16,7 @@
 #include "dialogs/GUIDialogBusy.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
@@ -36,6 +37,7 @@
 #include "utils/Artwork.h"
 #include "utils/LibraryItemUpdateJob.h"
 #include "utils/StringUtils.h"
+#include "utils/UserRatingSteps.h"
 
 #include <algorithm>
 #include <string_view>
@@ -157,7 +159,6 @@ CGUIDialogSongInfo::CGUIDialogSongInfo(void)
     , m_song(new CFileItem)
 {
   m_cancelled = false;
-  m_startUserrating = -1;
   m_artTypeList.Clear();
   SetLoadType(KEEP_IN_MEMORY);
 }
@@ -171,12 +172,6 @@ bool CGUIDialogSongInfo::OnMessage(CGUIMessage& message)
   case GUI_MSG_WINDOW_DEINIT:
     {
       m_artTypeList.Clear();
-      if (m_startUserrating != m_song->GetMusicInfoTag()->GetUserrating())
-      {
-        LIBRARIES::ItemChanges changes;
-        changes.userRating = m_song->GetMusicInfoTag()->GetUserrating();
-        LIBRARIES::UpdateItemWaiting(*m_song, changes);
-      }
       CGUIMessage msg(GUI_MSG_LABEL_RESET, GetID(), CONTROL_LIST);
       OnMessage(msg);
       break;
@@ -231,18 +226,46 @@ bool CGUIDialogSongInfo::OnMessage(CGUIMessage& message)
       return false;
     }
     break;
+
+    case GUI_MSG_NOTIFY_ALL:
+    {
+      if (!IsActive())
+        break;
+      if (const std::shared_ptr<CFileItem> changed{
+              CGUILibraryAnnouncementHandler::LibraryChangeOf(message, *m_song)})
+      {
+        OnLibraryChange(*changed, CGUILibraryAnnouncementHandler::ChangedAspectsOf(message));
+        return true;
+      }
+    }
+    break;
   }
 
   return CGUIDialog::OnMessage(message);
 }
 
+void CGUIDialogSongInfo::OnLibraryChange(const CFileItem& item,
+                                         const std::set<MEDIA::Capability>& changed)
+{
+  // What alone changed, such as the user rating, is in the report; anything else is asked again,
+  // with the song's album and people
+  if (changed.empty() ||
+      m_song->UpdateInfo(item, true, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES, changed) !=
+          CFileItem::InfoUpdate::PARTIAL)
+  {
+    CFileItem shown{item};
+    if (!SetSong(&shown))
+      return;
+  }
+  Update();
+}
+
 bool CGUIDialogSongInfo::OnAction(const CAction& action)
 {
-  int userrating = m_song->GetMusicInfoTag()->GetUserrating();
   if (action.GetID() == ACTION_INCREASE_RATING || action.GetID() == ACTION_DECREASE_RATING)
   {
-    if (MEDIA::Can(*m_song, MEDIA::Capability::USER_RATING))
-      SetUserrating(action.GetID() == ACTION_INCREASE_RATING ? userrating + 1 : userrating - 1);
+    KODI::UTILS::CUserRatingSteps::GetInstance().ChangeBy(
+        *m_song, action.GetID() == ACTION_INCREASE_RATING ? 1 : -1);
     return true;
   }
   else if (action.GetID() == ACTION_SHOW_INFO)
@@ -316,16 +339,6 @@ void CGUIDialogSongInfo::SetPeople(const CFileItemList& people)
   }
 }
 
-void CGUIDialogSongInfo::SetUserrating(int userrating)
-{
-  userrating = std::max(userrating, 0);
-  userrating = std::min(userrating, 10);
-  if (userrating != m_song->GetMusicInfoTag()->GetUserrating())
-  {
-    m_song->GetMusicInfoTag()->SetUserrating(userrating);
-  }
-}
-
 bool CGUIDialogSongInfo::SetSong(CFileItem* item)
 {
   *m_song = *item;
@@ -344,9 +357,6 @@ bool CGUIDialogSongInfo::SetSong(CFileItem* item)
     m_cancelled = true;
     return false;
   }
-
-  // Store initial userrating
-  m_startUserrating = m_song->GetMusicInfoTag()->GetUserrating();
   return true;
 }
 
@@ -396,10 +406,12 @@ void CGUIDialogSongInfo::OnGetArt()
 void CGUIDialogSongInfo::OnSetUserrating()
 {
   int userrating = MUSIC_UTILS::ShowSelectRatingDialog(m_song->GetMusicInfoTag()->GetUserrating());
-  if (userrating < 0) // Nothing selected, so rating unchanged
-    return;
+  if (userrating < 0 || userrating == m_song->GetMusicInfoTag()->GetUserrating())
+    return; // Nothing selected, so rating unchanged
 
-  SetUserrating(userrating);
+  LIBRARIES::ItemChanges changes;
+  changes.userRating = std::min(userrating, 10);
+  LIBRARIES::UpdateItemWaiting(*m_song, changes);
 }
 
 void CGUIDialogSongInfo::ShowFor(CFileItem* pItem)
