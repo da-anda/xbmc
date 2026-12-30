@@ -13,6 +13,7 @@
 #include "Dictionary.h"
 #include "InfoTagVideo.h"
 #include "Monitor.h"
+#include "Tuple.h"
 
 #ifndef SWIG
 #include "library/ILibraryBackend.h"
@@ -959,6 +960,13 @@ public:
   void notifyAdded(const std::vector<Reference*>& references);
   //! Tells Kodi items are gone; as notifyChanged()
   void notifyRemoved(const std::vector<Reference*>& references);
+  /*!
+   * Tells Kodi items got a new identity, such as a new id after a refresh: each pair is the old
+   * item and the item it is now, and Kodi shows the new one where the old one was. A change of an
+   * item's information alone keeps its identity; report it with notifyChanged(). Returns at once
+   * and can be called on any thread, as notifyChanged().
+   */
+  void notifyReplaced(const std::vector<Tuple<Reference*, Reference*>>& replacements);
   /*!
    * Tells Kodi much of a content type ("movies", "tvshows", "musicvideos", "music" or one of its
    * own) changed, such as after a scan on its server; as notifyChanged()

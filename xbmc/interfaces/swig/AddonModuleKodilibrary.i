@@ -62,6 +62,8 @@ namespace XBMCAddon { namespace xbmc {
 /* one line per shape crossing the boundary in this module */
 %template() std::vector<std::string>;
 %template() std::vector<XBMCAddon::kodilibrary::Reference*>;
+%template() XBMCAddon::Tuple<XBMCAddon::kodilibrary::Reference*, XBMCAddon::kodilibrary::Reference*>;
+%template() std::vector<XBMCAddon::Tuple<XBMCAddon::kodilibrary::Reference*, XBMCAddon::kodilibrary::Reference*> >;
 %template() XBMCAddon::Dictionary<std::string>;
 
 %include "interfaces/legacy/swighelper.h"

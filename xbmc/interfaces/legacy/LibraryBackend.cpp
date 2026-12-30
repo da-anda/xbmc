@@ -1565,6 +1565,23 @@ void Backend::notifyRemoved(const std::vector<Reference*>& references)
         m_backendId, ReferencesOf(m_backendId, references));
 }
 
+void Backend::notifyReplaced(const std::vector<Tuple<Reference*, Reference*>>& replacements)
+{
+  std::vector<std::pair<KODI::MEDIA::ItemReference, KODI::MEDIA::ItemReference>> converted;
+  for (const auto& replacement : replacements)
+  {
+    if (replacement.GetNumValuesSet() != 2)
+      throw WrongTypeException(
+          "Backend.notifyReplaced(): pass pairs of the old reference and the new one");
+    const std::vector<KODI::MEDIA::ItemReference> pair{
+        ReferencesOf(m_backendId, {replacement.first(), replacement.second()})};
+    if (pair.size() == 2)
+      converted.emplace_back(pair[0], pair[1]);
+  }
+  if (!m_backendId.empty())
+    CServiceBroker::GetLibraryManager().Changes().ItemsReplaced(m_backendId, converted);
+}
+
 void Backend::notifyContentChanged(const String& contentType)
 {
   if (!m_backendId.empty())
