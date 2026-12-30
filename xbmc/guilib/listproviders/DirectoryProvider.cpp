@@ -50,6 +50,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -232,6 +234,27 @@ std::unique_ptr<CDirectoryProvider::CSubscriber> GetSubscriber(const std::string
     return std::make_unique<CDirectoryProvider::CSubscriber>(invalidate);
 }
 
+constexpr char LOAD_JOB_TYPE[] = "directoryload";
+
+//! The loader of each kind of item, made as needed
+using ThumbLoaders = std::map<InfoTagType, std::shared_ptr<CThumbLoader>>;
+
+//! Which loader loads an item
+InfoTagType TypeOf(const CFileItem& item)
+{
+  using enum InfoTagType;
+
+  if (VIDEO::IsVideo(item))
+    return VIDEO;
+  if (MUSIC::IsAudio(item))
+    return AUDIO;
+  if (item.IsPicture())
+    return PICTURE;
+  if (item.IsPVRChannelGroup())
+    return PVR;
+  return PROGRAM;
+}
+
 class CDirectoryJob : public CJob
 {
 public:
@@ -286,25 +309,16 @@ public:
       else
         m_items.reserve(limit);
 
-      std::vector<CFileItem*> videoItems;
+      // What is quick, such as the art of the local libraries, shows with the items; what is slow
+      // is loaded once they show (CDirectoryLoadJob)
       for (int i = 0; i < limit; i++)
       {
         auto item{std::make_shared<CGUIStaticItem>(*items[i])};
         if (item->HasProperty("node.visible"))
           item->SetVisibleCondition(item->GetProperty("node.visible").asString(), m_parentID);
-
-        if (VIDEO::IsVideo(*item))
-          videoItems.push_back(item.get());
+        GetThumbLoader(item)->LoadItemCached(item.get());
         m_items.emplace_back(std::move(item));
       }
-
-      if (!videoItems.empty())
-      {
-        InitThumbLoader<CVideoThumbLoader>(InfoTagType::VIDEO);
-        static_cast<CVideoThumbLoader&>(*m_thumbloaders[InfoTagType::VIDEO]).Prefetch(videoItems);
-      }
-      for (const auto& item : m_items)
-        GetThumbLoader(item)->LoadItem(item.get());
 
       if (items.HasProperty("node.target"))
         m_target = items.GetProperty("node.target").asString();
@@ -332,32 +346,35 @@ public:
     return true;
   }
 
+  const std::vector<CGUIStaticItemPtr>& GetItems() const { return m_items; }
+  const std::string& GetTarget() const { return m_target; }
+  const std::string& GetContent() const { return m_content; }
+  const ThumbLoaders& GetThumbLoaders() const { return m_thumbloaders; }
+
   std::shared_ptr<CThumbLoader> GetThumbLoader(const std::shared_ptr<CGUIStaticItem>& item)
   {
     using enum InfoTagType;
 
-    if (VIDEO::IsVideo(*item))
+    const InfoTagType type{TypeOf(*item)};
+    switch (type)
     {
-      InitThumbLoader<CVideoThumbLoader>(VIDEO);
-      return m_thumbloaders[InfoTagType::VIDEO];
+      case VIDEO:
+        InitThumbLoader<CVideoThumbLoader>(type);
+        break;
+      case AUDIO:
+        InitThumbLoader<CMusicThumbLoader>(type);
+        break;
+      case PICTURE:
+        InitThumbLoader<CPictureThumbLoader>(type);
+        break;
+      case PVR:
+        InitThumbLoader<CPVRThumbLoader>(type);
+        break;
+      case PROGRAM:
+        InitThumbLoader<CProgramThumbLoader>(type);
+        break;
     }
-    if (MUSIC::IsAudio(*item))
-    {
-      InitThumbLoader<CMusicThumbLoader>(AUDIO);
-      return m_thumbloaders[InfoTagType::AUDIO];
-    }
-    if (item->IsPicture())
-    {
-      InitThumbLoader<CPictureThumbLoader>(PICTURE);
-      return m_thumbloaders[InfoTagType::PICTURE];
-    }
-    if (item->IsPVRChannelGroup())
-    {
-      InitThumbLoader<CPVRThumbLoader>(PVR);
-      return m_thumbloaders[PVR];
-    }
-    InitThumbLoader<CProgramThumbLoader>(PROGRAM);
-    return m_thumbloaders[PROGRAM];
+    return m_thumbloaders[type];
   }
 
   template<class CThumbLoaderClass>
@@ -371,10 +388,6 @@ public:
     }
   }
 
-  const std::vector<CGUIStaticItemPtr>& GetItems() const { return m_items; }
-  const std::string& GetTarget() const { return m_target; }
-  const std::string& GetContent() const { return m_content; }
-
 private:
   std::string m_url;
   std::string m_targetKey;
@@ -385,7 +398,46 @@ private:
   CDirectoryProvider::BrowseMode m_browse{CDirectoryProvider::BrowseMode::AUTO};
   int m_parentID;
   std::vector<CGUIStaticItemPtr> m_items;
-  std::map<InfoTagType, std::shared_ptr<CThumbLoader>> m_thumbloaders;
+  ThumbLoaders m_thumbloaders;
+};
+
+//! Loads the art and details of a widget's items once they show, as a window's loader does
+class CDirectoryLoadJob : public CJob
+{
+public:
+  CDirectoryLoadJob(std::vector<CGUIStaticItemPtr> items, ThumbLoaders thumbloaders)
+    : m_items(std::move(items)),
+      m_thumbloaders(std::move(thumbloaders))
+  {
+  }
+
+  const char* GetType() const override { return LOAD_JOB_TYPE; }
+
+  bool DoWork() override
+  {
+    // The details video items lack, in batches, then what else is slow
+    std::vector<CFileItem*> videoItems;
+    for (const auto& item : m_items)
+    {
+      if (VIDEO::IsVideo(*item))
+        videoItems.push_back(item.get());
+    }
+    if (const auto video{m_thumbloaders.find(InfoTagType::VIDEO)};
+        video != m_thumbloaders.end() && !videoItems.empty())
+      static_cast<CVideoThumbLoader&>(*video->second).Prefetch(videoItems);
+    for (const auto& item : m_items)
+    {
+      if (ShouldCancel(0, 0))
+        return false;
+      if (const auto loader{m_thumbloaders.find(TypeOf(*item))}; loader != m_thumbloaders.end())
+        loader->second->LoadItemLookup(item.get());
+    }
+    return true;
+  }
+
+private:
+  std::vector<CGUIStaticItemPtr> m_items;
+  ThumbLoaders m_thumbloaders;
 };
 } // unnamed namespace
 
@@ -534,6 +586,9 @@ void CDirectoryProvider::Reset()
     if (m_jobID)
       CServiceBroker::GetJobManager()->CancelJob(m_jobID);
     m_jobID = 0;
+    if (m_loadJobID)
+      CServiceBroker::GetJobManager()->CancelJob(m_loadJobID);
+    m_loadJobID = 0;
     m_jobPending = false;
     m_lastJobStartedAt = {};
     m_nextJobTimer.Stop();
@@ -564,6 +619,14 @@ void CDirectoryProvider::FreeResources(bool immediately)
 void CDirectoryProvider::OnJobComplete(unsigned int jobID, bool success, CJob* job)
 {
   std::unique_lock lock(m_section);
+  // The items show their art and details as the load job gives them each
+  if (strcmp(job->GetType(), LOAD_JOB_TYPE) == 0)
+  {
+    if (jobID == m_loadJobID)
+      m_loadJobID = 0;
+    return;
+  }
+
   if (success)
   {
     if (job->GetPendingCallbackCount() > 1)
@@ -585,6 +648,18 @@ void CDirectoryProvider::OnJobComplete(unsigned int jobID, bool success, CJob* j
     m_currentContent = static_cast<CDirectoryJob*>(job)->GetContent();
     if (m_updateState == UpdateState::OK)
       m_updateState = UpdateState::DONE;
+
+    // The items show right away; their art and details are loaded after, but not those of the
+    // item leading to the full listing
+    if (m_loadJobID)
+      CServiceBroker::GetJobManager()->CancelJob(m_loadJobID);
+    std::vector<CGUIStaticItemPtr> listed;
+    std::ranges::copy_if(m_items, std::back_inserter(listed), [](const auto& item)
+                         { return item->GetProperty("node.type").asString() != "target_folder"; });
+    m_loadJobID = CServiceBroker::GetJobManager()->AddJob(
+        new CDirectoryLoadJob(std::move(listed),
+                              static_cast<CDirectoryJob*>(job)->GetThumbLoaders()),
+        this, CJob::PRIORITY_LOW);
   }
   m_jobID = 0;
 

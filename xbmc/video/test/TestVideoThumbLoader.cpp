@@ -69,6 +69,8 @@ TEST(TestVideoThumbLoader, ALibraryItemAsksItsBackendForOnlyTheDetailsItLacks)
 
   CVideoThumbLoader loader;
   loader.LoadItemCached(&item);
+  EXPECT_TRUE(backend->requests.empty()) << "the quick pass asks no backend for a single item";
+  loader.Prefetch({&item});
   CServiceBroker::GetLibraryManager().Unregister(id);
 
   ASSERT_EQ(1u, backend->requests.size());

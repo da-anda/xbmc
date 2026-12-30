@@ -106,6 +106,8 @@ private:
 
   UpdateState m_updateState{UpdateState::OK};
   unsigned int m_jobID = 0;
+  //! The job loading the art and details of the items listed last
+  unsigned int m_loadJobID{0};
   bool m_jobPending{false};
   std::chrono::time_point<std::chrono::system_clock> m_lastJobStartedAt;
   CTimer m_nextJobTimer;

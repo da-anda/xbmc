@@ -385,6 +385,22 @@ void MergeListDetails(CVideoInfoTag& tag, const CVideoInfoTag& loaded)
     tag.m_tags = loaded.m_tags;
   tag.m_parsedDetails |= loaded.m_parsedDetails;
 }
+
+//! Gives a library item the details its backend loaded for it that it lacks
+void ApplyLoadedDetails(CFileItem& item, const CVideoInfoTag& loaded)
+{
+  CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  if (loaded.HasStreamDetails() && !tag.HasStreamDetails())
+  {
+    tag.m_streamDetails = loaded.m_streamDetails;
+    if (const int duration{tag.m_streamDetails.GetVideoDuration()}; duration > 0)
+      tag.SetDuration(duration);
+  }
+  if (loaded.HasContentGeometry())
+    tag.m_contentGeometry = loaded.m_contentGeometry;
+  MergeListDetails(tag, loaded);
+  item.SetInvalid();
+}
 } // namespace
 
 std::vector<std::string> CVideoThumbLoader::GetArtTypes(const std::string &type)
@@ -459,27 +475,12 @@ bool CVideoThumbLoader::LoadItemCached(CFileItem* pItem)
 
   m_videoDatabase->Open();
 
-  // What a library item's backend gave of the details it lacked
+  // What a library item's backend gave of the details it lacked, in a batch; an item no batch
+  // loaded asks its backend in the lookup pass
   const bool libraryItem{LIBRARIES::CLibraryManager::IsLibraryItem(*pItem)};
-  std::unique_ptr<CVideoInfoTag> loadedAlone;
-  if (libraryItem && !loaded && pItem->HasVideoInfoTag())
-  {
-    loadedAlone = LoadLackingDetails(*pItem);
-    loaded = loadedAlone.get();
-  }
   if (loaded && libraryItem)
   {
-    CVideoInfoTag& tag{*pItem->GetVideoInfoTag()};
-    if (loaded->HasStreamDetails() && !tag.HasStreamDetails())
-    {
-      tag.m_streamDetails = loaded->m_streamDetails;
-      if (const int duration{tag.m_streamDetails.GetVideoDuration()}; duration > 0)
-        tag.SetDuration(duration);
-    }
-    if (loaded->HasContentGeometry())
-      tag.m_contentGeometry = loaded->m_contentGeometry;
-    MergeListDetails(tag, *loaded);
-    pItem->SetInvalid();
+    ApplyLoadedDetails(*pItem, *loaded);
     loaded = nullptr;
   }
 
@@ -566,6 +567,19 @@ bool CVideoThumbLoader::LoadItemLookup(CFileItem* pItem)
   if (pItem->IsShareOrDrive() || pItem->IsParentFolder() ||
       pItem->GetPath() == ITEM::PLACEHOLDER::ADD_SOURCE)
     return false;
+
+  // What a batch loaded since the quick pass, else what a library item lacks asked of its
+  // backend alone
+  if (pItem->HasVideoInfoTag() && LIBRARIES::CLibraryManager::IsLibraryItem(*pItem))
+  {
+    std::unique_ptr<CVideoInfoTag> loaded;
+    if (auto prefetched{m_prefetched.extract(pItem)}; !prefetched.empty())
+      loaded = std::move(prefetched.mapped());
+    else
+      loaded = LoadLackingDetails(*pItem);
+    if (loaded)
+      ApplyLoadedDetails(*pItem, *loaded);
+  }
 
   if (pItem->HasVideoInfoTag() && HasOnlyLibraryArt(*pItem->GetVideoInfoTag()))
     return false; // Nothing to do here
