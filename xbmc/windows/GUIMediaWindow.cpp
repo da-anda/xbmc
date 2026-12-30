@@ -447,12 +447,8 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
         {
           const bool replaceLabels = !(flag & GUI_MSG_FLAG_KEEP_CURRENT_LABELS);
           // What changed of the item, as a library change names it; empty for anything
-          std::set<KODI::MEDIA::Capability> changed;
-          for (size_t i = 0; i < message.GetNumStringParams(); ++i)
-          {
-            if (const auto capability{KODI::MEDIA::CapabilityFromName(message.GetStringParam(i))})
-              changed.insert(*capability);
-          }
+          const std::set<KODI::MEDIA::Capability> changed{
+              CGUILibraryAnnouncementHandler::ChangedAspectsOf(message)};
           if (m_vecItems->UpdateItem(newItem.get(), replaceLabels, changed) ==
               CFileItem::InfoUpdate::FULL)
           {

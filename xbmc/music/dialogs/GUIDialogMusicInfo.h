@@ -10,11 +10,13 @@
 
 #include "MediaSource.h"
 #include "guilib/GUIDialog.h"
+#include "media/ItemCapabilities.h"
 #include "music/Album.h"
 #include "music/Artist.h"
 #include "threads/Event.h"
 
 #include <memory>
+#include <set>
 #include <vector>
 
 class CFileItem;
@@ -68,6 +70,10 @@ protected:
   //! The selected entry of the list if it is a library item, such as an album of the discography
   std::shared_ptr<CFileItem> SelectedLibraryItem();
   void OnSetUserrating() const;
+  //! Stores the album's user rating if the user changed it
+  void SaveUserrating();
+  //! Shows what a report of its library changed of the item shown, or the item that replaces it
+  void OnLibraryChange(const CFileItem& item, const std::set<KODI::MEDIA::Capability>& changed);
   void SetUserrating(int userrating) const;
   void OnPlayItem(const std::shared_ptr<CFileItem>& item);
 

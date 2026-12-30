@@ -146,6 +146,36 @@ std::optional<KODI::MEDIA::ItemReference> CGUILibraryAnnouncementHandler::Replac
                                     message.GetStringParam(2)};
 }
 
+std::shared_ptr<CFileItem> CGUILibraryAnnouncementHandler::LibraryChangeOf(
+    const CGUIMessage& message, const CFileItem& shown)
+{
+  if (message.GetMessage() != GUI_MSG_NOTIFY_ALL || !message.GetItem())
+    return nullptr;
+  const std::optional<KODI::MEDIA::ItemReference> reference{KODI::MEDIA::ReferenceOf(shown)};
+  if (!reference)
+    return nullptr;
+  auto item{std::static_pointer_cast<CFileItem>(message.GetItem())};
+  if (message.GetParam1() == GUI_MSG_UPDATE_ITEM && KODI::MEDIA::ReferenceOf(*item) == reference)
+    return item;
+  if (ReplacedItemOf(message) == reference)
+    return item;
+  return nullptr;
+}
+
+std::set<KODI::MEDIA::Capability> CGUILibraryAnnouncementHandler::ChangedAspectsOf(
+    const CGUIMessage& message)
+{
+  std::set<KODI::MEDIA::Capability> changed;
+  if (message.GetParam1() != GUI_MSG_UPDATE_ITEM)
+    return changed;
+  for (size_t i = 0; i < message.GetNumStringParams(); ++i)
+  {
+    if (const auto capability{KODI::MEDIA::CapabilityFromName(message.GetStringParam(i))})
+      changed.insert(*capability);
+  }
+  return changed;
+}
+
 void CGUILibraryAnnouncementHandler::UpdateItem(const std::shared_ptr<CFileItem>& item, int flags)
 {
   if (!item || KODI::LIBRARIES::CLibraryManager::IsLibraryItem(*item))

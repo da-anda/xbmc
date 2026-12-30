@@ -9,10 +9,12 @@
 #pragma once
 
 #include "interfaces/IAnnouncer.h"
+#include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 
 #include <memory>
 #include <optional>
+#include <set>
 
 class CFileItem;
 class CGUIMessage;
@@ -40,4 +42,15 @@ public:
 
   //! \brief The item a GUI_MSG_ITEM_REPLACED names as the one its item replaces.
   static std::optional<KODI::MEDIA::ItemReference> ReplacedItemOf(const CGUIMessage& message);
+
+  /*!
+   * \brief The item a library change gives for a library item a dialog shows: the item a
+   * GUI_MSG_UPDATE_ITEM carries for it, or the one a GUI_MSG_ITEM_REPLACED carries in its place;
+   * nullptr for any other message.
+   */
+  static std::shared_ptr<CFileItem> LibraryChangeOf(const CGUIMessage& message,
+                                                    const CFileItem& shown);
+
+  //! \brief What a GUI_MSG_UPDATE_ITEM names as changed of its item; empty for anything.
+  static std::set<KODI::MEDIA::Capability> ChangedAspectsOf(const CGUIMessage& message);
 };

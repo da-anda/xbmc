@@ -9,8 +9,10 @@
 #pragma once
 
 #include "guilib/GUIDialog.h"
+#include "media/ItemCapabilities.h"
 
 #include <memory>
+#include <set>
 #include <vector>
 
 class CFileItem;
@@ -95,6 +97,8 @@ protected:
   bool OnManageVideoVersions();
   //! Allows a refresh of the item shown, unless it is a version of a movie
   void UpdateRefreshButton();
+  //! Shows what a report of its library changed of the item shown, or the item that replaces it
+  void OnLibraryChange(const CFileItem& item, const std::set<KODI::MEDIA::Capability>& changed);
   bool OnManageVideoExtras();
   void Play(bool resume = false);
   void OnGetArt();

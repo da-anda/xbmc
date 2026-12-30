@@ -31,6 +31,7 @@
 #include "guilib/GUIKeyboardFactory.h"
 #include "guilib/GUIWindow.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "imagefiles/ImageFileURL.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
@@ -152,10 +153,10 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
       int iControl = message.GetSenderId();
       if (iControl == CONTROL_BTN_REFRESH)
       {
+        // The dialog shows the refreshed item once its library reports it
         if (LIBRARIES::CLibraryManager::IsBackendItem(*m_movieItem))
         {
-          if (LIBRARIES::RefreshItemWaiting(*m_movieItem))
-            Close();
+          LIBRARIES::RefreshItemWaiting(*m_movieItem);
           return true;
         }
         if (m_movieItem->GetVideoInfoTag()->GetMediaType() == MEDIA::TYPE::TV_SHOW)
@@ -272,6 +273,15 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
     break;
   case GUI_MSG_NOTIFY_ALL:
     {
+      if (IsActive())
+      {
+        if (const std::shared_ptr<CFileItem> changed{
+                CGUILibraryAnnouncementHandler::LibraryChangeOf(message, *m_movieItem)})
+        {
+          OnLibraryChange(*changed, CGUILibraryAnnouncementHandler::ChangedAspectsOf(message));
+          return true;
+        }
+      }
       if (IsActive() && message.GetParam1() == GUI_MSG_UPDATE_ITEM && message.GetItem())
       {
         CFileItemPtr item = std::static_pointer_cast<CFileItem>(message.GetItem());
@@ -287,6 +297,26 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
   }
 
   return CGUIDialog::OnMessage(message);
+}
+
+void CGUIDialogVideoInfo::OnLibraryChange(const CFileItem& item,
+                                          const std::set<MEDIA::Capability>& changed)
+{
+  SaveUserrating();
+  // What alone changed, such as the progress, is in the report; anything else is asked again with
+  // the details the dialog shows
+  if (!changed.empty() &&
+      m_movieItem->UpdateInfo(item, true, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES,
+                              changed) == CFileItem::InfoUpdate::PARTIAL)
+    m_startUserrating = m_movieItem->GetVideoInfoTag()->m_iUserRating;
+  else
+    SetMovie(&item);
+  UpdateRefreshButton();
+  Update();
+  // A skin can take values of the item when the dialog loads, such as its fanart for the
+  // background. It takes them again when the dialog shows the item anew, as after a refresh.
+  if (changed.empty())
+    RunLoadActions();
 }
 
 void CGUIDialogVideoInfo::UpdateRefreshButton()
@@ -380,7 +410,7 @@ void LoadLibraryDetails(CFileItem& item)
     {
       using enum LIBRARIES::Detail;
       m_item = CServiceBroker::GetLibraryManager().GetItem(
-          m_reference, {PEOPLE, RATINGS, TAGS, EXTERNAL_IDS, STREAM_DETAILS});
+          m_reference, {ART, PEOPLE, RATINGS, TAGS, EXTERNAL_IDS, STREAM_DETAILS});
     }
 
     const MEDIA::ItemReference m_reference;
@@ -397,7 +427,7 @@ void LoadLibraryDetails(CFileItem& item)
   const std::string path{item.GetPath()};
   const bool folder{item.IsFolder()};
   const CGUIListItem::PropertyMap properties{item.GetProperties()};
-  // An answer without art, as the local databases give, keeps the art the item was listed with
+  // An answer without art, from a backend that gives none, keeps the art the item was listed with
   const KODI::ART::Artwork art{item.GetArt()};
   item = CFileItem{*getItem.m_item, path};
   item.SetFolder(folder);
@@ -406,11 +436,8 @@ void LoadLibraryDetails(CFileItem& item)
     if (!item.HasProperty(name))
       item.SetProperty(name, value);
   }
-  for (const auto& [type, url] : art)
-  {
-    if (!item.HasArt(type))
-      item.SetArt(type, url);
-  }
+  if (item.GetArt().empty())
+    item.SetArt(art);
 }
 } // namespace
 

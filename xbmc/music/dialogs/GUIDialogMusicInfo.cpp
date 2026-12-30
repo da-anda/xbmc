@@ -21,6 +21,7 @@
 #include "filesystem/MusicDatabaseDirectory/QueryParams.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "jobs/JobManager.h"
@@ -380,13 +381,7 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
   case GUI_MSG_WINDOW_DEINIT:
     {
       m_artTypeList->Clear();
-      // For albums update user rating if it has changed
-      if (!m_bArtistInfo && m_startUserrating != m_item->GetMusicInfoTag()->GetUserrating())
-      {
-        KODI::LIBRARIES::ItemChanges changes;
-        changes.userRating = m_item->GetMusicInfoTag()->GetUserrating();
-        KODI::LIBRARIES::UpdateItemWaiting(*m_item, changes);
-      }
+      SaveUserrating();
 
       CGUIMessage msg(GUI_MSG_LABEL_RESET, GetID(), CONTROL_LIST);
       OnMessage(msg);
@@ -449,6 +444,19 @@ bool CGUIDialogMusicInfo::OnMessage(CGUIMessage& message)
         // An artist plays the album selected in its discography, if there is one in a library
         std::shared_ptr<CFileItem> played{m_bArtistInfo ? SelectedLibraryItem() : nullptr};
         OnPlayItem(played ? played : std::make_shared<CFileItem>(*m_item));
+        return true;
+      }
+    }
+    break;
+
+    case GUI_MSG_NOTIFY_ALL:
+    {
+      if (!IsActive())
+        break;
+      if (const std::shared_ptr<CFileItem> changed{
+              CGUILibraryAnnouncementHandler::LibraryChangeOf(message, *m_item)})
+      {
+        OnLibraryChange(*changed, CGUILibraryAnnouncementHandler::ChangedAspectsOf(message));
         return true;
       }
     }
@@ -612,10 +620,10 @@ void CGUIDialogMusicInfo::RefreshInfo()
   if (!MEDIA::Can(*m_item, MEDIA::Capability::REFRESH))
     return;
 
+  // The dialog shows the refreshed item once its library reports it
   if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
   {
-    if (KODI::LIBRARIES::RefreshItemWaiting(*m_item))
-      Close();
+    KODI::LIBRARIES::RefreshItemWaiting(*m_item);
     return;
   }
 
@@ -678,6 +686,40 @@ void CGUIDialogMusicInfo::RefreshInfo()
 
   if (dlgProgress)
     dlgProgress->Close();
+}
+
+void CGUIDialogMusicInfo::SaveUserrating()
+{
+  // An album's user rating is stored when it changed
+  if (m_bArtistInfo || m_startUserrating == m_item->GetMusicInfoTag()->GetUserrating())
+    return;
+  KODI::LIBRARIES::ItemChanges changes;
+  changes.userRating = m_item->GetMusicInfoTag()->GetUserrating();
+  if (KODI::LIBRARIES::UpdateItemWaiting(*m_item, changes))
+    m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
+}
+
+void CGUIDialogMusicInfo::OnLibraryChange(const CFileItem& item,
+                                          const std::set<MEDIA::Capability>& changed)
+{
+  SaveUserrating();
+  // What alone changed, such as the user rating, is in the report; anything else is asked again,
+  // with the item's songs or albums
+  if (!changed.empty() &&
+      m_item->UpdateInfo(item, true, MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES, changed) ==
+          CFileItem::InfoUpdate::PARTIAL)
+    m_startUserrating = m_item->GetMusicInfoTag()->GetUserrating();
+  else
+  {
+    CFileItem shown{item};
+    if (!SetItem(&shown))
+      return;
+  }
+  Update();
+  // A skin can take values of the item when the dialog loads, such as its fanart for the
+  // background. It takes them again when the dialog shows the item anew, as after a refresh.
+  if (changed.empty())
+    RunLoadActions();
 }
 
 void CGUIDialogMusicInfo::SetUserrating(int userrating) const
