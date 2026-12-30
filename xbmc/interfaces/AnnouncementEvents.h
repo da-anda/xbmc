@@ -425,6 +425,8 @@ struct Update
   std::set<KODI::MEDIA::Capability> changed{};
   //! Of a library backend's change: the item this one replaces, which had another identity
   std::optional<KODI::MEDIA::ItemReference> replaces{};
+  //! The item added again by a refresh, whose outcome the refresh announces (Replace)
+  bool refresh{false};
 };
 
 struct Remove
@@ -434,6 +436,24 @@ struct Remove
   KODI::MEDIA::TYPE type{KODI::MEDIA::TYPE::NONE};
   int id{-1};
   bool transaction{false};
+  //! The item removed by a refresh to be added again, whose outcome the refresh announces (Replace)
+  bool refresh{false};
+};
+
+/*!
+ * \brief The outcome of a refresh of a local library item, which removes the item and adds it
+ * again under a new id: the item it is now, or none if the refresh removed it. Only for the local
+ * library backend; JSON-RPC and Python clients see the removal and the addition instead.
+ */
+struct Replace
+{
+  static constexpr const char* MESSAGE = ANNOUNCEMENT::MESSAGE::ON_REPLACE;
+
+  KODI::MEDIA::TYPE type{KODI::MEDIA::TYPE::NONE};
+  //! The id the item had
+  int id{-1};
+  //! The id the item has now; none if it is gone
+  std::optional<int> newId{};
 };
 
 struct Export
@@ -462,6 +482,7 @@ struct LibraryEvent : std::variant<EVENT::LIBRARY::ScanStarted,
                                    EVENT::LIBRARY::CleanFinished,
                                    EVENT::LIBRARY::Update,
                                    EVENT::LIBRARY::Remove,
+                                   EVENT::LIBRARY::Replace,
                                    EVENT::LIBRARY::Export,
                                    EVENT::LIBRARY::Refresh>
 {

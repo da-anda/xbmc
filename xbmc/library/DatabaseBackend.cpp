@@ -310,8 +310,9 @@ void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
 
   if (const auto* update = std::get_if<LIBRARY::Update>(&event))
   {
-    // Files and plugin items of no library are announced without an id
-    if (update->id <= 0)
+    // Files and plugin items of no library are announced without an id; an item a refresh added
+    // again is reported with the refresh's outcome
+    if (update->id <= 0 || update->refresh)
       return;
     // An item given with it may be a version or an extra, which its own reference names
     std::optional<MEDIA::ItemReference> reference{update->item ? ReferenceOf(*update->item)
@@ -327,7 +328,19 @@ void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
       changes->ItemsChanged(m_id, {*reference}, AspectsOf(*update));
   }
   else if (const auto* remove = std::get_if<LIBRARY::Remove>(&event))
-    changes->ItemsRemoved(m_id, {{m_id, remove->type, std::to_string(remove->id)}});
+  {
+    if (!remove->refresh)
+      changes->ItemsRemoved(m_id, {{m_id, remove->type, std::to_string(remove->id)}});
+  }
+  else if (const auto* replace = std::get_if<LIBRARY::Replace>(&event))
+  {
+    // A refresh removes the item and adds it again under a new id
+    const MEDIA::ItemReference old{m_id, replace->type, std::to_string(replace->id)};
+    if (replace->newId)
+      changes->ItemsReplaced(m_id, {{old, {m_id, replace->type, std::to_string(*replace->newId)}}});
+    else
+      changes->ItemsRemoved(m_id, {old});
+  }
 }
 
 namespace
@@ -718,6 +731,20 @@ bool CDatabaseBackend::GetArtChoices(const MEDIA::ItemReference& reference,
     choice->SetArt(ART::TYPE::ICON, ART::DEFAULT::FOLDER);
     choices.Add(choice);
   }
+  return true;
+}
+
+bool CDatabaseBackend::RefreshItem(const MEDIA::ItemReference& reference)
+{
+  CVideoLibraryQueue& queue{CVideoLibraryQueue::GetInstance()};
+  if (m_database != Database::VIDEO || !Keeps(reference.type) || queue.IsRunning())
+    return false;
+  const std::shared_ptr<CFileItem> item{GetItem(reference, {Detail::EXTERNAL_IDS})};
+  if (!item)
+    return false;
+  // A refresh that fails tells the user itself, and its outcome ends the write either way
+  bool removed{false};
+  queue.RefreshItemModal(item, true, true, removed, true);
   return true;
 }
 

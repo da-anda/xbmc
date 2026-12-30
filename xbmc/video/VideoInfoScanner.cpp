@@ -2955,7 +2955,8 @@ CVideoInfoScanner::~CVideoInfoScanner()
               .id = movieDetails.m_iDbId,
               .item = std::shared_ptr<const CFileItem>(pItem, [](const CFileItem*) {}),
               .transaction = m_bRunning,
-              .added = true}});
+              .added = true,
+              .refresh = movieDetails.GetMediaType() == m_refreshOf}});
     }
     return lResult;
   }

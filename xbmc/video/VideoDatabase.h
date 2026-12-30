@@ -179,6 +179,12 @@ public:
   //! from an NFO file or an earlier record of the item, which change nothing a listener knew.
   void SetAnnounceFileChanges(bool announce) { m_announceFileChanges = announce; }
 
+  /*!
+   * \brief Marks the removals of items of a type as part of a refresh, which announces its outcome
+   * itself (ANNOUNCEMENT::EVENT::LIBRARY::Replace); NONE for none.
+   */
+  void SetRefreshOf(KODI::MEDIA::TYPE type) { m_refreshOf = type; }
+
   int AddNewEpisode(int idShow, CVideoInfoTag& details);
 
   // editing functions
@@ -1801,6 +1807,8 @@ private:
   CDateTime WritePlayCount(const CFileItem& item, int count, const CDateTime& date);
 
   bool m_announceFileChanges{true};
+  //! The type of the items SetRefreshOf() names
+  KODI::MEDIA::TYPE m_refreshOf{KODI::MEDIA::TYPE::NONE};
 
   /*! \brief Helper to get a database id given a query.
    Returns an integer, -1 if not found, and greater than 0 if found.
@@ -1879,7 +1887,10 @@ private:
   std::vector<int> CleanMediaType(KODI::MEDIA::TYPE mediaType, const std::string &cleanableFileIDs,
                                   std::map<int, bool> &pathsDeleteDecisions, std::string &deletedFileIDs, bool silent);
 
-  static void AnnounceRemove(KODI::MEDIA::TYPE content, int id, bool scanning = false);
+  static void AnnounceRemove(KODI::MEDIA::TYPE content,
+                             int id,
+                             bool scanning = false,
+                             bool refresh = false);
 
   static CDateTime GetDateAdded(const std::string& filename, CDateTime dateAdded = CDateTime());
 

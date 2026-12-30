@@ -151,6 +151,11 @@ typedef struct SScanSettings
      */
     void RefreshInPlace(int dbId) { m_movieInPlace = dbId; }
 
+    /*! \brief Marks the additions of items of a type as part of a refresh, which announces its
+     outcome itself (ANNOUNCEMENT::EVENT::LIBRARY::Replace).
+     */
+    void SetRefreshOf(KODI::MEDIA::TYPE type) { m_refreshOf = type; }
+
     /*! \brief Look the videos up with these scrapers, as CVideoDatabase::GetScraperForPath()
      cached them, so that the details already read with them are read from their cache.
      */
@@ -439,6 +444,9 @@ typedef struct SScanSettings
 
     //! The movie given to RefreshInPlace()
     int m_movieInPlace{-1};
+
+    //! The type of the items SetRefreshOf() names
+    KODI::MEDIA::TYPE m_refreshOf{KODI::MEDIA::TYPE::NONE};
 
     //! The ids RetrieveVideoInfo() looks movies and tv shows up by, where it would otherwise search
     ADDON::CScraper::UniqueIDs m_uniqueIDs;

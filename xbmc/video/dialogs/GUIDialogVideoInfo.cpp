@@ -154,7 +154,7 @@ bool CGUIDialogVideoInfo::OnMessage(CGUIMessage& message)
       if (iControl == CONTROL_BTN_REFRESH)
       {
         // The dialog shows the refreshed item once its library reports it
-        if (LIBRARIES::CLibraryManager::IsBackendItem(*m_movieItem))
+        if (LIBRARIES::CLibraryManager::IsLibraryItem(*m_movieItem))
         {
           LIBRARIES::RefreshItemWaiting(*m_movieItem);
           return true;

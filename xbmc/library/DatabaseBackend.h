@@ -78,6 +78,11 @@ public:
                      const std::string& folder,
                      CFileItemList& choices) override;
   //! \brief Removes one of its videos from the video library; its files stay.
+  /*!
+   * \brief Refreshes a local video with the refresh of the video library, which asks the user its
+   * own questions and announces its outcome: the video removed and added again under a new id.
+   */
+  bool RefreshItem(const MEDIA::ItemReference& reference) override;
   bool RemoveItem(const MEDIA::ItemReference& reference) override;
 
   bool List(const ListRequest& request, CFileItemList& items) override;

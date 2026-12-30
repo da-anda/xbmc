@@ -44,6 +44,7 @@ inline constexpr char ON_QUIT[] = "OnQuit";
 inline constexpr char ON_REFRESH[] = "OnRefresh";
 inline constexpr char ON_REMOVE[] = "OnRemove";
 inline constexpr char ON_REMOVED[] = "OnRemoved";
+inline constexpr char ON_REPLACE[] = "OnReplace";
 inline constexpr char ON_RESTART[] = "OnRestart";
 inline constexpr char ON_RESUME[] = "OnResume";
 inline constexpr char ON_RESUME_POINT_CHANGED[] = "OnResumePointChanged";

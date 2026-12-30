@@ -512,6 +512,13 @@ std::vector<Notification> NotificationsOf(const Announcement& announcement)
       return notifications;
     }
   }
+  // Clients see the removal and the addition of a refresh instead
+  else if (const auto* video = std::get_if<VideoLibraryEvent>(&announcement);
+           video && std::holds_alternative<EVENT::LIBRARY::Replace>(*video))
+    return notifications;
+  else if (const auto* audio = std::get_if<AudioLibraryEvent>(&announcement);
+           audio && std::holds_alternative<EVENT::LIBRARY::Replace>(*audio))
+    return notifications;
 
   const std::optional<CVariant> data =
       std::visit([](const auto& event) -> std::optional<CVariant> { return DataOfEvent(event); },

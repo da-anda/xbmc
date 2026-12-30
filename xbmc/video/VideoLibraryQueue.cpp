@@ -182,7 +182,8 @@ void CVideoLibraryQueue::RefreshItem(std::shared_ptr<CFileItem> item,
 bool CVideoLibraryQueue::RefreshItemModal(std::shared_ptr<CFileItem> item,
                                           bool forceRefresh,
                                           bool refreshAll,
-                                          bool& removed)
+                                          bool& removed,
+                                          bool askRefreshAll /* = false */)
 {
   removed = false;
   // we can't perform a modal item refresh if other jobs are running
@@ -190,7 +191,8 @@ bool CVideoLibraryQueue::RefreshItemModal(std::shared_ptr<CFileItem> item,
     return false;
 
   m_modal = true;
-  CVideoLibraryRefreshingJob refreshingJob(std::move(item), forceRefresh, refreshAll);
+  CVideoLibraryRefreshingJob refreshingJob(std::move(item), forceRefresh, refreshAll, false, "",
+                                           askRefreshAll);
 
   bool result = refreshingJob.DoModal();
   m_modal = false;

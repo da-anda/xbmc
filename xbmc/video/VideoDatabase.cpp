@@ -5210,7 +5210,7 @@ bool CVideoDatabase::DeleteMovie(int idMovie,
     }
 
     //! @todo move this below CommitTransaction() once UPnP doesn't rely on this anymore
-    AnnounceRemove(MEDIA::TYPE::MOVIE, idMovie);
+    AnnounceRemove(MEDIA::TYPE::MOVIE, idMovie, false, m_refreshOf == MEDIA::TYPE::MOVIE);
 
     if (!inTransaction)
       CommitTransaction();
@@ -5279,7 +5279,7 @@ void CVideoDatabase::DeleteTvShow(int idTvShow, bool bKeepId /* = false */)
 
     //! @todo move this below CommitTransaction() once UPnP doesn't rely on this anymore
     if (!bKeepId)
-      AnnounceRemove(MEDIA::TYPE::TV_SHOW, idTvShow);
+      AnnounceRemove(MEDIA::TYPE::TV_SHOW, idTvShow, false, m_refreshOf == MEDIA::TYPE::TV_SHOW);
 
     CommitTransaction();
 
@@ -5340,7 +5340,7 @@ void CVideoDatabase::DeleteEpisode(int idEpisode,
 
     //! @todo move this below CommitTransaction() once UPnP doesn't rely on this anymore
     if (!bKeepId)
-      AnnounceRemove(MEDIA::TYPE::EPISODE, idEpisode);
+      AnnounceRemove(MEDIA::TYPE::EPISODE, idEpisode, false, m_refreshOf == MEDIA::TYPE::EPISODE);
 
     int idFile = GetDbId(PrepareSQL("SELECT idFile FROM episode WHERE idEpisode=%i", idEpisode));
     DeleteStreamDetails(idFile);
@@ -5406,7 +5406,8 @@ void CVideoDatabase::DeleteMusicVideo(int idMVideo, bool bKeepId /* = false */)
 
     //! @todo move this below CommitTransaction() once UPnP doesn't rely on this anymore
     if (!bKeepId)
-      AnnounceRemove(MEDIA::TYPE::MUSIC_VIDEO, idMVideo);
+      AnnounceRemove(MEDIA::TYPE::MUSIC_VIDEO, idMVideo, false,
+                     m_refreshOf == MEDIA::TYPE::MUSIC_VIDEO);
 
     if (!inTransaction)
       CommitTransaction();
@@ -14139,10 +14140,14 @@ std::string CVideoDatabase::GetSafeFile(const std::string &dir, const std::strin
   return URIUtils::AddFileToFolder(dir, CUtil::MakeLegalFileName(std::move(safeThumb)));
 }
 
-void CVideoDatabase::AnnounceRemove(MEDIA::TYPE content, int id, bool scanning /* = false */)
+void CVideoDatabase::AnnounceRemove(MEDIA::TYPE content,
+                                    int id,
+                                    bool scanning /* = false */,
+                                    bool refresh /* = false */)
 {
   CServiceBroker::GetAnnouncementManager()->Announce(
-      ANNOUNCEMENT::VideoLibraryEvent{ANNOUNCEMENT::EVENT::LIBRARY::Remove{content, id, scanning}});
+      ANNOUNCEMENT::VideoLibraryEvent{ANNOUNCEMENT::EVENT::LIBRARY::Remove{
+          .type = content, .id = id, .transaction = scanning, .refresh = refresh}});
 }
 
 void CVideoDatabase::AnnounceUpdate(MEDIA::TYPE content, int id)

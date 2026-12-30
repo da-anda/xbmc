@@ -25,6 +25,8 @@
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIKeyboardFactory.h"
 #include "guilib/GUIWindowManager.h"
+#include "interfaces/AnnouncementEvents.h"
+#include "interfaces/AnnouncementManager.h"
 #include "media/MediaType.h"
 #include "messaging/helpers/DialogOKHelper.h"
 #include "playlists/PlayListFileItemClassify.h"
@@ -53,6 +55,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -165,11 +168,38 @@ bool IsPassedOver(const CFileItem& item)
 }
 } // unnamed namespace
 
+/*!
+ * Announces the outcome of a refresh of a library item once the refresh ends, however it ends: the
+ * item it added again in its place, none if it removed the item, or the item itself.
+ */
+class CVideoLibraryRefreshingJob::CRefreshOutcome
+{
+public:
+  CRefreshOutcome(KODI::MEDIA::TYPE type, int id) : m_type(type), m_id(id), m_newId(id) {}
+  CRefreshOutcome(const CRefreshOutcome&) = delete;
+  CRefreshOutcome& operator=(const CRefreshOutcome&) = delete;
+  ~CRefreshOutcome()
+  {
+    if (m_id > 0)
+      CServiceBroker::GetAnnouncementManager()->Announce(ANNOUNCEMENT::VideoLibraryEvent{
+          ANNOUNCEMENT::EVENT::LIBRARY::Replace{.type = m_type, .id = m_id, .newId = m_newId}});
+  }
+
+  void Removed() { m_newId.reset(); }
+  void AddedAs(int id) { m_newId = id; }
+
+private:
+  const KODI::MEDIA::TYPE m_type;
+  const int m_id;
+  std::optional<int> m_newId;
+};
+
 CVideoLibraryRefreshingJob::CVideoLibraryRefreshingJob(std::shared_ptr<CFileItem> item,
                                                        bool forceRefresh,
                                                        bool refreshAll,
                                                        bool ignoreNfo /* = false */,
-                                                       const std::string& searchTitle /* = "" */)
+                                                       const std::string& searchTitle /* = "" */,
+                                                       bool askRefreshAll /* = false */)
   : CVideoLibraryProgressJob(nullptr),
     m_item(std::move(item)),
     m_scanItem(GetScanItem(m_item)),
@@ -177,7 +207,8 @@ CVideoLibraryRefreshingJob::CVideoLibraryRefreshingJob(std::shared_ptr<CFileItem
     m_forceRefresh(forceRefresh),
     m_refreshAll(refreshAll),
     m_ignoreNfo(ignoreNfo),
-    m_searchTitle(searchTitle)
+    m_searchTitle(searchTitle),
+    m_askRefreshAll(askRefreshAll)
 { }
 
 CVideoLibraryRefreshingJob::~CVideoLibraryRefreshingJob() = default;
@@ -225,6 +256,29 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
     return false;
 
   UseDefaultVersion(db);
+
+  const KODI::MEDIA::TYPE refreshedType{m_item->HasVideoInfoTag()
+                                            ? m_item->GetVideoInfoTag()->GetMediaType()
+                                            : KODI::MEDIA::TYPE::NONE};
+  const int refreshedId{m_item->HasVideoInfoTag() ? m_item->GetVideoInfoTag()->m_iDbId : -1};
+  // Announced when the job ends, as a refresh can start over on another version of the movie
+  if (!m_outcome)
+    m_outcome = std::make_unique<CRefreshOutcome>(refreshedType, refreshedId);
+  // Only a library item has an outcome of its refresh to announce
+  const KODI::MEDIA::TYPE markedType{refreshedId > 0 ? refreshedType : KODI::MEDIA::TYPE::NONE};
+
+  if (m_askRefreshAll && refreshedType == KODI::MEDIA::TYPE::TV_SHOW)
+  {
+    m_askRefreshAll = false;
+    bool canceled{false};
+    m_refreshAll =
+        CGUIDialogYesNo::ShowAndGetInput(CVariant{20377}, CVariant{20378}, canceled, CVariant{""},
+                                         CVariant{""}, CGUIDialogYesNo::NO_TIMEOUT);
+    if (canceled)
+      return false;
+    if (m_refreshAll)
+      db.SetPathHash(m_item->GetVideoInfoTag()->m_strPath, "");
+  }
 
   CLog::Log(LOGDEBUG,
             "CVideoLibraryRefreshingJob: refreshing '{}' (ignore nfo: {}, refresh all: {})",
@@ -870,7 +924,9 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
     // and the next scan doesn't look at them again. They are cleared should adding it again fail.
     std::string mediaPath;
 
-    // remove any existing data for the item we're going to refresh
+    // remove any existing data for the item we're going to refresh; the removal and the addition
+    // of the item are announced as the outcome of the refresh
+    db.SetRefreshOf(markedType);
     bool removed{false};
     if (origDbId > 0 && !inPlace)
     {
@@ -956,9 +1012,13 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
       }
     }
 
+    if (removed)
+      m_outcome->Removed();
+
     // finally download the information for the item. A movie's extras are added once its old
     // versions and extras are its own again, so that those already there are seen.
     VIDEO::CVideoInfoScanner scanner;
+    scanner.SetRefreshOf(markedType);
     if (isUrlFound)
       scanner.PreferUrl();
     scanner.DeferMovieExtras();
@@ -1165,6 +1225,9 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
     // as the movie's folders are not listed, its discs and extras folders are looked at here
     if (scraper->Content() == ADDON::ContentType::MOVIES && m_item->GetVideoInfoTag()->m_iDbId > 0)
       scanner.AddMovieExtras(m_item->GetVideoInfoTag()->m_iDbId, scanSettings.parent_name);
+
+    if (m_item->GetVideoInfoTag()->m_iDbId > 0)
+      m_outcome->AddedAs(m_item->GetVideoInfoTag()->m_iDbId);
 
     // we're finally done
     MarkFinished();

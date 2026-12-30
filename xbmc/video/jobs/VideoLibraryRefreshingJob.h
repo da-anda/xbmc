@@ -29,12 +29,15 @@ public:
    \param[in] refreshAll Whether to refresh all sub-items (in case of a tvshow)
    \param[in] ignoreNfo Whether or not to ignore local NFO files
    \param[in] searchTitle Title to use for the search (instead of determining it from the item's filename/path)
+   \param[in] askRefreshAll Whether to ask the user, in place of refreshAll, whether to refresh
+   the episodes of a tvshow too
   */
   CVideoLibraryRefreshingJob(std::shared_ptr<CFileItem> item,
                              bool forceRefresh,
                              bool refreshAll,
                              bool ignoreNfo = false,
-                             const std::string& searchTitle = "");
+                             const std::string& searchTitle = "",
+                             bool askRefreshAll = false);
 
   ~CVideoLibraryRefreshingJob() override;
 
@@ -58,6 +61,8 @@ private:
    */
   bool UseDefaultVersion(CVideoDatabase& db);
 
+  class CRefreshOutcome;
+
   std::shared_ptr<CFileItem> m_item;
   //! The item looked up and scanned, which receives the results in m_item
   std::shared_ptr<CFileItem> m_scanItem;
@@ -67,5 +72,7 @@ private:
   bool m_refreshAll;
   bool m_ignoreNfo;
   std::string m_searchTitle;
+  bool m_askRefreshAll;
   bool m_removedItem{false};
+  std::unique_ptr<CRefreshOutcome> m_outcome;
 };

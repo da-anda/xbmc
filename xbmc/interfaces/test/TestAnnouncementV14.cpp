@@ -242,6 +242,16 @@ TEST(TestAnnouncementV14, LibraryScansAndCleans)
   Expect(VideoLibraryEvent{Refresh{}}, "OnRefresh", "null");
 }
 
+TEST(TestAnnouncementV14, ARefreshIsAnnouncedAsItsRemovalAndAddition)
+{
+  using namespace EVENT::LIBRARY;
+  Expect(VideoLibraryEvent{Remove{.type = KODI::MEDIA::TYPE::MOVIE, .id = 7, .refresh = true}},
+         "OnRemove", R"({"id":7,"type":"movie"})");
+  EXPECT_TRUE(V14::NotificationsOf(
+                  VideoLibraryEvent{Replace{.type = KODI::MEDIA::TYPE::MOVIE, .id = 7, .newId = 8}})
+                  .empty());
+}
+
 TEST(TestAnnouncementV14, LibraryUpdate)
 {
   using namespace EVENT::LIBRARY;

@@ -1305,6 +1305,41 @@ TEST_F(TestDatabaseBackendReports, AScanIsReportedOnceWhenItEnds)
   EXPECT_TRUE(refresh->affected.empty()) << "everything of the backend";
 }
 
+TEST_F(TestDatabaseBackendReports, ARefreshIsReportedAsTheItemItAddedInPlaceOfTheOld)
+{
+  const int idMovie{m_library.AddMovie("Movie one")};
+  ASSERT_GT(idMovie, 0);
+  m_backend->Report(LIBRARY::Remove{.type = MOVIE, .id = idMovie - 1, .refresh = true});
+  m_backend->Report(LIBRARY::Update{.type = MOVIE, .id = idMovie, .added = true, .refresh = true});
+  m_backend->Report(LIBRARY::Replace{.type = MOVIE, .id = idMovie - 1, .newId = idMovie});
+
+  const auto events{Flushed()};
+  ASSERT_EQ(2u, events.size()) << "no refresh of the listings for the removal and the addition";
+  const auto* holding{std::get_if<LIBRARY::Refresh>(&events[1])};
+  ASSERT_NE(nullptr, holding);
+  EXPECT_EQ(std::vector<MEDIA::MediaType>{VIDEO_COLLECTION}, holding->affected)
+      << "only the sets showing it";
+  const auto* update{std::get_if<LIBRARY::Update>(&events[0])};
+  ASSERT_NE(nullptr, update);
+  ASSERT_NE(nullptr, update->item);
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", MOVIE, std::to_string(idMovie)}),
+            MEDIA::ReferenceOf(*update->item));
+  EXPECT_EQ((MEDIA::ItemReference{"database/video", MOVIE, std::to_string(idMovie - 1)}),
+            update->replaces);
+}
+
+TEST_F(TestDatabaseBackendReports, ARefreshThatRemovedTheItemIsReportedAsARemoval)
+{
+  m_backend->Report(LIBRARY::Remove{.type = MOVIE, .id = 5, .refresh = true});
+  m_backend->Report(LIBRARY::Replace{.type = MOVIE, .id = 5});
+
+  const auto events{Flushed()};
+  ASSERT_EQ(1u, events.size());
+  const auto* refresh{std::get_if<LIBRARY::Refresh>(&events[0])};
+  ASSERT_NE(nullptr, refresh);
+  EXPECT_FALSE(refresh->affected.empty());
+}
+
 TEST_F(TestDatabaseBackendReports, AFileOfNoLibraryIsntReported)
 {
   m_backend->Report(LIBRARY::Update{.type = MOVIE, .id = -1});

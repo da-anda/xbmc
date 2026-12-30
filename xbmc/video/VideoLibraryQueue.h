@@ -115,12 +115,15 @@ public:
    \param[in] refreshAll Whether to refresh all sub-items (in case of a tvshow)
    \param[out] removed Whether a refresh that failed had taken the item out of the library, or may
    have changed it there
+   \param[in] askRefreshAll Whether to ask the user, in place of refreshAll, whether to refresh the
+   episodes of a tvshow too
    \return True if the item has been successfully refreshed, false otherwise.
   */
   bool RefreshItemModal(std::shared_ptr<CFileItem> item,
                         bool forceRefresh,
                         bool refreshAll,
-                        bool& removed);
+                        bool& removed,
+                        bool askRefreshAll = false);
 
   /*!
    \brief Queue a watched status update job.
