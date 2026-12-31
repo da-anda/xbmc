@@ -29,6 +29,7 @@
 #include "video/VideoDatabase.h"
 #include "video/VideoUtils.h"
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -59,15 +60,17 @@ bool CVideoLibraryMarkWatchedJob::Work(CVideoDatabase &db)
                                    ->GetCurrentProfile()
                                    .canWriteDatabases()};
 
+  const auto& libraries{CServiceBroker::GetLibraryManager()};
   CFileItemList items;
   items.Add(std::make_shared<CFileItem>(*m_item));
 
-  if (m_item->IsFolder())
+  if (m_item->IsFolder() && !libraries.HandlesAsWhole(*m_item, KODI::MEDIA::Capability::PROGRESS))
     CUtil::GetRecursiveListing(m_item->GetPath(), items, "", XFILE::DIR_FLAG_NO_FILE_INFO);
 
-  const auto& libraries{CServiceBroker::GetLibraryManager()};
   bool notStored{false};
   m_reportsItsChanges = true;
+  // The holders marked as a whole, and the holders listed within them
+  std::vector<KODI::MEDIA::ItemReference> marked;
   std::vector<CFileItemPtr> markItems;
   for (int i = 0; i < items.Size(); i++)
   {
@@ -76,17 +79,35 @@ bool CVideoLibraryMarkWatchedJob::Work(CVideoDatabase &db)
     if (!KODI::VIDEO::UTILS::CanMarkWatched(*item, m_mark))
       continue;
 
-    if (item->HasVideoInfoTag() && m_mark == (item->GetVideoInfoTag()->GetPlayCount() > 0))
+    // A holder counts as watched once all it holds is, so it may still hold watched items
+    const bool asWhole{libraries.HandlesAsWhole(*item, KODI::MEDIA::Capability::PROGRESS)};
+    if (item->HasVideoInfoTag() && m_mark == (item->GetVideoInfoTag()->GetPlayCount() > 0) &&
+        (m_mark || !asWhole))
       continue;
 
     // A library item's backend marks it, with its resume point reset; a holder is marked through
-    // the items it holds
+    // the items it holds, by Kodi unless the backend handles it as a whole
     if (KODI::LIBRARIES::CLibraryManager::IsLibraryItem(*item))
     {
-      if (KODI::MEDIA::IsContainer(KODI::MEDIA::ReferenceOf(*item)->type) || notStored)
+      const KODI::MEDIA::ItemReference reference{*KODI::MEDIA::ReferenceOf(*item)};
+      if (std::ranges::any_of(KODI::MEDIA::HoldersOf(*item),
+                              [&marked](const KODI::MEDIA::ItemReference& holder)
+                              { return std::ranges::find(marked, holder) != marked.end(); }))
+      {
+        if (KODI::MEDIA::IsContainer(reference.type))
+          marked.push_back(reference);
+        continue;
+      }
+      if ((KODI::MEDIA::IsContainer(reference.type) && !asWhole) || notStored)
         continue;
       KODI::LIBRARIES::ItemChanges changes;
-      changes.playCount = m_mark ? item->GetVideoInfoTag()->GetPlayCount() + 1 : 0;
+      if (asWhole)
+      {
+        marked.push_back(reference);
+        changes.playCount = m_mark ? 1 : 0;
+      }
+      else
+        changes.playCount = m_mark ? item->GetVideoInfoTag()->GetPlayCount() + 1 : 0;
       if (m_mark)
         changes.lastPlayed = CDateTime::GetCurrentDateTime();
       changes.resume.emplace();

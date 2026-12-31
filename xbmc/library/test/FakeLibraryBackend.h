@@ -48,6 +48,11 @@ public:
     return capabilities.contains(capability);
   }
   bool Stores(MEDIA::Capability capability) const override { return stored.contains(capability); }
+  bool HandlesAsWhole(MEDIA::Capability capability, const MEDIA::MediaType& holder) const override
+  {
+    return capability == MEDIA::Capability::PROGRESS &&
+           std::ranges::find(holders, holder.Get()) != holders.end();
+  }
   bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override
   {
     updates.emplace_back(reference, changes);
@@ -177,6 +182,8 @@ public:
   //! What GetAccess() answers, and how often it was asked
   std::optional<Access> access;
   int accessAsked{0};
+  //! What HandlesAsWhole() answers for marking holders
+  std::vector<MEDIA::TYPE> holders;
   //! What UpdateItem() answers, and what it was asked to store
   bool storesChanges{true};
   std::vector<std::pair<MEDIA::ItemReference, ItemChanges>> updates;

@@ -211,6 +211,12 @@ public:
   bool UpdateItem(const CFileItem& item, const ItemChanges& changes) const;
 
   /*!
+   * \brief Whether an item is a holder whose backend applies a change of a capability to what it
+   * holds itself (ILibraryBackend::HandlesAsWhole()), so one update of the holder is enough.
+   */
+  bool HandlesAsWhole(const CFileItem& item, MEDIA::Capability capability) const;
+
+  /*!
    * \brief The art types the backend of an item keeps for it, for the user to choose images of.
    * Waits for the backend.
    */

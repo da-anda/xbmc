@@ -140,6 +140,16 @@ public:
   virtual bool Stores(MEDIA::Capability capability) const { return false; }
 
   /*!
+   * \brief Whether it applies a change of a capability to a holder of a type, such as marking a
+   * TV show watched, to what the holder holds itself. Kodi updates the held items of any other
+   * holder one by one.
+   */
+  virtual bool HandlesAsWhole(MEDIA::Capability capability, const MEDIA::MediaType& holder) const
+  {
+    return false;
+  }
+
+  /*!
    * \brief Stores a change to one of its items.
    * \return false if it doesn't store such changes, or storing failed
    */

@@ -976,6 +976,26 @@ TEST(TestLibraryManager, AWriteItDoesntAllowNeverReachesTheBackend)
   EXPECT_EQ(1u, backend->updates.size());
 }
 
+TEST(TestLibraryManager, AHolderIsHandledAsAWholeIfItsBackendDeclaresItsType)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->holders = {MEDIA::TYPE::TV_SHOW, MEDIA::TYPE::MOVIE};
+  manager.Register(backend);
+
+  EXPECT_TRUE(
+      manager.HandlesAsWhole(*Listed(MEDIA::TYPE::TV_SHOW, "s1"), MEDIA::Capability::PROGRESS));
+  EXPECT_FALSE(
+      manager.HandlesAsWhole(*Listed(MEDIA::TYPE::SEASON, "s1/1"), MEDIA::Capability::PROGRESS));
+  EXPECT_FALSE(
+      manager.HandlesAsWhole(*Listed(MEDIA::TYPE::TV_SHOW, "s1"), MEDIA::Capability::USER_RATING));
+  EXPECT_FALSE(
+      manager.HandlesAsWhole(*Listed(MEDIA::TYPE::MOVIE, "m1"), MEDIA::Capability::PROGRESS))
+      << "a movie holds nothing";
+  EXPECT_FALSE(
+      manager.HandlesAsWhole(CFileItem{"/tvshows/Show/", true}, MEDIA::Capability::PROGRESS));
+}
+
 TEST(TestLibraryManager, TheBackendRefreshesAndRemovesItsItems)
 {
   CLibraryManager manager;

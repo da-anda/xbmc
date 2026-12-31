@@ -738,6 +738,14 @@ bool CLibraryManager::UpdateItem(const CFileItem& item, const ItemChanges& chang
   return false;
 }
 
+bool CLibraryManager::HandlesAsWhole(const CFileItem& item, MEDIA::Capability capability) const
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  const auto backend{BackendOf(*this, reference)};
+  return backend && MEDIA::IsContainer(reference->type) &&
+         backend->HandlesAsWhole(capability, reference->type);
+}
+
 std::vector<std::string> CLibraryManager::GetArtTypes(const CFileItem& item) const
 {
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
