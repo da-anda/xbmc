@@ -137,6 +137,8 @@ TEST_F(TestLibraryChanges, WhatChangedDecidesWhichHoldersAreAffected)
   ASSERT_NE(nullptr, rated);
   EXPECT_EQ((std::vector<std::string>{"movie"}), NamesOf(rated->affected))
       << "a set shows nothing of its movies' ratings";
+  EXPECT_EQ(std::set<MEDIA::Capability>{MEDIA::Capability::USER_RATING}, rated->changed)
+      << "what changed, so a window keeps the labels its listing gave the item";
 
   m_announced.clear();
   m_changes.ItemsChanged(FAKE, {Movie("m1")}, {MEDIA::Capability::PROGRESS});

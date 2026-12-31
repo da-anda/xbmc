@@ -15,6 +15,7 @@
 #include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryChanges.h"
+#include "library/LibraryVariants.h"
 #include "library/ListingCache.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
@@ -447,6 +448,7 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
     ShowHoldersArt(*item);
     ShowMimeTypeOfSource(*item);
     ShowDateOfDetails(*item);
+    ShowVariantData(*item);
   }
   return item;
 }
@@ -481,6 +483,13 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
       ShowMimeTypeOfSource(*item);
       ShowDateOfDetails(*item);
     }
+  }
+  if (request.details.contains(Detail::VARIANTS))
+    ListVariantsInPlace(items);
+  if (!MEDIA::IsLocalLibrary(backend.GetId()))
+  {
+    for (const auto& item : items)
+      ShowVariantData(*item);
   }
   return true;
 }

@@ -53,9 +53,14 @@ void CGUILibraryAnnouncementHandler::OnLibraryBackendEvent(
   namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;
   if (const auto* update = std::get_if<LIBRARY::Update>(&event); update && update->item)
   {
+    auto item{std::make_shared<CFileItem>(*update->item)};
+    // A listing may label the item its own way, such as a variant by its edition; only a change of
+    // the title changes its labels
+    const bool keepLabels{!update->changed.empty() &&
+                          !update->changed.contains(KODI::MEDIA::Capability::EDIT_DETAILS)};
     // Windows find the item by its path, which is the same in every listing
-    CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0,
-                        std::make_shared<CFileItem>(*update->item));
+    CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM,
+                        keepLabels ? GUI_MSG_FLAG_KEEP_CURRENT_LABELS : 0, item);
     CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
   }
   else if (const auto* refresh = std::get_if<LIBRARY::Refresh>(&event);

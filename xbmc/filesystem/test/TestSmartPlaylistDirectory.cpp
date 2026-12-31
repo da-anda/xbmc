@@ -14,6 +14,7 @@
 #include "filesystem/LibraryDirectory.h"
 #include "filesystem/SmartPlaylistDirectory.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryNode.h"
 #include "library/MediaPath.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/LibraryItemReference.h"
@@ -389,6 +390,18 @@ TEST_F(TestSmartPlaylistDirectoryBackends, APlaylistListsFromEveryBackend)
   EXPECT_EQ(MEDIA::TYPE::MOVIE, m_remote->requests[0].of);
   EXPECT_EQ("media://backends/library.backend.fake/srv/items/movie/m1",
             Labelled(items, "Remote movie")->GetPath());
+}
+
+TEST_F(TestSmartPlaylistDirectoryBackends, AFlattenedPlaylistAsksForTheVariants)
+{
+  const auto settings{CServiceBroker::GetSettingsComponent()->GetSettings()};
+  settings->SetBool(CSettings::SETTING_VIDEOLIBRARY_FLATTENVERSIONS, true);
+  CFileItemList items;
+  const bool listed{XFILE::CSmartPlaylistDirectory::GetDirectory(Playlist("movies"), items)};
+  settings->SetBool(CSettings::SETTING_VIDEOLIBRARY_FLATTENVERSIONS, false);
+  ASSERT_TRUE(listed);
+  ASSERT_EQ(1u, m_remote->requests.size());
+  EXPECT_TRUE(m_remote->requests[0].details.contains(LIBRARIES::Detail::VARIANTS));
 }
 
 TEST_F(TestSmartPlaylistDirectoryBackends, ABackendOfAnotherSectionIsNotAsked)

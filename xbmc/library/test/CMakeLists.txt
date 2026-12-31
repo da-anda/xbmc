@@ -4,6 +4,7 @@ set(SOURCES TestAddonBackend.cpp
             TestLibraryChanges.cpp
             TestLibraryManager.cpp
             TestLibrarySortOptions.cpp
+            TestLibraryVariants.cpp
             TestListingCache.cpp
             TestMediaPath.cpp)
 

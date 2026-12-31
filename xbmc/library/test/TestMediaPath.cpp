@@ -175,6 +175,27 @@ TEST(TestMediaPath, TheNodesOfATypeWithinANodeAreListedRecursively)
   EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/tvshow/s1/episodes/"));
 }
 
+TEST(TestMediaPath, TheVariantsOfAnItemAreBelowIt)
+{
+  const MEDIA::ItemReference movie{"p/i", MOVIE, "m 1"};
+  EXPECT_EQ("media://backends/p/i/items/movie/m%201/variants/", CMediaPath::VariantsPath(movie));
+
+  const CMediaPath variants{Parsed("media://backends/p/i/items/movie/m%201/variants/")};
+  EXPECT_EQ(Level::ITEM, variants.GetLevel());
+  EXPECT_TRUE(variants.IsVariants());
+  EXPECT_EQ("m 1", variants.GetId());
+  const std::optional<ListRequest> request{variants.ToRequest()};
+  ASSERT_TRUE(request) << "the item, with its variants in its place";
+  EXPECT_EQ(Kind{MOVIE}, request->kind);
+  EXPECT_EQ(std::vector<std::string>{"m 1"}, request->ids);
+  EXPECT_EQ((std::set<Detail>{Detail::VARIANTS, Detail::STREAM_DETAILS}), request->details)
+      << "the variants with their streams";
+  EXPECT_FALSE(request->parent);
+
+  EXPECT_FALSE(CMediaPath::Parse("media://backends/p/i/items/movie/m1/variants/dc"))
+      << "a variant has an identity path of its own, not one below its item";
+}
+
 TEST(TestMediaPath, ValuePath)
 {
   const CMediaPath path{CMediaPath::OfBackend("p/i", "movies", "genres")};

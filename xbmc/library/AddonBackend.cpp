@@ -10,6 +10,7 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "utils/StringUtils.h"
@@ -152,6 +153,8 @@ bool CAddonBackend::Can(const CFileItem& item, MEDIA::Capability capability) con
     case MEDIA::Capability::EDIT_DETAILS:
     case MEDIA::Capability::DELETE:
       return Stores(capability) && IsManagedAsVideo(item) && Applies(item, capability);
+    case MEDIA::Capability::VERSIONS_LIST:
+      return HasVariants(item);
     default:
       return false;
   }

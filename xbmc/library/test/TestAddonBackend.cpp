@@ -14,6 +14,7 @@
 #include "addons/addoninfo/AddonType.h"
 #include "library/AddonBackend.h"
 #include "library/AddonBackends.h"
+#include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
 #include "utils/XBMCTinyXML2.h"
 
@@ -422,6 +423,17 @@ TEST(TestAddonBackend, RefreshesAndRemovesItsItemsIfItDeclaresIt)
   EXPECT_TRUE(managing.Can(album, MEDIA::Capability::REFRESH));
   EXPECT_TRUE(managing.Can(artist, MEDIA::Capability::REFRESH));
   EXPECT_FALSE(managing.Can(album, MEDIA::Capability::DELETE)) << "only the video menu removes";
+}
+
+TEST(TestAddonBackend, ItemsWithVariantsListThemAsVersions)
+{
+  CAddonBackend backend{"library.backend.test", "srv1", "Test", "", {"movies"}};
+  CFileItem movie{"media://backends/library.backend.test/srv1/items/movie/m1", false};
+  EXPECT_FALSE(backend.Can(movie, MEDIA::Capability::VERSIONS_LIST));
+  SetHasVariants(movie, true);
+  EXPECT_TRUE(backend.Can(movie, MEDIA::Capability::VERSIONS_LIST));
+  EXPECT_FALSE(backend.Can(movie, MEDIA::Capability::VERSIONS_MANAGE))
+      << "managing versions stays with the local library";
 }
 
 TEST(TestAddonBackend, ResolvesTheSourcesOfItsItemsWhileConnected)

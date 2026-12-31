@@ -11,6 +11,7 @@
 #include "dialogs/NumericInputMode.h"
 #include "interfaces/AnnouncementMessages.h"
 #include "interfaces/IAnnouncer.h"
+#include "media/ItemCapabilities.h"
 #include "media/MediaStreams.h"
 #include "media/MediaType.h"
 #include "playlists/PlayListTypes.h"
@@ -20,6 +21,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -418,6 +420,8 @@ struct Update
   //! Of a library backend's change: the item's type. Listings of the types holding it that show
   //! what changed are refreshed once for all items changed with it (Refresh).
   std::vector<KODI::MEDIA::MediaType> affected{};
+  //! Of a library backend's change: what changed, such as the progress; empty for anything
+  std::set<KODI::MEDIA::Capability> changed{};
 };
 
 struct Remove

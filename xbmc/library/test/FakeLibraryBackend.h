@@ -11,6 +11,7 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "library/ILibraryBackend.h"
+#include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 
@@ -99,9 +100,13 @@ public:
     for (const auto& item : listed)
     {
       const auto reference{MEDIA::ReferenceOf(*item)};
-      if (request.ids.empty() ||
-          (reference && reference->type == request.of &&
-           std::ranges::find(request.ids, reference->id) != request.ids.end()))
+      // Variants of the items it gives, only where they are asked for, as a backend gives them
+      const std::optional<std::string> variantOf{VariantOf(*item)};
+      if (variantOf && !request.details.contains(Detail::VARIANTS))
+        continue;
+      const std::string& id{variantOf ? *variantOf : reference ? reference->id : ""};
+      if (request.ids.empty() || (reference && reference->type == request.of &&
+                                  std::ranges::find(request.ids, id) != request.ids.end()))
         items.Add(std::make_shared<CFileItem>(*item));
     }
     return !labels.empty() || !listed.empty();

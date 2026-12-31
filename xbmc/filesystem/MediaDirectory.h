@@ -21,6 +21,7 @@ namespace KODI::LIBRARIES
 class CMediaPath;
 class ILibraryBackend;
 struct Kind;
+struct ListRequest;
 } // namespace KODI::LIBRARIES
 
 namespace XFILE
@@ -56,6 +57,12 @@ public:
 
   //! \brief The label of a section ("movies") or a section's node ("genres"); the name if unknown.
   static std::string LabelOf(std::string_view name);
+
+  /*!
+   * \brief Whether a listing shows each version of a movie as its own entry: for playable video
+   * items when the "flatten versions" setting is on, as in the local library.
+   */
+  static bool ListsVariants(const KODI::LIBRARIES::ListRequest& request);
 
   /*!
    * \brief Gives an item its path as a listing of a node gives it to what it lists: a backend's

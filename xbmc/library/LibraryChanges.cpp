@@ -376,7 +376,9 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
           (item->GetPath().empty() && !SetIdentityPath(*item, *reference)))
         continue;
       m_announce(ANNOUNCEMENT::LibraryBackendEvent{
-          LIBRARY::Update{.item = item, .affected = {reference->type}}});
+          LIBRARY::Update{.item = item,
+                          .affected = {reference->type},
+                          .changed = aspectsOf(*reference)}});
       Add(refreshed, HoldingAffected(reference->type, aspectsOf(*reference)));
     }
   }

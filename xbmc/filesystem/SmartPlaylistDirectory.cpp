@@ -247,6 +247,8 @@ bool ListFromBackend(LIBRARIES::ILibraryBackend& backend,
   request.of = source.itemType;
   request.query = rules.IsEmpty(false) ? nullptr : &rules;
   request.sorting = sorting;
+  if (XFILE::CMediaDirectory::ListsVariants(request))
+    request.details.insert(LIBRARIES::Detail::VARIANTS);
   CFileItemList listed;
   if (!CServiceBroker::GetLibraryManager().ListFrom(backend, request, listed))
     return false;
