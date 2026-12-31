@@ -49,6 +49,14 @@ bool FillArtTypesList(CFileItem& musicitem, CFileItemList& artlist);
   */
 int ShowSelectRatingDialog(int iSelected);
 
+/*! \brief Look up the information of a local artist or album again with its scraper, with a
+  progress dialog; tells the user if nothing was found. The music database announces what changed.
+  \param mediaType artist or album
+  \param id the artist's or album's id in the music database
+  \return false if it can't be looked up, such as during a scan
+  */
+bool RefreshInfo(KODI::MEDIA::TYPE mediaType, int id);
+
 /*! \brief Get the types of art for an artist or album that are to be
   automatically fetched from local files during scanning
   \param mediaType [in] artist or album

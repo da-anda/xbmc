@@ -20,6 +20,7 @@
 #include "application/ApplicationPlayer.h"
 #include "dialogs/GUIDialogBusy.h"
 #include "dialogs/GUIDialogKaiToast.h"
+#include "dialogs/GUIDialogProgress.h"
 #include "dialogs/GUIDialogSelect.h"
 #include "filesystem/Directory.h"
 #include "filesystem/LibraryPaths.h"
@@ -32,9 +33,14 @@
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
 #include "media/MediaType.h"
+#include "messaging/helpers/DialogOKHelper.h"
+#include "music/Album.h"
+#include "music/Artist.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbUrl.h"
 #include "music/MusicFileItemClassify.h"
+#include "music/MusicLibraryQueue.h"
+#include "music/infoscanner/MusicInfoScanner.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/NetworkFileItemClassify.h"
 #include "playlists/PlayList.h"
@@ -54,6 +60,7 @@
 #include "utils/PlaceholderPaths.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
+#include "utils/Variant.h"
 #include "utils/log.h"
 #include "video/VideoFileItemClassify.h"
 #include "view/GUIViewState.h"
@@ -134,6 +141,55 @@ std::string ShowSelectArtTypeDialog(CFileItemList& artitems, bool allowNewType)
   }
 
   return dialog->GetSelectedFileItem()->GetProperty("arttype").asString();
+}
+
+bool RefreshInfo(KODI::MEDIA::TYPE mediaType, int id)
+{
+  using enum KODI::MEDIA::TYPE;
+  if ((mediaType != ARTIST && mediaType != ALBUM) ||
+      CMusicLibraryQueue::GetInstance().IsScanningLibrary())
+    return false;
+  CMusicDatabase database;
+  if (!database.Open())
+    return false;
+  const bool isArtist{mediaType == ARTIST};
+  CArtist artist;
+  CAlbum album;
+  ADDON::ScraperPtr scraper;
+  if ((isArtist ? !database.GetArtist(id, artist) : !database.GetAlbum(id, album)) ||
+      !database.GetScraper(id, isArtist ? ADDON::ContentType::ARTISTS : ADDON::ContentType::ALBUMS,
+                           scraper))
+    return false;
+
+  auto* progress{CServiceBroker::GetGUI()->GetWindowManager().GetWindow<CGUIDialogProgress>(
+      WINDOW_DIALOG_PROGRESS)};
+  if (!progress)
+    return false;
+  progress->SetHeading(CVariant{isArtist ? 21889 : 185});
+  progress->SetLine(0, CVariant{isArtist ? artist.strArtist : album.strAlbum});
+  progress->SetLine(1, CVariant{isArtist ? std::string{} : album.strArtistDesc});
+  progress->SetLine(2, CVariant{""});
+  progress->Open();
+
+  CMusicInfoScanner scanner;
+  bool found;
+  if (isArtist)
+  {
+    database.ClearArtistLastScrapedTime(id);
+    found =
+        scanner.UpdateArtistInfo(artist, scraper, true, progress) == CInfoScanner::InfoRet::ADDED;
+  }
+  else
+  {
+    database.ClearAlbumLastScrapedTime(id);
+    found = scanner.UpdateAlbumInfo(album, scraper, true, progress) == CInfoScanner::InfoRet::ADDED;
+  }
+  const bool canceled{progress->IsCanceled()};
+  progress->Close();
+  if (!found && !canceled)
+    KODI::MESSAGING::HELPERS::ShowOKDialogText(CVariant{isArtist ? 21889 : 185},
+                                               CVariant{isArtist ? 20199 : 500});
+  return true;
 }
 
 int ShowSelectRatingDialog(int iSelected)

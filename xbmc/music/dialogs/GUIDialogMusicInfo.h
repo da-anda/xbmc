@@ -11,8 +11,6 @@
 #include "MediaSource.h"
 #include "guilib/GUIDialog.h"
 #include "media/ItemCapabilities.h"
-#include "music/Album.h"
-#include "music/Artist.h"
 #include "threads/Event.h"
 
 #include <memory>
@@ -31,10 +29,8 @@ public:
   bool OnMessage(CGUIMessage& message) override;
   bool OnAction(const CAction &action) override;
   bool SetItem(CFileItem* item);
-  //! \brief What refreshing and choosing art read of a local album, and its folder.
-  void SetAlbum(const CAlbum& album, const std::string &path);
-  //! \brief What refreshing and choosing art read of a local artist, and the folders of its art.
-  void SetArtist(const CArtist& artist);
+  //! \brief The folder of a local album, where its art can be.
+  void SetItemArtPath(const std::string& path) { m_itemArtPath = path; }
   /*!
    * \brief Shows the dialog's item as its library has it, with what it lists (an artist's
    * discography, an album's songs), and of an album its album artist; null if it has none.
@@ -43,19 +39,14 @@ public:
                       const std::shared_ptr<CFileItem>& albumArtist = nullptr);
   //! \brief What the dialog lists: an artist's discography, an album's songs.
   void SetChildren(const CFileItemList& children) const;
-  bool HasRefreshed() const { return m_hasRefreshed; }
 
   bool HasListItems() const override { return true; }
   CFileItemPtr GetCurrentListItem(int offset = 0) override;
   std::string GetContent();
   void SetArtTypeList(CFileItemList& artlist);
-  void SetScrapedInfo(bool bScraped) { m_scraperAddInfo = bScraped;  }
-  CArtist& GetArtist() { return m_artist; }
-  CAlbum& GetAlbum() { return m_album; }
   bool IsArtistInfo() const { return m_bArtistInfo; }
   const std::string& GetItemArtPath() const { return m_itemArtPath; }
   bool IsCancelled() const { return m_cancelled; }
-  bool HasScrapedInfo() const { return m_scraperAddInfo; }
   void FetchComplete();
   void RefreshInfo();
 
@@ -74,12 +65,8 @@ protected:
   void OnLibraryChange(const CFileItem& item, const std::set<KODI::MEDIA::Capability>& changed);
   void OnPlayItem(const std::shared_ptr<CFileItem>& item);
 
-  CAlbum m_album;
-  CArtist m_artist;
-  bool m_hasRefreshed = false;
   bool m_bArtistInfo = false;
   bool m_cancelled = false;
-  bool m_scraperAddInfo = false;
   std::unique_ptr<CFileItemList> m_albumSongs;
   std::shared_ptr<CFileItem> m_item;
   std::shared_ptr<CFileItem> m_albumArtist;

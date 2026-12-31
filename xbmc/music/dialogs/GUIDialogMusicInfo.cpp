@@ -15,7 +15,6 @@
 #include "addons/Scraper.h"
 #include "dialogs/ArtChooser.h"
 #include "dialogs/GUIDialogBusy.h"
-#include "dialogs/GUIDialogProgress.h"
 #include "filesystem/Directory.h"
 #include "filesystem/MusicDatabaseDirectory/DirectoryNode.h"
 #include "filesystem/MusicDatabaseDirectory/QueryParams.h"
@@ -33,15 +32,12 @@
 #include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
-#include "messaging/helpers/DialogOKHelper.h"
 #include "music/MusicDatabase.h"
 #include "music/MusicDbPaths.h"
 #include "music/MusicFileItemClassify.h"
-#include "music/MusicLibraryQueue.h"
 #include "music/MusicThumbLoader.h"
 #include "music/MusicUtils.h"
 #include "music/dialogs/GUIDialogSongInfo.h"
-#include "music/infoscanner/MusicInfoScanner.h"
 #include "music/tags/MusicInfoTag.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
@@ -52,7 +48,6 @@
 #include "utils/ItemProperties.h"
 #include "utils/LibraryItemUpdateJob.h"
 #include "utils/PlaceholderPaths.h"
-#include "utils/ProgressJob.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
 #include "utils/UserRatingSteps.h"
@@ -214,150 +209,17 @@ private:
     dialog.SetLibraryItem(children, albumArtists.IsEmpty() ? nullptr : albumArtists[0]);
   }
 
-  //! What refreshing and choosing art read of a local artist or album, and where its art can be
+  //! Where the art of a local album can be found
   static bool LoadLocalInfo(CGUIDialogMusicInfo& dialog, const MEDIA::ItemReference& reference)
   {
+    if (reference.type == MEDIA::TYPE::ARTIST)
+      return true;
     const std::optional<int> id{LIBRARIES::CDatabaseBackend::IdOf(reference)};
     CMusicDatabase database;
-    if (!id || !database.Open())
+    std::string path;
+    if (!id || !database.Open() || !database.GetAlbumPath(*id, path))
       return false;
-    if (reference.type == MEDIA::TYPE::ARTIST)
-    {
-      CArtist artist;
-      if (!database.GetArtist(*id, artist))
-        return false;
-
-      dialog.SetArtist(artist);
-      return true;
-    }
-
-    CAlbum album;
-    if (!database.GetAlbum(*id, album))
-      return false;
-    // Get album folder where local art could be found
-    database.GetAlbumPath(*id, album.strPath);
-    dialog.SetAlbum(album, album.strPath);
-    return true;
-  }
-};
-
-class CRefreshInfoJob : public CProgressJob
-{
-public:
-  CRefreshInfoJob(CGUIDialogProgress* progressDialog)
-    : CProgressJob(nullptr)
-  {
-    if (progressDialog)
-      SetProgressIndicators(nullptr, progressDialog);
-    SetAutoClose(true);
-  }
-
-  ~CRefreshInfoJob(void) override = default;
-
-  // Refresh album/artist information including art types list
-  bool DoWork() override
-  {
-    CGUIDialogMusicInfo *dialog = CServiceBroker::GetGUI()->GetWindowManager().
-	  GetWindow<CGUIDialogMusicInfo>(WINDOW_DIALOG_MUSIC_INFO);
-    if (!dialog)
-      return false;
-    if (dialog->IsCancelled())
-      return false;
-    CFileItemPtr m_item = dialog->GetCurrentListItem();
-    CMusicInfoTag& tag = *m_item->GetMusicInfoTag();
-    CArtist& m_artist = dialog->GetArtist();
-    CAlbum& m_album = dialog->GetAlbum();
-
-    CGUIDialogProgress* dlgProgress = GetProgressDialog();
-    CMusicDatabase database;
-    database.Open();
-    if (tag.GetMediaType() == MEDIA::TYPE::ARTIST)
-    {
-      ADDON::ScraperPtr scraper;
-      if (!database.GetScraper(m_artist.idArtist, ADDON::ContentType::ARTISTS, scraper))
-        return false;
-
-      if (dlgProgress->IsCanceled())
-        return false;
-      database.ClearArtistLastScrapedTime(m_artist.idArtist);
-
-      if (dlgProgress->IsCanceled())
-        return false;
-      CMusicInfoScanner scanner;
-      if (scanner.UpdateArtistInfo(m_artist, scraper, true, dlgProgress) !=
-          CInfoScanner::InfoRet::ADDED)
-        return false;
-      else
-        // Tell info dialog, so can show message
-        dialog->SetScrapedInfo(true);
-
-      if (dlgProgress->IsCanceled())
-        return false;
-      //That changed DB and m_artist, now update dialog item with new info and art
-      tag.SetArtist(m_artist);
-      CMusicDatabase::SetPropertiesFromArtist(*m_item, m_artist);
-    }
-    else
-    {
-      // an album
-      ADDON::ScraperPtr scraper;
-      if (!database.GetScraper(m_album.idAlbum, ADDON::ContentType::ALBUMS, scraper))
-        return false;
-
-      if (dlgProgress->IsCanceled())
-        return false;
-      database.ClearAlbumLastScrapedTime(m_album.idAlbum);
-
-      if (dlgProgress->IsCanceled())
-        return false;
-      CMusicInfoScanner scanner;
-      if (scanner.UpdateAlbumInfo(m_album, scraper, true, GetProgressDialog()) !=
-          CInfoScanner::InfoRet::ADDED)
-        return false;
-      else
-        // Tell info dialog, so can show message
-        dialog->SetScrapedInfo(true);
-
-      if (dlgProgress->IsCanceled())
-        return false;
-      //That changed DB and m_album, now update dialog item with new info and art
-      // Album songs are unchanged by refresh (even with Musicbrainz sync?)
-      tag.SetAlbum(m_album);
-      CMusicDatabase::SetPropertiesFromAlbum(*m_item, m_album);
-    }
-    database.Close();
-
-    // What the dialog lists, as the library has it now
-    CFileItemList children;
-    ListChildren(*m_item, dialog->IsArtistInfo(), children);
-    dialog->SetChildren(children);
-
-    if (dlgProgress->IsCanceled())
-      return false;
-    /*
-    Load current art (to CGUIListItem.m_art)
-    For albums this includes related artist(s) art and artist fanart set as
-    fallback album fanart.
-    Clear item art first to ensure fresh not cached/partial art
-    */
-    m_item->ClearArt();
-    CMusicThumbLoader loader;
-    loader.LoadItem(m_item.get());
-    if (!dialog->IsArtistInfo())
-      FillThumbFromAlbumFolder(*m_item, dialog->GetItemArtPath());
-
-    if (dlgProgress->IsCanceled())
-      return false;
-    // Fill vector of possible art types with current art, when it exists,
-    // for display on the art type selection dialog
-    CFileItemList artlist;
-    MUSIC_UTILS::FillArtTypesList(*m_item, artlist);
-    dialog->SetArtTypeList(artlist);
-    if (dialog->IsCancelled())
-      return false;
-
-    // Tell waiting MusicDialog that job is complete
-    MarkFinished();
+    dialog.SetItemArtPath(path);
     return true;
   }
 };
@@ -505,27 +367,12 @@ bool CGUIDialogMusicInfo::SetItem(CFileItem* item)
   return true;
 }
 
-void CGUIDialogMusicInfo::SetAlbum(const CAlbum& album, const std::string &path)
-{
-  m_album = album;
-  m_itemArtPath = path;
-}
-
-void CGUIDialogMusicInfo::SetArtist(const CArtist& artist)
-{
-  m_artist = artist;
-  m_itemArtPath.clear();
-}
-
 void CGUIDialogMusicInfo::SetLibraryItem(const CFileItemList& children,
                                          const std::shared_ptr<CFileItem>& albumArtist)
 {
-  m_album = CAlbum{};
-  m_artist = CArtist{};
   m_albumArtist = albumArtist;
   m_bArtistInfo = m_item->GetMusicInfoTag()->GetMediaType() == MEDIA::TYPE::ARTIST;
   m_itemArtPath.clear();
-  m_hasRefreshed = false;
   SetChildren(children);
 }
 
@@ -615,75 +462,9 @@ void CGUIDialogMusicInfo::FetchComplete()
 
 void CGUIDialogMusicInfo::RefreshInfo()
 {
-  if (!MEDIA::Can(*m_item, MEDIA::Capability::REFRESH))
-    return;
-
   // The dialog shows the refreshed item once its library reports it
-  if (KODI::LIBRARIES::CLibraryManager::IsBackendItem(*m_item))
-  {
+  if (MEDIA::Can(*m_item, MEDIA::Capability::REFRESH))
     KODI::LIBRARIES::RefreshItemWaiting(*m_item);
-    return;
-  }
-
-  // Check if scanning
-  if (CMusicLibraryQueue::GetInstance().IsScanningLibrary())
-  {
-    HELPERS::ShowOKDialogText(CVariant{ 189 }, CVariant{ 14057 });
-    return;
-  }
-
-  CGUIDialogProgress* dlgProgress = CServiceBroker::GetGUI()->GetWindowManager().
-    GetWindow<CGUIDialogProgress>(WINDOW_DIALOG_PROGRESS);
-  if (!dlgProgress)
-    return;
-
-  if (m_bArtistInfo)
-  { // Show dialog box indicating we're searching for the artist
-    dlgProgress->SetHeading(CVariant{ 21889 });
-    dlgProgress->SetLine(0, CVariant{ m_artist.strArtist });
-    dlgProgress->SetLine(1, CVariant{ "" });
-    dlgProgress->SetLine(2, CVariant{ "" });
-  }
-  else
-  { // Show dialog box indicating we're searching for the album
-    dlgProgress->SetHeading(CVariant{ 185 });
-    dlgProgress->SetLine(0, CVariant{ m_album.strAlbum });
-    dlgProgress->SetLine(1, CVariant{ m_album.strArtistDesc });
-    dlgProgress->SetLine(2, CVariant{ "" });
-  }
-  dlgProgress->Open();
-
-  SetScrapedInfo(false);
-  // Start separate job to scrape info and fill list of art types.
-  CServiceBroker::GetJobManager()->AddJob(new CRefreshInfoJob(dlgProgress), nullptr,
-                                          CJob::PRIORITY_HIGH);
-
-  // Wait for refresh to complete or be canceled, but render every 10ms so that the
-  // pointer movements works on dialog even when job is reporting progress infrequently
-  if (dlgProgress)
-    dlgProgress->Wait(10);
-
-  if (dlgProgress->IsCanceled())
-  {
-    return;
-  }
-
-  // Show message when scraper was unsuccessful
-  if (!HasScrapedInfo())
-  {
-    if (m_bArtistInfo)
-      HELPERS::ShowOKDialogText(CVariant{ 21889 }, CVariant{ 20199 });
-    else
-      HELPERS::ShowOKDialogText(CVariant{ 185 }, CVariant{ 500 });
-    return;
-  }
-
-  //  Show new values on screen
-  Update();
-  m_hasRefreshed = true;
-
-  if (dlgProgress)
-    dlgProgress->Close();
 }
 
 void CGUIDialogMusicInfo::OnLibraryChange(const CFileItem& item,

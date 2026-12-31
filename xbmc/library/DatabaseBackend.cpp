@@ -36,6 +36,7 @@
 #include "music/MusicItemArtworkHandler.h"
 #include "music/MusicLibraryQueue.h"
 #include "music/MusicThumbLoader.h"
+#include "music/MusicUtils.h"
 #include "music/Song.h"
 #include "music/tags/MusicInfoTag.h"
 #include "network/NetworkFileItemClassify.h"
@@ -736,8 +737,22 @@ bool CDatabaseBackend::GetArtChoices(const MEDIA::ItemReference& reference,
 
 bool CDatabaseBackend::RefreshItem(const MEDIA::ItemReference& reference)
 {
+  if (!Keeps(reference.type))
+    return false;
+  if (m_database == Database::MUSIC)
+  {
+    // An artist or album keeps its id. The music database announces only what the refresh changed,
+    // so the item is reported either way, which ends the write.
+    const std::optional<int> id{IdOf(reference)};
+    if (!id || !MUSIC_UTILS::RefreshInfo(reference.type, *id))
+      return false;
+    if (const std::shared_ptr<CLibraryChanges> changes{m_changes.lock()})
+      changes->ItemsChanged(m_id, {reference});
+    return true;
+  }
+
   CVideoLibraryQueue& queue{CVideoLibraryQueue::GetInstance()};
-  if (m_database != Database::VIDEO || !Keeps(reference.type) || queue.IsRunning())
+  if (queue.IsRunning())
     return false;
   const std::shared_ptr<CFileItem> item{GetItem(reference, {Detail::EXTERNAL_IDS})};
   if (!item)

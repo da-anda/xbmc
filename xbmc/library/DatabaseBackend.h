@@ -80,7 +80,8 @@ public:
   //! \brief Removes one of its videos from the video library; its files stay.
   /*!
    * \brief Refreshes a local video with the refresh of the video library, which asks the user its
-   * own questions and announces its outcome: the video removed and added again under a new id.
+   * own questions and announces its outcome: the video removed and added again under a new id. A
+   * local artist or album is refreshed with its scraper and keeps its id.
    */
   bool RefreshItem(const MEDIA::ItemReference& reference) override;
   bool RemoveItem(const MEDIA::ItemReference& reference) override;
