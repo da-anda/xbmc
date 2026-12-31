@@ -254,7 +254,9 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
     for (const auto& item : items)
     {
       const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
-      if (!reference || reference->backend != backendId || !SetIdentityPath(*item, *reference))
+      // An item keeps a path its backend gives it
+      if (!reference || reference->backend != backendId ||
+          (item->GetPath().empty() && !SetIdentityPath(*item, *reference)))
         continue;
       m_announce(ANNOUNCEMENT::LibraryBackendEvent{
           LIBRARY::Update{.item = item, .affected = {reference->type}}});

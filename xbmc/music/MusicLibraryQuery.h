@@ -85,7 +85,7 @@ std::optional<MEDIA::LIBRARY_QUERY::RangeColumn> RangeColumnOf(Field field, MEDI
 /*!
  * \brief Adds the items of a kind with these ids to \p items.
  * \param ids the ids, separated by commas
- * \return false for a kind other than songs
+ * \return false for a kind other than songs, albums and artists
  */
 bool ItemsById(CMusicDatabase& db,
                MEDIA::TYPE itemType,

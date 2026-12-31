@@ -12,6 +12,10 @@
 #include "FileItem.h"
 #include "FileItemList.h"
 #include "ServiceBroker.h"
+#include "Util.h"
+#include "interfaces/AnnouncementEvents.h"
+#include "interfaces/AnnouncementManager.h"
+#include "library/LibraryChanges.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
@@ -25,7 +29,9 @@
 #include "video/VideoDatabase.h"
 #include "video/VideoInfoTag.h"
 
+#include <charconv>
 #include <memory>
+#include <variant>
 #include <vector>
 
 namespace KODI::LIBRARIES
@@ -121,10 +127,86 @@ std::optional<bool> ListAddedLast(const ListRequest& request, CFileItemList& ite
 }
 } // namespace
 
-CDatabaseBackend::CDatabaseBackend(Database database)
+CDatabaseBackend::CDatabaseBackend(Database database, std::weak_ptr<CLibraryChanges> changes)
   : m_database(database),
-    m_id(database == Database::MUSIC ? MEDIA::LOCAL_MUSIC_LIBRARY : MEDIA::LOCAL_VIDEO_LIBRARY)
+    m_id(database == Database::MUSIC ? MEDIA::LOCAL_MUSIC_LIBRARY : MEDIA::LOCAL_VIDEO_LIBRARY),
+    m_changes(std::move(changes))
 {
+  if (const auto announcer{CServiceBroker::GetAnnouncementManager()};
+      announcer && !m_changes.expired())
+  {
+    announcer->AddAnnouncer(this, m_database == Database::MUSIC ? ANNOUNCEMENT::AudioLibrary
+                                                                : ANNOUNCEMENT::VideoLibrary);
+    m_listening = true;
+  }
+}
+
+CDatabaseBackend::~CDatabaseBackend()
+{
+  if (const auto announcer{CServiceBroker::GetAnnouncementManager()}; announcer && m_listening)
+    announcer->RemoveAnnouncer(this);
+}
+
+void CDatabaseBackend::OnVideoLibraryEvent(const ANNOUNCEMENT::VideoLibraryEvent& event)
+{
+  Report(event);
+}
+
+void CDatabaseBackend::OnAudioLibraryEvent(const ANNOUNCEMENT::AudioLibraryEvent& event)
+{
+  Report(event);
+}
+
+void CDatabaseBackend::Report(const ANNOUNCEMENT::LibraryEvent& event)
+{
+  namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;
+  const std::shared_ptr<CLibraryChanges> changes{m_changes.lock()};
+  if (!changes)
+    return;
+
+  if (std::holds_alternative<LIBRARY::ScanStarted>(event))
+    m_scanning = true;
+  else if (std::holds_alternative<LIBRARY::CleanStarted>(event))
+    m_cleaning = true;
+  if (std::holds_alternative<LIBRARY::ScanStarted>(event) ||
+      std::holds_alternative<LIBRARY::CleanStarted>(event))
+    return;
+
+  // Listings are cached, by path
+  if (m_database == Database::MUSIC)
+    CUtil::DeleteMusicDatabaseDirectoryCache();
+  else
+    CUtil::DeleteVideoDatabaseDirectoryCache();
+
+  if (std::holds_alternative<LIBRARY::ScanFinished>(event))
+    m_scanning = false;
+  else if (std::holds_alternative<LIBRARY::CleanFinished>(event))
+    m_cleaning = false;
+  if (std::holds_alternative<LIBRARY::ScanFinished>(event) ||
+      std::holds_alternative<LIBRARY::CleanFinished>(event) ||
+      std::holds_alternative<LIBRARY::Refresh>(event))
+  {
+    changes->ContentChanged(m_id, "");
+    return;
+  }
+  if (m_scanning || m_cleaning || ANNOUNCEMENT::IsTransaction(event))
+    return;
+
+  if (const auto* update = std::get_if<LIBRARY::Update>(&event))
+  {
+    // Files and plugin items of no library are announced without an id
+    if (update->id <= 0)
+      return;
+    // A type it has no name for may be anything
+    if (update->type == MEDIA::TYPE::NONE)
+      changes->ContentChanged(m_id, "");
+    else if (update->added)
+      changes->ItemsAdded(m_id, {{m_id, update->type, std::to_string(update->id)}});
+    else
+      changes->ItemsChanged(m_id, {{m_id, update->type, std::to_string(update->id)}});
+  }
+  else if (const auto* remove = std::get_if<LIBRARY::Remove>(&event))
+    changes->ItemsRemoved(m_id, {{m_id, remove->type, std::to_string(remove->id)}});
 }
 
 const std::string& CDatabaseBackend::GetId() const
@@ -187,9 +269,22 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
   if (!Keeps(request.of != MEDIA::TYPE::NONE ? request.of : request.kind.type))
     return false;
 
-  // Its items are reached by their own paths
   if (!request.ids.empty())
-    return false;
+  {
+    const std::optional<MEDIA::LIBRARY_QUERY::TYPE> type{MEDIA::LIBRARY_QUERY::TypeOf(request.of)};
+    if (!type)
+      return false;
+    std::vector<int> ids;
+    for (const std::string& id : request.ids)
+    {
+      int value{0};
+      if (std::from_chars(id.data(), id.data() + id.size(), value).ec != std::errc{})
+        return false;
+      ids.push_back(value);
+    }
+    return MEDIA::LIBRARY_QUERY::ItemsById(MEDIA::LIBRARY_QUERY::SourcesOf(*type).front(), ids,
+                                           items);
+  }
 
   if (const std::optional<bool> listed{ListAddedLast(request, items)})
     return *listed;
@@ -205,7 +300,15 @@ bool CDatabaseBackend::List(const ListRequest& request, CFileItemList& items)
 std::shared_ptr<CFileItem> CDatabaseBackend::GetItem(const MEDIA::ItemReference& reference,
                                                      const std::set<Detail>& details)
 {
-  return nullptr;
+  ListRequest request;
+  request.kind = Kind{reference.type};
+  request.of = reference.type;
+  request.ids = {reference.id};
+  request.details = details;
+  CFileItemList items;
+  if (!List(request, items) || items.IsEmpty())
+    return nullptr;
+  return items.Get(0);
 }
 
 std::optional<bool> CDatabaseBackend::HasContent(Content content)

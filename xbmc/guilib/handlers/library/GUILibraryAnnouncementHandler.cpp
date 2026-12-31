@@ -15,6 +15,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "interfaces/AnnouncementEvents.h"
 #include "interfaces/AnnouncementManager.h"
+#include "library/LibraryManager.h"
 #include "media/MediaType.h"
 
 #include <memory>
@@ -60,4 +61,12 @@ void CGUILibraryAnnouncementHandler::OnLibraryBackendEvent(
   else if (const auto* refresh = std::get_if<LIBRARY::Refresh>(&event);
            refresh && !refresh->backend.empty())
     RefreshListingsOf(refresh->affected);
+}
+
+void CGUILibraryAnnouncementHandler::UpdateItem(const std::shared_ptr<CFileItem>& item, int flags)
+{
+  if (!item || KODI::LIBRARIES::CLibraryManager::IsLibraryItem(*item))
+    return;
+  CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, flags, item);
+  CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
 }

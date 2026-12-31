@@ -10,9 +10,13 @@
 
 #include "interfaces/IAnnouncer.h"
 
+#include <memory>
+
+class CFileItem;
+
 /*!
  * \brief Updates the windows for library events of the library backends: a changed item in every
- * window, and the active window's listing after items it may list were added or removed.
+ * window, and the active window's listing if it lists a type the change affects.
  */
 class CGUILibraryAnnouncementHandler : public ANNOUNCEMENT::IAnnouncer
 {
@@ -21,4 +25,11 @@ public:
   ~CGUILibraryAnnouncementHandler() override;
 
   void OnLibraryBackendEvent(const ANNOUNCEMENT::LibraryBackendEvent& event) override;
+
+  /*!
+   * \brief Updates a changed item in every window listing it, unless it's a library item: its
+   * library reports the change, which updates the windows from what it stored.
+   * \param flags GUI_MSG_FLAG_... for GUI_MSG_UPDATE_ITEM
+   */
+  static void UpdateItem(const std::shared_ptr<CFileItem>& item, int flags = 0);
 };

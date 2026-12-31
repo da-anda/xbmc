@@ -44,8 +44,6 @@ public:
   enum class Topic
   {
     UNSPECIFIED,
-    VIDEO_LIBRARY,
-    AUDIO_LIBRARY,
     PLAYER,
   };
   virtual ~ISubscriberCallback() = default;
@@ -125,7 +123,6 @@ private:
   unsigned int m_currentLimit{0};
   BrowseMode m_currentBrowse{BrowseMode::AUTO};
   std::vector<CGUIStaticItemPtr> m_items;
-  std::vector<InfoTagType> m_itemTypes;
   mutable CCriticalSection m_section;
 
   bool UpdateURL();

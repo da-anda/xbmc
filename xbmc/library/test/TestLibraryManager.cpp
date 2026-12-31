@@ -6,6 +6,7 @@
  *  See LICENSES/README.md for more information.
  */
 
+#include "FileItem.h"
 #include "library/LibraryManager.h"
 #include "library/test/CachedListings.h"
 #include "library/test/FakeLibraryBackend.h"
@@ -17,6 +18,18 @@ using namespace KODI;
 using namespace KODI::LIBRARIES;
 using KODI::LIBRARIES::TEST::CCachedListings;
 using KODI::LIBRARIES::TEST::CFakeLibraryBackend;
+
+TEST(TestLibraryManager, AnItemWithAReferenceIsALibraryItem)
+{
+  CFileItem local{"videodb://movies/titles/1", false};
+  MEDIA::SetReference(local, {std::string{MEDIA::LOCAL_VIDEO_LIBRARY}, MEDIA::TYPE::MOVIE, "1"});
+  CFileItem backend{"media://movies/items/movie/m1/", false};
+  MEDIA::SetReference(backend, {"library.backend.fake/srv1", MEDIA::TYPE::MOVIE, "m1"});
+
+  EXPECT_TRUE(CLibraryManager::IsLibraryItem(local));
+  EXPECT_TRUE(CLibraryManager::IsLibraryItem(backend)) << "whether or not its backend is there";
+  EXPECT_FALSE(CLibraryManager::IsLibraryItem(CFileItem{"/movies/a.mkv", false}));
+}
 
 TEST(TestLibraryManager, RegisteringTheSameIdReplaces)
 {

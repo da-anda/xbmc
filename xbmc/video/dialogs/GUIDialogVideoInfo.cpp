@@ -338,13 +338,7 @@ void CGUIDialogVideoInfo::SetUserrating(int userrating) const
   userrating = std::max(userrating, 0);
   userrating = std::min(userrating, 10);
   if (userrating != m_movieItem->GetVideoInfoTag()->m_iUserRating)
-  {
     m_movieItem->GetVideoInfoTag()->SetUserrating(userrating);
-
-    // send a message to all windows to tell them to update the fileitem (eg playlistplayer, media windows)
-    CGUIMessage msg(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM, 0, m_movieItem);
-    CServiceBroker::GetGUI()->GetWindowManager().SendMessage(msg);
-  }
 }
 
 void CGUIDialogVideoInfo::SaveUserrating()

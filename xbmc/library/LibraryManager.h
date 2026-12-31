@@ -128,6 +128,13 @@ public:
   static bool MergesByName(const Kind& kind);
 
   /*!
+   * \brief Whether an item is one of a library, the local ones included, whether or not its
+   * backend is there now. Its library reports its changes; an item of no library, such as a file
+   * in a source, is updated by whoever changed it.
+   */
+  static bool IsLibraryItem(const CFileItem& item);
+
+  /*!
    * \brief The path listing an item's children in its library, whatever listing the item is in:
    * a TV show's seasons, a season's episodes, a set's movies, an artist's albums or an album's
    * songs.
@@ -149,6 +156,8 @@ public:
    * changed content type. The rest of Kodi learns of them from library announcements.
    */
   CLibraryChanges& Changes() { return *m_reports; }
+  //! \brief Changes(), for a reporter that may outlive the manager.
+  std::weak_ptr<CLibraryChanges> ChangesWhileAlive() const { return m_reports; }
 
 private:
   mutable CCriticalSection m_lock;
@@ -158,7 +167,7 @@ private:
   //! Late, as it unregisters its backends when it goes
   std::unique_ptr<CAddonBackends> m_addonBackends;
   //! Last, as it stops handling reports, which use the rest, when it goes
-  std::unique_ptr<CLibraryChanges> m_reports;
+  std::shared_ptr<CLibraryChanges> m_reports;
 };
 
 } // namespace KODI::LIBRARIES

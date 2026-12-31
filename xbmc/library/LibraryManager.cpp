@@ -89,7 +89,7 @@ std::optional<MEDIA::CLibraryQuery> QueryWithValue(const ListRequest& request)
 }
 } // namespace
 
-CLibraryManager::CLibraryManager() : m_reports(std::make_unique<CLibraryChanges>(*this))
+CLibraryManager::CLibraryManager() : m_reports(std::make_shared<CLibraryChanges>(*this))
 {
 }
 
@@ -176,6 +176,11 @@ bool CLibraryManager::IsLocalOnly(std::string_view contentType) const
   return std::ranges::none_of(
       GetBackends(), [contentType](const auto& backend)
       { return !MEDIA::IsLocalLibrary(backend->GetId()) && backend->Serves(contentType); });
+}
+
+bool CLibraryManager::IsLibraryItem(const CFileItem& item)
+{
+  return MEDIA::ReferenceOf(item).has_value();
 }
 
 bool CLibraryManager::MergesByName(const Kind& kind)
