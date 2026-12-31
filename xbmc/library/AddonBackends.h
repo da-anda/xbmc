@@ -10,6 +10,7 @@
 
 #include "interfaces/IAnnouncer.h"
 #include "media/ItemCapabilities.h"
+#include "media/MediaType.h"
 #include "threads/CriticalSection.h"
 
 #include <map>
@@ -75,6 +76,12 @@ public:
    * addarttype="true"/>.
    */
   static ArtOptions ArtOptionsOf(const ADDON::CAddonExtensions& extension);
+
+  /*!
+   * \brief The holder types an extension's "progress" capability element declares the add-on marks
+   * watched or unwatched as a whole: <capability type="progress" holders="tvshow season"/>.
+   */
+  static std::vector<MEDIA::MediaType> HoldersOf(const ADDON::CAddonExtensions& extension);
 
   /*!
    * \brief An add-on serves its backend from now on, as the instance it declares.

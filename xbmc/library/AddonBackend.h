@@ -128,7 +128,8 @@ public:
                 std::string icon,
                 std::vector<std::string> contentTypes,
                 std::set<MEDIA::Capability> stored = {},
-                ArtOptions artOptions = {});
+                ArtOptions artOptions = {},
+                std::vector<MEDIA::MediaType> holders = {});
 
   const std::string& GetId() const override { return m_id; }
   std::string GetName() const override { return m_name; }
@@ -163,6 +164,9 @@ public:
                            const std::string& artType) const override;
   //! \brief What the add-on declares on its "chooseart" capability, whether or not it stores art.
   const ArtOptions& GetDeclaredArtOptions() const { return m_artOptions; }
+  //! \brief The holder types the add-on declares on its "progress" capability.
+  bool HandlesAsWhole(MEDIA::Capability capability, const MEDIA::MediaType& holder) const override;
+  const std::vector<MEDIA::MediaType>& GetDeclaredHolders() const { return m_holders; }
   bool GetArtChoices(const MEDIA::ItemReference& reference,
                      const std::string& artType,
                      const std::string& folder,
@@ -219,6 +223,7 @@ private:
   std::vector<std::string> m_contentTypes;
   std::set<MEDIA::Capability> m_stored;
   ArtOptions m_artOptions;
+  std::vector<MEDIA::MediaType> m_holders;
   mutable CCriticalSection m_lock;
   std::shared_ptr<IAddonBackendConnection> m_connection;
   bool m_online{true};

@@ -78,6 +78,7 @@ constexpr char CAPABILITY_ELEMENT[] = "capability";
 constexpr char CAPABILITY_TYPE[] = "capability@type";
 constexpr char CAPABILITY_UPLOAD[] = "capability@upload";
 constexpr char CAPABILITY_ADD_ART_TYPE[] = "capability@addarttype";
+constexpr char CAPABILITY_HOLDERS[] = "capability@holders";
 
 //! What an add-on stores itself, as its extension's capability elements declare
 std::set<MEDIA::Capability> DeclaredStored(const ADDON::IAddon& addon)
@@ -99,6 +100,14 @@ ArtOptions DeclaredArtOptions(const ADDON::IAddon& addon)
   const auto* info{dynamic_cast<const ADDON::CAddon*>(&addon)};
   const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
   return type ? CAddonBackends::ArtOptionsOf(*type) : ArtOptions{};
+}
+
+//! The holder types an add-on marks watched or unwatched as a whole, as its extension declares
+std::vector<MEDIA::MediaType> DeclaredHolders(const ADDON::IAddon& addon)
+{
+  const auto* info{dynamic_cast<const ADDON::CAddon*>(&addon)};
+  const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
+  return type ? CAddonBackends::HoldersOf(*type) : std::vector<MEDIA::MediaType>{};
 }
 
 struct Remembered
@@ -227,6 +236,26 @@ ArtOptions CAddonBackends::ArtOptionsOf(const ADDON::CAddonExtensions& extension
   return options;
 }
 
+std::vector<MEDIA::MediaType> CAddonBackends::HoldersOf(const ADDON::CAddonExtensions& extension)
+{
+  std::vector<MEDIA::MediaType> holders;
+  for (const auto& [element, values] : extension.GetValues())
+  {
+    if (element != CAPABILITY_ELEMENT ||
+        MEDIA::CapabilityFromName(values.GetValue(CAPABILITY_TYPE).asString()) !=
+            MEDIA::Capability::PROGRESS)
+      continue;
+    for (const std::string& name :
+         StringUtils::Split(values.GetValue(CAPABILITY_HOLDERS).asString(), ' '))
+    {
+      const MEDIA::MediaType holder{MEDIA::MediaType::Of(name)};
+      if (MEDIA::IsContainer(holder) && std::ranges::find(holders, holder) == holders.end())
+        holders.push_back(holder);
+    }
+  }
+  return holders;
+}
+
 CAddonBackends::CAddonBackends(ADDON::CAddonMgr& addonMgr, CLibraryManager& manager)
   : m_addonMgr(addonMgr),
     m_manager(manager)
@@ -293,9 +322,9 @@ void CAddonBackends::Add(const std::shared_ptr<ADDON::IAddon>& addon)
     if (const auto known{remembered.find(addon->ID())}; known != remembered.end())
       instance = known->second.instance;
   }
-  auto backend{std::make_shared<CAddonBackend>(addon->ID(), instance, addon->Name(), addon->Icon(),
-                                               DeclaredContentTypes(*addon), DeclaredStored(*addon),
-                                               DeclaredArtOptions(*addon))};
+  auto backend{std::make_shared<CAddonBackend>(
+      addon->ID(), instance, addon->Name(), addon->Icon(), DeclaredContentTypes(*addon),
+      DeclaredStored(*addon), DeclaredArtOptions(*addon), DeclaredHolders(*addon))};
   {
     std::unique_lock lock(m_lock);
     if (const auto it{m_backends.find(addon->ID())}; it != m_backends.end())
@@ -347,7 +376,7 @@ bool CAddonBackends::Connect(const std::string& addonId,
     registered.backend = std::make_shared<CAddonBackend>(
         addonId, instanceId, registered.name, registered.backend->GetIcon(),
         registered.backend->GetContentTypes(), registered.backend->GetStored(),
-        registered.backend->GetDeclaredArtOptions());
+        registered.backend->GetDeclaredArtOptions(), registered.backend->GetDeclaredHolders());
     m_manager.Register(registered.backend);
     CLog::Log(LOGINFO, "Library backend {} declares the instance id {}", addonId, instanceId);
   }

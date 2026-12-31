@@ -62,13 +62,15 @@ CAddonBackend::CAddonBackend(const std::string& addonId,
                              std::string icon,
                              std::vector<std::string> contentTypes,
                              std::set<MEDIA::Capability> stored,
-                             ArtOptions artOptions)
+                             ArtOptions artOptions,
+                             std::vector<MEDIA::MediaType> holders)
   : m_id(addonId + "/" + instance),
     m_name(std::move(name)),
     m_icon(std::move(icon)),
     m_contentTypes(std::move(contentTypes)),
     m_stored(std::move(stored)),
-    m_artOptions(artOptions)
+    m_artOptions(artOptions),
+    m_holders(std::move(holders))
 {
 }
 
@@ -93,6 +95,13 @@ bool CAddonBackend::Stores(MEDIA::Capability capability) const
   if (capability == MEDIA::Capability::RESUME)
     capability = MEDIA::Capability::PROGRESS;
   return m_stored.contains(capability);
+}
+
+bool CAddonBackend::HandlesAsWhole(MEDIA::Capability capability,
+                                   const MEDIA::MediaType& holder) const
+{
+  return capability == MEDIA::Capability::PROGRESS && Stores(capability) &&
+         std::ranges::find(m_holders, holder) != m_holders.end();
 }
 
 bool CAddonBackend::UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes)

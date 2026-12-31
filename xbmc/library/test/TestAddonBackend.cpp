@@ -57,6 +57,13 @@ ArtOptions ArtOptionsOf(const std::string& declarations)
   return type ? CAddonBackends::ArtOptionsOf(*type) : ArtOptions{};
 }
 
+std::vector<MEDIA::MediaType> HoldersOf(const std::string& declarations)
+{
+  const ADDON::AddonInfoPtr info{Declaring(declarations)};
+  const ADDON::CAddonType* type{info ? info->Type(ADDON::AddonType::LIBRARY_BACKEND) : nullptr};
+  return type ? CAddonBackends::HoldersOf(*type) : std::vector<MEDIA::MediaType>{};
+}
+
 class CFakeConnection : public IAddonBackendConnection
 {
 public:
@@ -397,6 +404,23 @@ TEST(TestAddonBackend, DeclaresWhatItDoesWithArtOnChoosingIt)
   EXPECT_TRUE(options.upload);
   EXPECT_TRUE(options.addArtType);
   EXPECT_FALSE(ArtOptionsOf(R"(<capability type="progress" upload="true"/>)").upload);
+}
+
+TEST(TestAddonBackend, DeclaresTheHoldersItMarksAsAWhole)
+{
+  EXPECT_EQ((std::vector<MEDIA::MediaType>{MEDIA::TYPE::TV_SHOW, MEDIA::TYPE::SEASON}),
+            HoldersOf(R"(<capability type="progress" holders="tvshow season movie unknown"/>)"))
+      << "only types that hold others";
+  EXPECT_TRUE(HoldersOf(R"(<capability type="chooseart" holders="tvshow"/>)").empty());
+
+  CAddonBackend marking{
+      "library.backend.test", "srv1", "", "", {"tvshows"}, {MEDIA::Capability::PROGRESS}, {},
+      {MEDIA::TYPE::TV_SHOW}};
+  EXPECT_TRUE(marking.HandlesAsWhole(MEDIA::Capability::PROGRESS, MEDIA::TYPE::TV_SHOW));
+  EXPECT_FALSE(marking.HandlesAsWhole(MEDIA::Capability::PROGRESS, MEDIA::TYPE::SEASON));
+  CAddonBackend notStoring{"library.backend.test", "srv1", "", "", {"tvshows"}, {}, {},
+                           {MEDIA::TYPE::TV_SHOW}};
+  EXPECT_FALSE(notStoring.HandlesAsWhole(MEDIA::Capability::PROGRESS, MEDIA::TYPE::TV_SHOW));
 }
 
 TEST(TestAddonBackend, EditsTheDetailsOfItsItemsIfItDeclaresIt)
