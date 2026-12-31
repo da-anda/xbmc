@@ -18,8 +18,10 @@
 #include "filesystem/File.h"
 #include "interfaces/AnnouncementEvents.h"
 #include "interfaces/AnnouncementManager.h"
+#include "jobs/JobManager.h"
 #include "library/AddonBackend.h"
 #include "library/LibraryManager.h"
+#include "library/ListingCache.h"
 #include "library/MediaPath.h"
 #include "utils/JSONVariantParser.h"
 #include "utils/JSONVariantWriter.h"
@@ -191,6 +193,18 @@ bool CAddonBackends::Connect(const std::string& addonId,
   }
   registered.connection = connection;
   registered.backend->Connect(std::move(connection));
+  // Listings cached while it wasn't connected show it unavailable
+  LISTING_CACHE::Clear(LISTING_CACHE::GroupsOf(registered.backend->GetContentTypes()));
+  m_manager.NotifyBackendChanged();
+
+  // The add-on answers on its own thread, once its script serves
+  CServiceBroker::GetJobManager()->Submit(
+      [backend = registered.backend, &manager = m_manager]
+      {
+        backend->LearnContent();
+        LISTING_CACHE::Clear(LISTING_CACHE::GroupsOf(backend->GetContentTypes()));
+        manager.NotifyBackendChanged();
+      });
   return true;
 }
 
@@ -203,6 +217,7 @@ void CAddonBackends::Disconnect(const std::string& addonId,
     return;
   it->second.connection.reset();
   it->second.backend->Connect(nullptr);
+  m_manager.NotifyBackendChanged();
 }
 
 bool CAddonBackends::IsValidInstanceId(std::string_view id)
