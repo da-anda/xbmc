@@ -609,6 +609,14 @@ bool CDatabaseBackend::Stores(MEDIA::Capability capability) const
          capability == EDIT_DETAILS || capability == CHOOSE_ART;
 }
 
+bool CDatabaseBackend::HandlesAsWhole(MEDIA::Capability capability,
+                                      const MEDIA::MediaType& holder) const
+{
+  using enum MEDIA::TYPE;
+  return m_database == Database::VIDEO && capability == MEDIA::Capability::PROGRESS &&
+         IsOneOf(holder, {TV_SHOW, SEASON, VIDEO_COLLECTION});
+}
+
 bool CDatabaseBackend::UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes)
 {
   // A version or an extra takes the rest from its movie
@@ -794,7 +802,8 @@ bool CDatabaseBackend::StorePlayState(const MEDIA::ItemReference& reference,
 {
   // A holder's play state is that of the items it holds
   if (MEDIA::IsContainer(reference.type))
-    return false;
+    return HandlesAsWhole(MEDIA::Capability::PROGRESS, reference.type) &&
+           StoreHoldersPlayState(reference, changes);
   // The database keeps it by the file the item plays, which its listing names
   const std::shared_ptr<CFileItem> item{GetItem(reference, {})};
   if (!item)
@@ -832,6 +841,46 @@ bool CDatabaseBackend::StorePlayState(const MEDIA::ItemReference& reference,
     resumePoint.totalTimeInSeconds = changes.resume->total;
     return db.AddBookMarkToFile(file, resumePoint, CBookmark::RESUME);
   }
+  return true;
+}
+
+bool CDatabaseBackend::StoreHoldersPlayState(const MEDIA::ItemReference& holder,
+                                             const ItemChanges& changes)
+{
+  // Marked finished or unfinished only, and every resume point cleared with it
+  if (!changes.playCount || !changes.resume || changes.resume->position > 0.0)
+    return false;
+  MEDIA::TYPE type{holder.type};
+  while (MEDIA::IsContainer(type))
+    type = CMediaPath::ChildTypeOf(type);
+  ListRequest request;
+  request.kind = Kind{type};
+  request.of = type;
+  request.parent = Node{holder, Kind{holder.type}};
+  request.recursive = true;
+  CFileItemList held;
+  CVideoDatabase db;
+  if (!ListOwn(request, held) || !db.Open())
+    return false;
+
+  const bool finished{*changes.playCount > 0};
+  const CDateTime lastPlayed{changes.lastPlayed.value_or(CDateTime::GetCurrentDateTime())};
+  std::vector<MEDIA::ItemReference> changed{holder};
+  db.BeginTransaction();
+  for (const auto& item : held)
+  {
+    const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
+    db.ClearBookMarksOfFile(tag.GetPath(), CBookmark::RESUME, tag.GetResumePoint().IsPartWay());
+    if (finished != (tag.GetPlayCount() > 0))
+      db.SetPlayCount(*item, finished ? 1 : 0, finished ? lastPlayed : CDateTime{});
+    if (const std::optional<MEDIA::ItemReference> reference{ReferenceOf(*item)})
+      changed.push_back(*reference);
+  }
+  if (!db.CommitTransaction())
+    return false;
+  // The database announces each change before the commit, and never the holder's
+  if (const std::shared_ptr<CLibraryChanges> reports{m_changes.lock()})
+    reports->ItemsChanged(m_id, changed, {MEDIA::Capability::PROGRESS, MEDIA::Capability::RESUME});
   return true;
 }
 

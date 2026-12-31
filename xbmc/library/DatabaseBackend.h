@@ -64,6 +64,8 @@ public:
    */
   bool Can(const CFileItem& item, MEDIA::Capability capability) const override;
   bool Stores(MEDIA::Capability capability) const override;
+  //! \brief Marks the items of a TV show, a season or a movie set watched or unwatched at once.
+  bool HandlesAsWhole(MEDIA::Capability capability, const MEDIA::MediaType& holder) const override;
   bool UpdateItem(const MEDIA::ItemReference& reference, const ItemChanges& changes) override;
   std::vector<std::string> GetArtTypes(const MEDIA::ItemReference& reference) override;
   //! \brief Browsed image files can be chosen, art types added, and fanart mirrored.
@@ -166,6 +168,8 @@ private:
   //! Lists its items, before they are named
   bool ListOwn(const ListRequest& request, CFileItemList& items);
   bool StorePlayState(const MEDIA::ItemReference& reference, const ItemChanges& changes);
+  //! Marks the items a holder holds at any depth watched or unwatched, in one transaction
+  bool StoreHoldersPlayState(const MEDIA::ItemReference& holder, const ItemChanges& changes);
   bool StoreUserRating(MEDIA::TYPE type, int id, int rating) const;
   bool StoreArt(const MEDIA::ItemReference& reference,
                 const std::map<std::string, ItemChanges::Art, std::less<>>& art);

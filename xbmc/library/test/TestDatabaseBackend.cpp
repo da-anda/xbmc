@@ -1170,6 +1170,51 @@ TEST(TestDatabaseBackend, StoresThePlayStateOfAnItemOrOfItsVersion)
   EXPECT_EQ(3, music.GetItem(song, {})->GetMusicInfoTag()->GetPlayCount());
 }
 
+TEST(TestDatabaseBackend, MarksTheEpisodesOfAShowAsAWhole)
+{
+  CTestLibrary library{"TestDatabaseBackendHolderPlayState"};
+  const int idShow{library.AddTvShow("Show")};
+  const int idPilot{library.AddEpisode(idShow, "Show", "Pilot", 1)};
+  const int idSecond{library.AddEpisode(idShow, "Show", "Second", 2)};
+  ASSERT_GT(idSecond, 0);
+  const MEDIA::ItemReference show{"database/video", TV_SHOW, std::to_string(idShow)};
+  const MEDIA::ItemReference pilot{"database/video", EPISODE, std::to_string(idPilot)};
+  const MEDIA::ItemReference second{"database/video", EPISODE, std::to_string(idSecond)};
+
+  CDatabaseBackend video{CDatabaseBackend::Database::VIDEO};
+  EXPECT_TRUE(video.HandlesAsWhole(MEDIA::Capability::PROGRESS, TV_SHOW));
+  EXPECT_TRUE(video.HandlesAsWhole(MEDIA::Capability::PROGRESS, VIDEO_COLLECTION));
+  EXPECT_FALSE(CDatabaseBackend{CDatabaseBackend::Database::MUSIC}.HandlesAsWhole(
+      MEDIA::Capability::PROGRESS, ALBUM));
+
+  ItemChanges played;
+  played.playCount = 3;
+  played.lastPlayed = CDateTime::GetCurrentDateTime();
+  ASSERT_TRUE(video.UpdateItem(pilot, played));
+  ItemChanges resumed;
+  resumed.resume = ItemChanges::Resume{600.0, 3600.0};
+  ASSERT_TRUE(video.UpdateItem(second, resumed));
+
+  ItemChanges watched;
+  watched.playCount = 1;
+  watched.lastPlayed = CDateTime::GetCurrentDateTime();
+  watched.resume.emplace();
+  EXPECT_TRUE(video.UpdateItem(show, watched));
+  EXPECT_EQ(3, video.GetItem(pilot, {})->GetVideoInfoTag()->GetPlayCount())
+      << "a watched episode keeps its play count";
+  EXPECT_EQ(1, video.GetItem(second, {})->GetVideoInfoTag()->GetPlayCount());
+  EXPECT_FALSE(video.GetItem(second, {})->GetVideoInfoTag()->GetResumePoint().IsPartWay());
+
+  ItemChanges unwatched;
+  unwatched.playCount = 0;
+  unwatched.resume.emplace();
+  EXPECT_TRUE(video.UpdateItem(show, unwatched));
+  EXPECT_EQ(0, video.GetItem(pilot, {})->GetVideoInfoTag()->GetPlayCount());
+  EXPECT_EQ(0, video.GetItem(second, {})->GetVideoInfoTag()->GetPlayCount());
+
+  EXPECT_FALSE(video.UpdateItem(show, resumed)) << "a holder is only marked as a whole";
+}
+
 TEST(TestDatabaseBackend, RemovesAVersionOrAnItem)
 {
   CTestLibrary library{"TestDatabaseBackendRemove"};
