@@ -120,7 +120,7 @@ bool CanMusic(const CFileItem& item, Capability capability)
       return false;
   }
 }
-constexpr std::array<std::pair<std::string_view, Capability>, 15> NAMES{{
+constexpr std::array<std::pair<std::string_view, Capability>, 16> NAMES{{
     {"progress", Capability::PROGRESS},
     {"resume", Capability::RESUME},
     {"userrating", Capability::USER_RATING},
@@ -134,6 +134,7 @@ constexpr std::array<std::pair<std::string_view, Capability>, 15> NAMES{{
     {"versionsmanage", Capability::VERSIONS_MANAGE},
     {"extraslist", Capability::EXTRAS_LIST},
     {"extrasmanage", Capability::EXTRAS_MANAGE},
+    {"relatedlist", Capability::RELATED_LIST},
     {"linktvshow", Capability::LINK_TVSHOW},
     {"scannewcontent", Capability::SCAN_NEW_CONTENT},
 }};

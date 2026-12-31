@@ -17,7 +17,10 @@
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryNode.h"
+#include "library/MediaPath.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "music/MusicFileItemClassify.h"
 #include "resources/LocalizeStrings.h"
 #include "resources/ResourcesComponent.h"
@@ -39,6 +42,8 @@
 #include "video/guilib/VideoPlayActionProcessor.h"
 #include "video/guilib/VideoSelectActionProcessor.h"
 
+#include <optional>
+#include <string>
 #include <utility>
 
 using namespace KODI;
@@ -468,23 +473,19 @@ bool CVideoShowExtras::IsVisible(const CFileItem& item) const
 {
   return MEDIA::Can(item, MEDIA::Capability::EXTRAS_LIST);
 }
-bool CVideoShowExtras::Execute(const std::shared_ptr<CFileItem>& item) const
+namespace
 {
-  CVideoDbUrl videoUrl;
-  if (!videoUrl.FromString(item->GetPath()))
-    return false;
+//! The path listing the extras or the related items of a library backend's item; nullopt for others
+std::optional<std::string> RelatedPathOf(const CFileItem& item, bool owned)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference || reference->IsLocal())
+    return std::nullopt;
+  return LIBRARIES::CMediaPath::RelatedPath(*reference, LIBRARIES::Relation{owned});
+}
 
-  CVariant movieIdVariant;
-  if (!videoUrl.GetOption("movieid", movieIdVariant))
-    return false;
-
-  const int movieId = movieIdVariant.asInteger(-1);
-  if (movieId < 0)
-    return false;
-
-  const std::string path = StringUtils::Format("{}{}/{}/", VIDEO::DB_PATH::MOVIE_TITLES, movieId,
-                                               static_cast<int>(VideoAssetType::EXTRA));
-
+void ShowInVideoNav(const std::string& path)
+{
   const int target = WINDOW_VIDEO_NAV;
 
   auto& windowMgr = CServiceBroker::GetGUI()->GetWindowManager();
@@ -499,6 +500,45 @@ bool CVideoShowExtras::Execute(const std::shared_ptr<CFileItem>& item) const
   {
     windowMgr.ActivateWindow(target, {path, "return"});
   }
+}
+} // namespace
+
+bool CVideoShowExtras::Execute(const std::shared_ptr<CFileItem>& item) const
+{
+  if (const std::optional<std::string> path{RelatedPathOf(*item, true)})
+  {
+    ShowInVideoNav(*path);
+    return true;
+  }
+
+  CVideoDbUrl videoUrl;
+  if (!videoUrl.FromString(item->GetPath()))
+    return false;
+
+  CVariant movieIdVariant;
+  if (!videoUrl.GetOption("movieid", movieIdVariant))
+    return false;
+
+  const int movieId = movieIdVariant.asInteger(-1);
+  if (movieId < 0)
+    return false;
+
+  ShowInVideoNav(StringUtils::Format("{}{}/{}/", VIDEO::DB_PATH::MOVIE_TITLES, movieId,
+                                     static_cast<int>(VideoAssetType::EXTRA)));
+  return true;
+}
+
+bool CVideoShowRelated::IsVisible(const CFileItem& item) const
+{
+  return MEDIA::Can(item, MEDIA::Capability::RELATED_LIST);
+}
+
+bool CVideoShowRelated::Execute(const std::shared_ptr<CFileItem>& item) const
+{
+  const std::optional<std::string> path{RelatedPathOf(*item, false)};
+  if (!path)
+    return false;
+  ShowInVideoNav(*path);
   return true;
 }
 

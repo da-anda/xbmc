@@ -181,6 +181,16 @@ const Options VIDEO_VARIANTS{
     {SortBy::LAST_PLAYED, 568, {"%L", "%p", "%L", ""}},
     {SortBy::PLAYCOUNT, 567, {"%L", "%V", "%L", ""}},
 };
+// The extras of an item, in the order their backend gives; the second label is their related type
+const Options EXTRAS{
+    {SortBy::NONE, 571, {"%L", "", "%L", ""}},
+    {SortBy::LABEL, 551, {"%L", "", "%L", ""}},
+};
+// The related items of an item, of any type; the second label is their related type
+const Options RELATED{
+    {SortBy::LABEL, 551, {"%L", "", "%L", ""}, ARTICLES},
+    {SortBy::YEAR, 562, {"%L", "", "%L", ""}},
+};
 const Options SET_MOVIES{
     {SortBy::YEAR, 562, {"%T", "%Y"}},
     {SortBy::SORT_TITLE, 556, {"%T", "%R"}, ARTICLES},
@@ -395,6 +405,10 @@ const std::vector<Entry>& Entries()
        STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, SortBy::LABEL},
     {VIDEO, musicvideo, musicvideo, NODE, VIDEO_VARIANTS,
        STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, STATE::VIDEO_NAV_VERSIONS, SortBy::LABEL},
+    {VIDEO, MEDIA::NameOf(TYPE::EXTRA), NO_PARENT, NODE, EXTRAS,
+       NO_STATE, NO_STATE, NO_STATE, SortBy::NONE, SortOrder::NONE},
+    {VIDEO, LISTING_KIND::RELATED, NO_PARENT, NODE, RELATED,
+       NO_STATE, NO_STATE, NO_STATE, SortBy::LABEL, SortOrder::ASCENDING},
     {VIDEO, movie, NO_PARENT, ADDED_LAST, MOVIES_ADDED_LAST,
        STATE::VIDEO_NAV_TITLES, NO_STATE, NO_STATE, SortBy::NONE, SortOrder::NONE},
     {VIDEO, movie, NO_PARENT, CONTENT, CONTENT_MOVIES,

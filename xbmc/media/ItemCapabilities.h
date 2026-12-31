@@ -42,6 +42,7 @@ enum class Capability
   VERSIONS_MANAGE, //!< Add, remove or change the versions of a movie
   EXTRAS_LIST, //!< Show the extras of a movie
   EXTRAS_MANAGE, //!< Add, remove or rename the extras of a movie
+  RELATED_LIST, //!< Show the related items of an item, such as a movie's sequel
   LINK_TVSHOW, //!< Link a movie to a TV show, or unlink it
   SCAN_NEW_CONTENT, //!< Scan a TV show for new episodes
 };

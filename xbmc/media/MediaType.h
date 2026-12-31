@@ -45,6 +45,10 @@ enum class TYPE
   WRITER,
   //! A person, whatever their role: the role belongs to the link between person and item
   PERSON,
+  //! An extra of an item, whatever its media: a trailer, a commentary, a poster scan
+  EXTRA,
+  //! A folder of extras, such as "Behind the scenes"
+  EXTRA_FOLDER,
   //! A type a library backend defines; its name is kept by MediaType
   CUSTOM,
 };

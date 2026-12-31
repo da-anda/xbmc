@@ -30,6 +30,8 @@ inline constexpr std::string_view ROLE{"role"};
 inline constexpr std::string_view PERSON{"person"};
 //! The labels of variants of a type: editions, releases, ...
 inline constexpr std::string_view VARIANT{"variant"};
+//! The related items of an item, of any type
+inline constexpr std::string_view RELATED{"related"};
 } // namespace LISTING_KIND
 
 /*!

@@ -46,6 +46,7 @@
 #include <set>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace XFILE;
 using namespace KODI;
@@ -223,10 +224,17 @@ std::set<LIBRARIES::Detail> DetailsWantedBy(const CFileItemList& items)
 //! by a TV show
 bool IsHeldBy(MEDIA::TYPE type, MEDIA::TYPE holder)
 {
-  for (const MEDIA::TYPE parent : MEDIA::ParentsOf(type))
+  // Each type once: a type can hold its own, as extras folders do
+  std::vector<MEDIA::TYPE> holders{MEDIA::ParentsOf(type)};
+  for (size_t i = 0; i < holders.size(); ++i)
   {
-    if (parent == holder || IsHeldBy(parent, holder))
+    if (holders[i] == holder)
       return true;
+    for (const MEDIA::TYPE parent : MEDIA::ParentsOf(holders[i]))
+    {
+      if (std::ranges::find(holders, parent) == holders.end())
+        holders.push_back(parent);
+    }
   }
   return false;
 }
@@ -685,7 +693,7 @@ std::shared_ptr<CFileItem> CMediaDirectory::ItemOf(const std::string& path)
 {
   const std::optional<CMediaPath> parsed{CMediaPath::Parse(path)};
   if (!parsed || parsed->GetLevel() != CMediaPath::Level::ITEM || !parsed->GetWithin().empty() ||
-      parsed->IsVariants())
+      parsed->GetRelation() || parsed->IsVariants())
     return nullptr;
   return CServiceBroker::GetLibraryManager().GetItem(
       {parsed->GetBackend(), MEDIA::MediaType::Of(parsed->GetType()), parsed->GetId()});
