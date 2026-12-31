@@ -16,6 +16,7 @@
 #include "filesystem/LibraryPaths.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "library/LibraryManager.h"
 #include "media/ItemCapabilities.h"
 #include "music/MusicFileItemClassify.h"
 #include "resources/LocalizeStrings.h"
@@ -116,7 +117,8 @@ bool CVideoMarkWatched::IsVisible(const CFileItem& item) const
     {
       return item.GetProperty("watched").asInteger() < item.GetProperty("total").asInteger();
     }
-    else if (VIDEO::IsVideoDb(item))
+    // A library's holder without counts, or any folder of the local database
+    else if (VIDEO::IsVideoDb(item) || LIBRARIES::CLibraryManager::IsLibraryItem(item))
       return true;
     else if (StringUtils::StartsWithNoCase(item.GetPath(), MEDIA::LIBRARY_PATH::VIDEO))
       return true;
@@ -153,7 +155,8 @@ bool CVideoMarkUnWatched::IsVisible(const CFileItem& item) const
     {
       return item.GetProperty("watched").asInteger() > 0;
     }
-    else if (VIDEO::IsVideoDb(item))
+    // A library's holder without counts, or any folder of the local database
+    else if (VIDEO::IsVideoDb(item) || LIBRARIES::CLibraryManager::IsLibraryItem(item))
       return true;
     else if (StringUtils::StartsWithNoCase(item.GetPath(), MEDIA::LIBRARY_PATH::VIDEO))
       return true;
