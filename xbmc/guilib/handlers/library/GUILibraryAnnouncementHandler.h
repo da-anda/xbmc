@@ -16,7 +16,9 @@ class CFileItem;
 
 /*!
  * \brief Updates the windows for library events of the library backends: a changed item in every
- * window, and the active window's listing if it lists a type the change affects.
+ * window, and the active window's listing if it lists a type the change affects. Also updates the
+ * art of the playing item and of playlist items when it comes from the changed item, e.g. a song
+ * showing its album's thumb.
  */
 class CGUILibraryAnnouncementHandler : public ANNOUNCEMENT::IAnnouncer
 {

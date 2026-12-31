@@ -57,7 +57,10 @@
 #include "events/NotificationEvent.h"
 #include "language/LanguageLoader.h"
 #include "library/ILibraryBackend.h"
+#include "library/LibraryManager.h"
+#include "library/LibraryNode.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #ifdef HAVE_LIBBLURAY
 #include "filesystem/BlurayDiscCache.h"
 #endif
@@ -2702,12 +2705,26 @@ void CApplication::UpdateLibraries()
 void CApplication::UpdateCurrentPlayArt()
 {
   const auto appPlayer = GetComponent<CApplicationPlayer>();
-  if (!appPlayer->IsPlayingAudio())
+  if (!appPlayer->IsPlaying())
     return;
-  //Clear and reload the art for the currently playing item to show updated art on OSD
-  m_itemCurrentFile->ClearArt();
-  CMusicThumbLoader loader;
-  loader.LoadItem(m_itemCurrentFile.get());
+  // Reload the playing item's art so the OSD shows the change. A library item asks its library,
+  // whose answer includes art taken from the album or show.
+  if (KODI::LIBRARIES::CLibraryManager::IsLibraryItem(*m_itemCurrentFile))
+  {
+    const std::shared_ptr<CFileItem> item{CServiceBroker::GetLibraryManager().GetItem(
+        *KODI::MEDIA::ReferenceOf(*m_itemCurrentFile), {KODI::LIBRARIES::Detail::ART})};
+    if (!item)
+      return;
+    m_itemCurrentFile->SetArt(item->GetArt());
+  }
+  else if (appPlayer->IsPlayingAudio())
+  {
+    m_itemCurrentFile->ClearArt();
+    CMusicThumbLoader loader;
+    loader.LoadItem(m_itemCurrentFile.get());
+  }
+  else
+    return;
   // Mirror changes to GUI item
   CServiceBroker::GetGUI()->GetInfoManager().SetCurrentItem(*m_itemCurrentFile);
 }

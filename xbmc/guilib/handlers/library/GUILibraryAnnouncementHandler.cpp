@@ -9,17 +9,25 @@
 #include "GUILibraryAnnouncementHandler.h"
 
 #include "FileItem.h"
+#include "FileItemList.h"
 #include "GUIUserMessages.h"
+#include "PlayListPlayer.h"
 #include "ServiceBroker.h"
+#include "application/Application.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/WindowIDs.h"
 #include "interfaces/AnnouncementEvents.h"
 #include "interfaces/AnnouncementManager.h"
 #include "library/LibraryManager.h"
+#include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
+#include "playlists/PlayList.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -34,6 +42,46 @@ void RefreshListingsOf(const std::vector<KODI::MEDIA::MediaType>& affected)
   CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_LIBRARY_CHANGED);
   message.SetStringParams(names);
   CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+}
+
+/*!
+ * \brief Whether an item displays art of the changed item: it is that item, or it shows art from
+ * items of that type, e.g. a song showing its album's thumb ("album.thumb").
+ */
+bool ShowsArtOf(const CFileItem& item, const KODI::MEDIA::ItemReference& changed)
+{
+  if (KODI::MEDIA::ReferenceOf(item) == changed)
+    return true;
+  const std::string prefix{KODI::MEDIA::NameOf(changed.type) + "."};
+  return std::ranges::any_of(item.GetArt(),
+                             [&prefix](const auto& art) { return art.first.starts_with(prefix); });
+}
+
+//! Updates the art of the playing item and of playlist items after a library item's art changed
+void UpdateArtShownOf(const KODI::MEDIA::ItemReference& changed)
+{
+  if (ShowsArtOf(g_application.CurrentFileItem(), changed))
+    g_application.UpdateCurrentPlayArt();
+
+  using KODI::PLAYLIST::Id;
+  for (const auto& [id, path, window] :
+       {std::tuple{Id::TYPE_MUSIC, "playlistmusic://", WINDOW_MUSIC_PLAYLIST},
+        std::tuple{Id::TYPE_VIDEO, "playlistvideo://", WINDOW_VIDEO_PLAYLIST}})
+  {
+    // The art loads again when the playlist is shown
+    bool cleared{false};
+    const KODI::PLAYLIST::CPlayList& playlist{CServiceBroker::GetPlaylistPlayer().GetPlaylist(id)};
+    for (int i = 0; i < playlist.size(); ++i)
+    {
+      if (ShowsArtOf(*playlist[i], changed))
+      {
+        playlist[i]->ClearArt();
+        cleared = true;
+      }
+    }
+    if (cleared)
+      CFileItemList(path).RemoveDiscCache(window);
+  }
 }
 } // namespace
 
@@ -62,6 +110,9 @@ void CGUILibraryAnnouncementHandler::OnLibraryBackendEvent(
     CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM,
                         keepLabels ? GUI_MSG_FLAG_KEEP_CURRENT_LABELS : 0, item);
     CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+
+    if (const auto reference{KODI::MEDIA::ReferenceOf(*update->item)})
+      UpdateArtShownOf(*reference);
   }
   else if (const auto* refresh = std::get_if<LIBRARY::Refresh>(&event);
            refresh && !refresh->backend.empty())
