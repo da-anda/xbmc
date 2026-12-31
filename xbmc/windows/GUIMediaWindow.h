@@ -197,6 +197,11 @@ protected:
    * \param[in] directory Directory
    */
   void RemoveDiscCache(const std::string& directory) const;
+  /*!
+   * \brief Whether a listed item is the item an update names: a library item by its reference, any
+   * other by its path.
+   */
+  static bool IsListedAs(const CFileItem& listed, const CFileItem& item);
   //! Removes the cached listing an item that changed while the window was inactive is listed in
   void RemoveDiscCacheOf(const CFileItem& item) const;
   //! Puts an item where the item it replaces is listed

@@ -449,23 +449,22 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
           // What changed of the item, as a library change names it; empty for anything
           const std::set<KODI::MEDIA::Capability> changed{
               CGUILibraryAnnouncementHandler::ChangedAspectsOf(message)};
-          if (m_vecItems->UpdateItem(newItem.get(), replaceLabels, changed) ==
-              CFileItem::InfoUpdate::FULL)
+          CFileItemList updated;
+          for (const auto& item : *m_vecItems)
           {
-            if (const CFileItemPtr updated{m_vecItems->Get(newItem->GetPath())})
-              OnItemReplaced(updated);
+            if (!IsListedAs(*item, *newItem))
+              continue;
+            if (item->UpdateInfo(*newItem, replaceLabels,
+                                 MultipleEpisodes::DONT_GROUP_MULTIPLE_EPISODES,
+                                 changed) == CFileItem::InfoUpdate::FULL)
+              OnItemReplaced(item);
+            updated.Add(item);
           }
-          if (replaceLabels && m_guiState)
+          if (replaceLabels && m_guiState && !updated.IsEmpty())
           {
             // The updated item's labels as the listing shows them, not as they came
             LABEL_MASKS labelMasks;
             m_guiState->GetSortMethodLabelMasks(labelMasks);
-            CFileItemList updated;
-            for (const auto& item : *m_vecItems)
-            {
-              if (item->IsSamePath(newItem.get()))
-                updated.Add(item);
-            }
             CLabelFormatter::FormatItemLabels(updated, labelMasks);
           }
 
@@ -2438,6 +2437,16 @@ void CGUIMediaWindow::ResendDeferredPathUpdates()
     message.SetStringParam(path);
     CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message, GetID());
   }
+}
+
+bool CGUIMediaWindow::IsListedAs(const CFileItem& listed, const CFileItem& item)
+{
+  if (listed.IsParentFolder())
+    return false;
+  // A library item's path holds the options of the listing it is in, such as those of a set
+  // grouped in a movie listing, so it is found by its reference
+  const std::optional<KODI::MEDIA::ItemReference> reference{KODI::MEDIA::ReferenceOf(item)};
+  return reference ? KODI::MEDIA::ReferenceOf(listed) == reference : listed.IsSamePath(&item);
 }
 
 void CGUIMediaWindow::RemoveDiscCacheOf(const CFileItem& item) const
