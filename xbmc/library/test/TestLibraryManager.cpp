@@ -576,6 +576,38 @@ TEST(TestLibraryManager, AVariantAskedForOnItsOwnShowsItsItemsValuesItLeavesOut)
   EXPECT_EQ("m1", VariantOf(*shown)) << "the item is known for its other variants";
 }
 
+TEST(TestLibraryManager, AnItemWithVariantsShowsTheirProgress)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(std::string{FAKE})};
+  backend->stored = {MEDIA::Capability::PROGRESS};
+  manager.Register(backend);
+  const auto movie{Listed(MEDIA::TYPE::MOVIE, "m1")};
+  SetHasVariants(*movie, true);
+  const auto theatrical{Listed(MEDIA::TYPE::MOVIE, "m1-th", 1)};
+  SetVariantOf(*theatrical, "m1");
+  SetLabels(*theatrical, {{"edition", "Theatrical"}});
+  const auto cut{Listed(MEDIA::TYPE::MOVIE, "m1-dc")};
+  SetVariantOf(*cut, "m1");
+  SetLabels(*cut, {{"edition", "Director's Cut"}});
+  backend->listed = {movie, theatrical, cut, Listed(MEDIA::TYPE::MOVIE, "m2", 3)};
+
+  CFileItemList items;
+  ASSERT_TRUE(manager.ListFrom(*backend, ListRequest{}, items));
+  const auto listed{
+      std::ranges::find_if(items, [](const auto& item) { return item->GetLabel() == "m1"; })};
+  ASSERT_NE(items.end(), listed);
+  EXPECT_EQ(1, (*listed)->GetProperty("watched").asInteger());
+  EXPECT_EQ(2, (*listed)->GetProperty("total").asInteger()) << "two editions, one watched";
+  const ListRequest& asked{backend->requests.back()};
+  EXPECT_EQ(std::vector<std::string>{"m1"}, asked.ids) << "only the item with variants";
+  EXPECT_TRUE(asked.details.contains(Detail::VARIANTS));
+
+  const auto one{manager.GetItem({std::string{FAKE}, MEDIA::TYPE::MOVIE, "m1"})};
+  ASSERT_TRUE(one);
+  EXPECT_EQ(2, one->GetProperty("total").asInteger()) << "asked for on its own too";
+}
+
 TEST(TestLibraryManager, ABackendThatStoresThePlayStateListsItsOwn)
 {
   CLibraryManager manager;

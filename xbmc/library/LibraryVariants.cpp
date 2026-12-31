@@ -10,6 +10,7 @@
 
 #include "FileItem.h"
 #include "FileItemList.h"
+#include "library/LibraryNode.h"
 #include "library/MediaPath.h"
 #include "media/LibraryItemReference.h"
 #include "utils/StringUtils.h"
@@ -17,6 +18,8 @@
 #include "video/VideoInfoTag.h"
 #include "video/VideoManagerTypes.h"
 
+#include <algorithm>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -183,6 +186,55 @@ void ListVariantsInPlace(CFileItemList& items)
   items.ClearItems();
   for (const auto& item : listed)
     items.Add(item);
+}
+
+void ShowProgressOfVariants(CFileItem& item,
+                            const std::vector<std::shared_ptr<CFileItem>>& variants)
+{
+  //! \todo Other media types, once their variants have a play state Kodi shows
+  if (!item.HasVideoInfoTag())
+    return;
+  std::map<std::string, bool, std::less<>> watchedByEdition;
+  int playCount{0};
+  int inProgress{0};
+  CDateTime lastPlayed;
+  const CVideoInfoTag* resumes{nullptr};
+  for (const auto& variant : variants)
+  {
+    if (!variant->HasVideoInfoTag())
+      continue;
+    const CVideoInfoTag& tag{*variant->GetVideoInfoTag()};
+    const VariantLabels labels{LabelsOf(*variant)};
+    const auto edition{labels.find(VARIANT_LABEL::EDITION)};
+    bool& watched{watchedByEdition[edition != labels.end() ? edition->second : ""]};
+    watched = watched || tag.GetPlayCount() > 0;
+    playCount += tag.GetPlayCount();
+    if (tag.m_lastPlayed.IsValid() && (!lastPlayed.IsValid() || tag.m_lastPlayed > lastPlayed))
+      lastPlayed = tag.m_lastPlayed;
+    if (tag.GetResumePoint().IsPartWay())
+    {
+      ++inProgress;
+      if (!resumes || tag.m_lastPlayed > resumes->m_lastPlayed)
+        resumes = &tag;
+    }
+  }
+  if (watchedByEdition.empty())
+    return;
+
+  const int editions{static_cast<int>(watchedByEdition.size())};
+  const int watched{static_cast<int>(
+      std::ranges::count_if(watchedByEdition, [](const auto& edition) { return edition.second; }))};
+  CVideoInfoTag& tag{*item.GetVideoInfoTag()};
+  // As for a set, a play count only once everything is watched; until then the counts tell
+  tag.SetPlayCount(watched == editions ? playCount : 0);
+  tag.m_lastPlayed = lastPlayed;
+  tag.SetResumePoint(resumes ? resumes->GetResumePoint() : CBookmark{});
+  item.SetProperty("total", editions);
+  item.SetProperty("watched", watched);
+  item.SetProperty("unwatched", editions - watched);
+  item.SetProperty("inprogress", inProgress);
+  item.SetOverlayImage(tag.GetPlayCount() > 0 ? CGUIListItem::ICON_OVERLAY_WATCHED
+                                              : CGUIListItem::ICON_OVERLAY_UNWATCHED);
 }
 
 void KeepVariantsLabelled(CFileItemList& items, std::string_view type, std::string_view label)

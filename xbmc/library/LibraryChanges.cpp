@@ -15,6 +15,7 @@
 #include "interfaces/AnnouncementManager.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryVariants.h"
 #include "library/ListingCache.h"
 #include "library/MediaPath.h"
 #include "utils/log.h"
@@ -358,6 +359,23 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
   std::map<std::string, std::vector<MEDIA::ItemReference>> changedByType;
   for (const auto& reference : pending.changed)
     changedByType[MEDIA::NameOf(reference.type)].push_back(reference);
+  const auto announce{
+      [&](const CFileItemList& items, const auto& aspects)
+      {
+        for (const auto& item : items)
+        {
+          const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+          // An item keeps a path its backend gives it
+          if (!reference || reference->backend != backendId ||
+              (item->GetPath().empty() && !SetIdentityPath(*item, *reference)))
+            continue;
+          m_announce(ANNOUNCEMENT::LibraryBackendEvent{
+              LIBRARY::Update{.item = item,
+                              .affected = {reference->type},
+                              .changed = aspects(*reference)}});
+          Add(refreshed, HoldingAffected(reference->type, aspects(*reference)));
+        }
+      }};
   for (const auto& [typeName, references] : changedByType)
   {
     const MEDIA::MediaType type{references.front().type};
@@ -368,19 +386,27 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
         Add(refreshed, MEDIA::AffectedBy(type, aspectsOf(reference)));
       continue;
     }
+    announce(items, aspectsOf);
+
+    // An item shows the progress of its variants, so a variant's progress changes it too
+    std::vector<MEDIA::ItemReference> itemsOfVariants;
     for (const auto& item : items)
     {
       const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
-      // An item keeps a path its backend gives it
-      if (!reference || reference->backend != backendId ||
-          (item->GetPath().empty() && !SetIdentityPath(*item, *reference)))
+      const std::optional<std::string> of{LIBRARIES::VariantOf(*item)};
+      if (!reference || !of)
         continue;
-      m_announce(ANNOUNCEMENT::LibraryBackendEvent{
-          LIBRARY::Update{.item = item,
-                          .affected = {reference->type},
-                          .changed = aspectsOf(*reference)}});
-      Add(refreshed, HoldingAffected(reference->type, aspectsOf(*reference)));
+      const std::set<MEDIA::Capability> aspects{aspectsOf(*reference)};
+      const MEDIA::ItemReference holder{reference->backend, reference->type, *of};
+      if ((aspects.empty() || aspects.contains(MEDIA::Capability::PROGRESS)) &&
+          std::ranges::find(references, holder) == references.end() &&
+          std::ranges::find(itemsOfVariants, holder) == itemsOfVariants.end())
+        itemsOfVariants.push_back(holder);
     }
+    CFileItemList holders;
+    if (!itemsOfVariants.empty() && ListAgain(*backend, type, itemsOfVariants, holders))
+      announce(holders, [](const MEDIA::ItemReference&)
+               { return std::set<MEDIA::Capability>{MEDIA::Capability::PROGRESS}; });
   }
 
   // Added and removed items make one refresh of what they affect

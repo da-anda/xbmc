@@ -434,6 +434,46 @@ bool ShowsNoPlayState(const ILibraryBackend& backend)
 {
   return !backend.Stores(MEDIA::Capability::PROGRESS);
 }
+
+/*!
+ * \brief Shows on the items that have variants the progress of their variants. Asks the backend
+ * for the variants once per media type, by the ids of those items.
+ */
+void ShowProgressOfVariants(ILibraryBackend& backend, const CFileItemList& items)
+{
+  std::map<std::string, std::vector<std::string>, std::less<>> idsByType;
+  for (const auto& item : items)
+  {
+    if (const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+        reference && HasVariants(*item))
+      idsByType[reference->type.Name()].push_back(reference->id);
+  }
+  for (const auto& [type, ids] : idsByType)
+  {
+    ListRequest request;
+    request.kind = Kind{MEDIA::MediaType::Of(type)};
+    request.of = MEDIA::MediaType::Of(type);
+    request.ids = ids;
+    request.details = {Detail::VARIANTS};
+    CFileItemList answer;
+    if (!backend.List(request, answer))
+      continue;
+    std::map<std::string, std::vector<std::shared_ptr<CFileItem>>, std::less<>> variantsOf;
+    for (const auto& variant : answer)
+    {
+      if (const std::optional<std::string> of{VariantOf(*variant)})
+        variantsOf[*of].push_back(variant);
+    }
+    for (const auto& item : items)
+    {
+      const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(*item)};
+      if (!reference || reference->type.Name() != type || !HasVariants(*item))
+        continue;
+      if (const auto variants{variantsOf.find(reference->id)}; variants != variantsOf.end())
+        LIBRARIES::ShowProgressOfVariants(*item, variants->second);
+    }
+  }
+}
 } // namespace
 
 std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& reference,
@@ -453,6 +493,12 @@ std::shared_ptr<CFileItem> CLibraryManager::GetItem(const MEDIA::ItemReference& 
   }
   if (ShowsNoPlayState(*backend))
     ClearPlayState(*item);
+  else if (HasVariants(*item))
+  {
+    CFileItemList items;
+    items.Add(item);
+    ShowProgressOfVariants(*backend, items);
+  }
   if (!MEDIA::IsLocalLibrary(backend->GetId()))
   {
     ShowArtOfServer(*item, backend->GetId());
@@ -489,6 +535,9 @@ bool CLibraryManager::ListFrom(ILibraryBackend& backend,
     for (const auto& item : items)
       ClearPlayState(*item);
   }
+  // Where the variants aren't listed in place of their items
+  else if (!request.details.contains(Detail::VARIANTS))
+    ShowProgressOfVariants(backend, items);
   if (!MEDIA::IsLocalLibrary(backend.GetId()))
   {
     for (const auto& item : items)

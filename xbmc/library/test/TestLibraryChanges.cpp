@@ -10,6 +10,7 @@
 #include "interfaces/AnnouncementEvents.h"
 #include "library/LibraryChanges.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryVariants.h"
 #include "library/test/CachedListings.h"
 #include "library/test/FakeLibraryBackend.h"
 #include "media/ItemCapabilities.h"
@@ -108,6 +109,28 @@ TEST_F(TestLibraryChanges, AChangedItemIsListedAgainAndAnnounced)
   EXPECT_EQ((std::vector<std::string>{"set"}), NamesOf(holding->affected))
       << "the listings of the types holding it, which may show what changed";
   EXPECT_EQ(0, m_backend->learned);
+}
+
+TEST_F(TestLibraryChanges, AVariantsChangedProgressAlsoChangesItsItem)
+{
+  auto cut{std::make_shared<CFileItem>("Movie One")};
+  MEDIA::SetReference(*cut, Movie("m1-dc"));
+  SetVariantOf(*cut, "m1");
+  m_backend->listed.push_back(cut);
+
+  m_changes.ItemsChanged(FAKE, {Movie("m1-dc")}, {MEDIA::Capability::USER_RATING});
+  m_changes.Flush();
+  EXPECT_EQ(1u, Announced().size()) << "its item shows nothing of a variant's rating";
+
+  m_announced.clear();
+  m_changes.ItemsChanged(FAKE, {Movie("m1-dc")}, {MEDIA::Capability::PROGRESS});
+  m_changes.Flush();
+  const auto events{Announced()};
+  ASSERT_EQ(3u, events.size());
+  const auto* item{std::get_if<LIBRARY::Update>(&events[1])};
+  ASSERT_NE(nullptr, item);
+  ASSERT_NE(nullptr, item->item);
+  EXPECT_EQ(Movie("m1"), MEDIA::ReferenceOf(*item->item)) << "listed again, with the progress";
 }
 
 TEST_F(TestLibraryChanges, SeveralChangedItemsAreListedAgainByTheirIds)

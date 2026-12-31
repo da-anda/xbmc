@@ -168,3 +168,72 @@ TEST(TestLibraryVariants, AVariantsOwnValuesComeBeforeItsItems)
   EXPECT_EQ(2001, tag.GetYear());
   EXPECT_EQ(6000u, tag.GetDuration()) << "its item's, having none of its own";
 }
+
+namespace
+{
+std::shared_ptr<CFileItem> Played(const std::string& id,
+                                  const std::string& edition,
+                                  int playCount,
+                                  const std::string& lastPlayed = {})
+{
+  auto variant{Variant("m1", id, edition)};
+  if (edition.empty())
+    SetLabels(*variant, {});
+  CVideoInfoTag& tag{*variant->GetVideoInfoTag()};
+  tag.SetPlayCount(playCount);
+  if (!lastPlayed.empty())
+    tag.m_lastPlayed.SetFromDBDateTime(lastPlayed);
+  return variant;
+}
+} // namespace
+
+TEST(TestLibraryVariants, AnItemIsWatchedWhenAnyCopyOfEachEditionIs)
+{
+  auto movie{Movie("m1")};
+  ShowProgressOfVariants(*movie, {Played("m1-4k", "Theatrical", 0),
+                                  Played("m1-hd", "Theatrical", 2, "2026-12-01 20:00:00")});
+  const CVideoInfoTag& tag{*movie->GetVideoInfoTag()};
+  EXPECT_EQ(2, tag.GetPlayCount()) << "one edition, watched in one of its copies";
+  EXPECT_EQ("2026-12-01 20:00:00", tag.m_lastPlayed.GetAsDBDateTime());
+  EXPECT_EQ(1, movie->GetProperty("total").asInteger());
+  EXPECT_EQ(1, movie->GetProperty("watched").asInteger());
+  EXPECT_FALSE(movie->IsResumable());
+
+  auto unlabelled{Movie("m1")};
+  ShowProgressOfVariants(*unlabelled, {Played("m1-4k", "", 1), Played("m1-hd", "", 0)});
+  EXPECT_EQ(1, unlabelled->GetVideoInfoTag()->GetPlayCount())
+      << "variants without an edition are one edition";
+}
+
+TEST(TestLibraryVariants, AnItemWithAnEditionNotWatchedIsPartlyWatched)
+{
+  auto movie{Movie("m1")};
+  movie->SetFolder(true);
+  ShowProgressOfVariants(*movie,
+                         {Played("m1-th", "Theatrical", 1), Played("m1-dc", "Director's Cut", 0)});
+  EXPECT_EQ(0, movie->GetVideoInfoTag()->GetPlayCount()) << "as a set, until all are watched";
+  EXPECT_EQ(2, movie->GetProperty("total").asInteger());
+  EXPECT_EQ(1, movie->GetProperty("watched").asInteger());
+  EXPECT_EQ(1, movie->GetProperty("unwatched").asInteger());
+  EXPECT_TRUE(movie->IsResumable()) << "partly watched, as a set shows it";
+}
+
+TEST(TestLibraryVariants, AnItemResumesTheVariantInProgressPlayedLast)
+{
+  auto earlier{Played("m1-th", "Theatrical", 0, "2026-12-01 20:00:00")};
+  earlier->GetVideoInfoTag()->SetResumePoint(600.0, 6000.0, "");
+  auto later{Played("m1-dc", "Director's Cut", 0, "2026-12-02 20:00:00")};
+  later->GetVideoInfoTag()->SetResumePoint(1200.0, 6600.0, "");
+
+  auto movie{Movie("m1")};
+  movie->GetVideoInfoTag()->SetResumePoint(60.0, 6000.0, "");
+  ShowProgressOfVariants(*movie, {earlier, later});
+  EXPECT_EQ(1200.0, movie->GetVideoInfoTag()->GetResumePoint().timeInSeconds);
+  EXPECT_EQ(2, movie->GetProperty("inprogress").asInteger());
+
+  auto none{Movie("m1")};
+  none->GetVideoInfoTag()->SetResumePoint(60.0, 6000.0, "");
+  ShowProgressOfVariants(*none, {Played("m1-th", "Theatrical", 1)});
+  EXPECT_FALSE(none->GetVideoInfoTag()->GetResumePoint().IsPartWay())
+      << "none of its variants is in progress";
+}

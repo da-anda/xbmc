@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class CFileItem;
 class CFileItemList;
@@ -62,6 +63,16 @@ std::shared_ptr<CFileItem> CompleteVariant(const CFileItem& item, const CFileIte
  * item (CompleteVariant()). Items without variants stay as they are.
  */
 void ListVariantsInPlace(CFileItemList& items);
+
+/*!
+ * \brief Shows on an item the progress of its variants as one. Variants with the same edition label
+ * are one edition; those without one are one edition together. The item is watched when every
+ * edition is, and an edition is watched when any of its variants is. It resumes the variant in
+ * progress that was played last. Like a set, it tells how many editions there are, how many are
+ * watched and how many variants are in progress.
+ */
+void ShowProgressOfVariants(CFileItem& item,
+                            const std::vector<std::shared_ptr<CFileItem>>& variants);
 
 /*!
  * \brief Keeps of a listing the variants with a label of a type, such as the edition
