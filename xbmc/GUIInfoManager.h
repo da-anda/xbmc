@@ -130,7 +130,9 @@ public:
    \sa GetItemInt, GetMultiInfoInt
    */
   bool GetItemInt(int& value, const CGUIListItem* item, int contextWindow, int info) const;
-  bool GetItemBool(const CGUIListItem* item, int contextWindow, int condition) const;
+  bool GetItemBool(const CGUIListItem* item,
+                   int contextWindow,
+                   const KODI::GUILIB::GUIINFO::CGUIInfo& info) const;
 
   /*! \brief Set currently playing file item
    */

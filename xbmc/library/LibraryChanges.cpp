@@ -80,10 +80,11 @@ void Add(std::vector<MEDIA::MediaType>& to, const std::vector<MEDIA::MediaType>&
   }
 }
 
-//! The types holding an item of a type that show its changes as their own
-std::vector<MEDIA::MediaType> HoldingAffected(const MEDIA::MediaType& type)
+//! The types holding an item of a type that show the changed aspects as their own
+std::vector<MEDIA::MediaType> HoldingAffected(const MEDIA::MediaType& type,
+                                              const std::set<MEDIA::Capability>& aspects)
 {
-  std::vector<MEDIA::MediaType> holding{MEDIA::AffectedBy(type)};
+  std::vector<MEDIA::MediaType> holding{MEDIA::AffectedBy(type, aspects)};
   std::erase(holding, type);
   return holding;
 }
@@ -110,11 +111,13 @@ std::optional<std::vector<MEDIA::MediaType>> TypesOf(const std::string& contentT
 
 CLibraryChanges::CLibraryChanges(CLibraryManager& manager,
                                  std::chrono::milliseconds delay,
-                                 Announce announce)
+                                 Announce announce,
+                                 std::chrono::milliseconds writeTimeout)
   : CThread("LibraryChanges"),
     m_manager(manager),
     m_delay(delay),
-    m_announce(std::move(announce))
+    m_announce(std::move(announce)),
+    m_writeTimeout(writeTimeout)
 {
   if (!m_announce)
     m_announce = [](const ANNOUNCEMENT::Announcement& announcement)
@@ -138,9 +141,16 @@ void CLibraryChanges::Start()
 }
 
 void CLibraryChanges::ItemsChanged(const std::string& backend,
-                                   const std::vector<MEDIA::ItemReference>& items)
+                                   const std::vector<MEDIA::ItemReference>& items,
+                                   const std::set<MEDIA::Capability>& aspects)
 {
-  Report(backend, [&items](Pending& pending) { AddOnce(pending.changed, items); });
+  Report(backend,
+         [&items, &aspects](Pending& pending)
+         {
+           AddOnce(pending.changed, items);
+           for (const auto& item : items)
+             pending.changedAspects.emplace_back(item, aspects);
+         });
 }
 
 void CLibraryChanges::ItemsAdded(const std::string& backend,
@@ -173,15 +183,24 @@ void CLibraryChanges::Process()
 {
   while (!m_bStop)
   {
-    m_reported.Wait();
-    // What's reported until the reports pause is handled with it, at the latest after m_delay
-    const auto until{std::chrono::steady_clock::now() + m_delay};
-    for (auto now{std::chrono::steady_clock::now()}; now < until && !m_bStop;
-         now = std::chrono::steady_clock::now())
+    bool writing;
     {
-      const auto left{std::chrono::duration_cast<std::chrono::milliseconds>(until - now)};
-      if (!m_reported.Wait(std::min(PAUSE, left)))
-        break;
+      std::unique_lock lock(m_lock);
+      writing = !m_writes.empty();
+    }
+    // Written items are checked for a timeout now and then
+    const bool reported{writing ? m_reported.Wait(std::chrono::seconds{1}) : m_reported.Wait()};
+    if (reported)
+    {
+      // What's reported until the reports pause is handled with it, at the latest after m_delay
+      const auto until{std::chrono::steady_clock::now() + m_delay};
+      for (auto now{std::chrono::steady_clock::now()}; now < until && !m_bStop;
+           now = std::chrono::steady_clock::now())
+      {
+        const auto left{std::chrono::duration_cast<std::chrono::milliseconds>(until - now)};
+        if (!m_reported.Wait(std::min(PAUSE, left)))
+          break;
+      }
     }
     if (m_bStop)
       break;
@@ -189,8 +208,80 @@ void CLibraryChanges::Process()
   }
 }
 
+void CLibraryChanges::BeginWrite(const MEDIA::ItemReference& item,
+                                 const std::set<MEDIA::Capability>& aspects)
+{
+  {
+    std::unique_lock lock(m_lock);
+    const auto it{std::ranges::find(m_writes, item, &Write::item)};
+    if (it != m_writes.end())
+    {
+      it->aspects.insert(aspects.begin(), aspects.end());
+      it->since = std::chrono::steady_clock::now();
+    }
+    else
+      m_writes.push_back({item, aspects, std::chrono::steady_clock::now()});
+  }
+  // An idle thread waits for reports only; woken, it checks the written items for a timeout too
+  m_reported.Set();
+}
+
+void CLibraryChanges::EndWrite(const MEDIA::ItemReference& item,
+                               const std::set<MEDIA::Capability>& aspects)
+{
+  std::unique_lock lock(m_lock);
+  const auto it{std::ranges::find(m_writes, item, &Write::item)};
+  if (it == m_writes.end())
+    return;
+  for (const MEDIA::Capability aspect : aspects)
+    it->aspects.erase(aspect);
+  if (it->aspects.empty())
+    m_writes.erase(it);
+}
+
+void CLibraryChanges::EndWrites(const std::vector<MEDIA::ItemReference>& items)
+{
+  std::unique_lock lock(m_lock);
+  std::erase_if(m_writes, [&items](const Write& write)
+                { return std::ranges::find(items, write.item) != items.end(); });
+}
+
+bool CLibraryChanges::IsWriting(const MEDIA::ItemReference& item,
+                                MEDIA::Capability aspect,
+                                std::chrono::milliseconds after) const
+{
+  std::unique_lock lock(m_lock);
+  const auto it{std::ranges::find(m_writes, item, &Write::item)};
+  return it != m_writes.end() && it->aspects.contains(aspect) &&
+         std::chrono::steady_clock::now() - it->since >= after;
+}
+
+void CLibraryChanges::ReloadTimedOutWrites()
+{
+  std::map<std::string, std::vector<MEDIA::ItemReference>> timedOut;
+  {
+    std::unique_lock lock(m_lock);
+    const auto now{std::chrono::steady_clock::now()};
+    std::erase_if(m_writes,
+                  [&](const Write& write)
+                  {
+                    if (now - write.since < m_writeTimeout)
+                      return false;
+                    timedOut[write.item.backend].push_back(write.item);
+                    return true;
+                  });
+  }
+  for (const auto& [backend, items] : timedOut)
+  {
+    CLog::LogF(LOGDEBUG, "library backend {} didn't report {} written items, listing them again",
+               backend, items.size());
+    ItemsChanged(backend, items);
+  }
+}
+
 void CLibraryChanges::Flush()
 {
+  ReloadTimedOutWrites();
   std::map<std::string, Pending> pending;
   {
     std::unique_lock lock(m_lock);
@@ -225,6 +316,16 @@ bool CLibraryChanges::ListAgain(ILibraryBackend& backend,
 void CLibraryChanges::Handle(const std::string& backendId, const Pending& pending)
 {
   namespace LIBRARY = ANNOUNCEMENT::EVENT::LIBRARY;
+  // Whatever the backend reported ends the writes of those items
+  for (const auto& [item, aspects] : pending.changedAspects)
+  {
+    if (aspects.empty())
+      EndWrites({item});
+    else
+      EndWrite(item, aspects);
+  }
+  EndWrites(pending.removed);
+
   const auto backend{m_manager.GetBackend(backendId)};
   if (!backend)
   {
@@ -234,6 +335,21 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
 
   ClearListingCaches(*backend, pending.contentTypes,
                      {&pending.changed, &pending.added, &pending.removed});
+
+  // What changed of an item, as its reports name it; empty for anything
+  const auto aspectsOf{[&pending](const MEDIA::ItemReference& item)
+                       {
+                         std::set<MEDIA::Capability> aspects;
+                         for (const auto& [reported, named] : pending.changedAspects)
+                         {
+                           if (reported != item)
+                             continue;
+                           if (named.empty())
+                             return std::set<MEDIA::Capability>{};
+                           aspects.insert(named.begin(), named.end());
+                         }
+                         return aspects;
+                       }};
 
   // Changed items are listed again, a type at a time; what can't be is refreshed, as are the
   // listings of the types holding them, once for all of them
@@ -248,7 +364,8 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
     CFileItemList items;
     if (!ListAgain(*backend, type, references, items))
     {
-      Add(refreshed, MEDIA::AffectedBy(type));
+      for (const auto& reference : references)
+        Add(refreshed, MEDIA::AffectedBy(type, aspectsOf(reference)));
       continue;
     }
     for (const auto& item : items)
@@ -260,7 +377,7 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
         continue;
       m_announce(ANNOUNCEMENT::LibraryBackendEvent{
           LIBRARY::Update{.item = item, .affected = {reference->type}}});
-      Add(refreshed, HoldingAffected(reference->type));
+      Add(refreshed, HoldingAffected(reference->type, aspectsOf(*reference)));
     }
   }
 

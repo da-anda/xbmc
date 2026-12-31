@@ -7,6 +7,7 @@
  */
 
 #include "FileItem.h"
+#include "GUIInfoManager.h"
 #include "ServiceBroker.h"
 #include "guilib/guiinfo/GUIInfo.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
@@ -16,6 +17,11 @@
 #include "media/LibraryItemReference.h"
 #include "music/tags/MusicInfoTag.h"
 #include "video/VideoInfoTag.h"
+
+#include <chrono>
+#include <memory>
+#include <string>
+#include <thread>
 
 #include <gtest/gtest.h>
 
@@ -111,4 +117,33 @@ TEST(TestListItemBackend, TheLibraryPathOfABackendItemIsItsIdentity)
   MEDIA::SetReference(set, {"library.backend.fake/1", MEDIA::TYPE::VIDEO_COLLECTION, "s1"});
   EXPECT_EQ("media://backends/library.backend.fake/1/items/set/s1/",
             Label(set, LISTITEM_LIBRARY_PATH));
+}
+
+TEST(TestListItemBackend, AnItemShowsItIsUpdatingOnlyOnceItTakes)
+{
+  auto& manager{CServiceBroker::GetLibraryManager()};
+  const auto backend{
+      std::make_shared<LIBRARIES::TEST::CFakeLibraryBackend>("library.backend.fake/3")};
+  manager.Register(backend);
+  const auto item{
+      std::make_shared<CFileItem>("media://backends/library.backend.fake/3/items/movie/m1", false)};
+  MEDIA::SetReference(*item, {"library.backend.fake/3", MEDIA::TYPE::MOVIE, "m1"});
+  LIBRARIES::ItemChanges changes;
+  changes.userRating = 7;
+  ASSERT_TRUE(manager.UpdateItem(*item, changes));
+
+  CGUIInfoManager infoManager;
+  const auto isUpdating{[&infoManager, &item](const std::string& aspect)
+                        {
+                          return infoManager.EvaluateBool("ListItem.IsUpdating(" + aspect + ")",
+                                                          0, item);
+                        }};
+  EXPECT_FALSE(isUpdating("userrating")) << "not before a quarter of a second";
+  std::this_thread::sleep_for(std::chrono::milliseconds{300});
+  const bool rating{isUpdating("userrating")};
+  const bool art{isUpdating("chooseart")};
+  manager.Unregister("library.backend.fake/3");
+
+  EXPECT_TRUE(rating);
+  EXPECT_FALSE(art);
 }

@@ -16,6 +16,7 @@
 #include "guilib/guiinfo/GUIInfo.h"
 #include "guilib/guiinfo/GUIInfoLabels.h"
 #include "library/LibraryManager.h"
+#include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
 #include "music/MusicLibraryQueue.h"
 #include "profiles/ProfileManager.h"
@@ -27,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <iterator>
 #include <optional>
 #include <utility>
@@ -182,6 +184,17 @@ bool CLibraryGUIInfo::GetBool(bool& value,
 
   switch (info.GetInfo())
   {
+    case LISTITEM_IS_UPDATING:
+    {
+      // A change answered within this isn't shown, so the local library never shows it
+      static constexpr std::chrono::milliseconds SHOWN_AFTER{250};
+      const std::optional<KODI::MEDIA::Capability> aspect{
+          KODI::MEDIA::CapabilityFromName(info.GetData3())};
+      value = aspect && gitem && gitem->IsFileItem() &&
+              CServiceBroker::GetLibraryManager().IsUpdating(*static_cast<const CFileItem*>(gitem),
+                                                             *aspect, SHOWN_AFTER);
+      return true;
+    }
     ///////////////////////////////////////////////////////////////////////////////////////////////
     // LIBRARY_*
     ///////////////////////////////////////////////////////////////////////////////////////////////

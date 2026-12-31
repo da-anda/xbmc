@@ -12,7 +12,9 @@
 #include "library/LibraryManager.h"
 #include "library/test/CachedListings.h"
 #include "library/test/FakeLibraryBackend.h"
+#include "media/ItemCapabilities.h"
 #include "media/LibraryItemReference.h"
+#include "threads/Event.h"
 #include "video/VideoInfoTag.h"
 
 #include <algorithm>
@@ -125,6 +127,28 @@ TEST_F(TestLibraryChanges, SeveralChangedItemsAreListedAgainByTheirIds)
   EXPECT_TRUE(std::holds_alternative<LIBRARY::Refresh>(events[2]));
 }
 
+TEST_F(TestLibraryChanges, WhatChangedDecidesWhichHoldersAreAffected)
+{
+  m_changes.ItemsChanged(FAKE, {Movie("m1")}, {MEDIA::Capability::USER_RATING});
+  m_changes.Flush();
+  auto events{Announced()};
+  ASSERT_EQ(1u, events.size());
+  const auto* rated{std::get_if<LIBRARY::Update>(&events[0])};
+  ASSERT_NE(nullptr, rated);
+  EXPECT_EQ((std::vector<std::string>{"movie"}), NamesOf(rated->affected))
+      << "a set shows nothing of its movies' ratings";
+
+  m_announced.clear();
+  m_changes.ItemsChanged(FAKE, {Movie("m1")}, {MEDIA::Capability::PROGRESS});
+  m_changes.Flush();
+  events = Announced();
+  ASSERT_EQ(2u, events.size());
+  const auto* holding{std::get_if<LIBRARY::Refresh>(&events[1])};
+  ASSERT_NE(nullptr, holding);
+  EXPECT_EQ((std::vector<std::string>{"set"}), NamesOf(holding->affected))
+      << "a set shows its movies' progress";
+}
+
 TEST_F(TestLibraryChanges, AChangedItemTheBackendCantListRefreshesWhatItAffects)
 {
   m_backend->listed.clear();
@@ -203,4 +227,74 @@ TEST_F(TestLibraryChanges, ReportsOfABackendThatIsGoneAreDropped)
   m_changes.ItemsChanged("library.backend.gone/srv1", {Movie("m1")});
   m_changes.Flush();
   EXPECT_TRUE(m_announced.empty());
+}
+
+TEST_F(TestLibraryChanges, AWrittenItemIsBusyUntilItsBackendReportsIt)
+{
+  m_changes.BeginWrite(Movie("m1"), {MEDIA::Capability::USER_RATING});
+  EXPECT_TRUE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::USER_RATING));
+  EXPECT_FALSE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::PROGRESS));
+  EXPECT_FALSE(m_changes.IsWriting(Movie("m2"), MEDIA::Capability::USER_RATING));
+  EXPECT_FALSE(
+      m_changes.IsWriting(Movie("m1"), MEDIA::Capability::USER_RATING, std::chrono::hours{1}));
+
+  m_changes.ItemsChanged(FAKE, {Movie("m1")});
+  m_changes.Flush();
+  EXPECT_FALSE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::USER_RATING));
+}
+
+TEST_F(TestLibraryChanges, AReportNamingWhatChangedEndsOnlyTheWritesOfThat)
+{
+  m_changes.BeginWrite(Movie("m1"), {MEDIA::Capability::USER_RATING});
+  m_changes.BeginWrite(Movie("m1"), {MEDIA::Capability::EDIT_DETAILS});
+
+  m_changes.ItemsChanged(FAKE, {Movie("m1")}, {MEDIA::Capability::USER_RATING});
+  m_changes.Flush();
+  EXPECT_FALSE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::USER_RATING));
+  EXPECT_TRUE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::EDIT_DETAILS));
+}
+
+TEST_F(TestLibraryChanges, AFailedWriteEndsAtOnce)
+{
+  m_changes.BeginWrite(Movie("m1"), {MEDIA::Capability::USER_RATING});
+  m_changes.EndWrite(Movie("m1"), {MEDIA::Capability::USER_RATING});
+  EXPECT_FALSE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::USER_RATING));
+}
+
+TEST(TestLibraryChangesTimeout, ItsThreadListsAWrittenItemItsBackendDoesntReportAgain)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(FAKE)};
+  auto item{std::make_shared<CFileItem>("Movie One")};
+  MEDIA::SetReference(*item, Movie("m1"));
+  backend->listed = {item};
+  manager.Register(backend);
+  CEvent listedAgain;
+  CLibraryChanges changes{manager, std::chrono::milliseconds{0},
+                          [&listedAgain](const ANNOUNCEMENT::Announcement&) { listedAgain.Set(); },
+                          std::chrono::milliseconds{0}};
+  changes.Start();
+
+  changes.BeginWrite(Movie("m1"), {MEDIA::Capability::REFRESH});
+  EXPECT_TRUE(listedAgain.Wait(std::chrono::seconds{3}))
+      << "an idle thread checks the written items once a write begins";
+  EXPECT_FALSE(changes.IsWriting(Movie("m1"), MEDIA::Capability::REFRESH));
+}
+
+TEST(TestLibraryChangesTimeout, AWrittenItemItsBackendDoesntReportIsListedAgain)
+{
+  CLibraryManager manager;
+  const auto backend{std::make_shared<CFakeLibraryBackend>(FAKE)};
+  backend->stored = {MEDIA::Capability::PROGRESS};
+  manager.Register(backend);
+  std::vector<ANNOUNCEMENT::Announcement> announced;
+  CLibraryChanges changes{manager, std::chrono::milliseconds{0},
+                          [&announced](const ANNOUNCEMENT::Announcement& announcement)
+                          { announced.push_back(announcement); }, std::chrono::milliseconds{0}};
+
+  changes.BeginWrite(Movie("m1"), {MEDIA::Capability::PROGRESS});
+  changes.Flush();
+  EXPECT_FALSE(changes.IsWriting(Movie("m1"), MEDIA::Capability::PROGRESS));
+  ASSERT_EQ(1u, backend->itemsAsked.size());
+  EXPECT_EQ(Movie("m1"), backend->itemsAsked[0].first);
 }
