@@ -188,6 +188,49 @@ TEST_F(TestLibraryChanges, AChangedItemTheBackendCantListRefreshesWhatItAffects)
   EXPECT_EQ((std::vector<std::string>{"movie", "set"}), NamesOf(refresh->affected));
 }
 
+TEST_F(TestLibraryChanges, AReplacedItemIsListedAndAnnouncedAsTheItemItReplaces)
+{
+  MEDIA::SetReference(*m_backend->listed[0], Movie("m2"));
+  m_changes.ItemsReplaced(FAKE, {{Movie("m1"), Movie("m2")}});
+  m_changes.Flush();
+
+  ASSERT_EQ(1u, m_backend->itemsAsked.size());
+  EXPECT_EQ(Movie("m2"), m_backend->itemsAsked[0].first);
+  const auto events{Announced()};
+  ASSERT_EQ(2u, events.size()) << "the update, and the refresh of the types holding it";
+  const auto* update{std::get_if<LIBRARY::Update>(&events[0])};
+  ASSERT_NE(nullptr, update);
+  ASSERT_NE(nullptr, update->item);
+  EXPECT_EQ("media://backends/library.backend.fake/srv1/items/movie/m2", update->item->GetPath());
+  EXPECT_EQ(Movie("m1"), update->replaces);
+  EXPECT_EQ((std::vector<std::string>{"movie"}), NamesOf(update->affected));
+  EXPECT_EQ(0, m_backend->learned);
+}
+
+TEST_F(TestLibraryChanges, AnItemReplacedByItselfIsAChangedItem)
+{
+  m_changes.ItemsReplaced(FAKE, {{Movie("m1"), Movie("m1")}});
+  m_changes.Flush();
+
+  const auto events{Announced()};
+  ASSERT_EQ(2u, events.size());
+  const auto* update{std::get_if<LIBRARY::Update>(&events[0])};
+  ASSERT_NE(nullptr, update);
+  EXPECT_FALSE(update->replaces);
+}
+
+TEST_F(TestLibraryChanges, AReplacingItemTheBackendCantListRefreshesWhatItAffects)
+{
+  m_changes.ItemsReplaced(FAKE, {{Movie("m1"), Movie("m9")}});
+  m_changes.Flush();
+
+  const auto events{Announced()};
+  ASSERT_EQ(1u, events.size());
+  const auto* refresh{std::get_if<LIBRARY::Refresh>(&events[0])};
+  ASSERT_NE(nullptr, refresh);
+  EXPECT_EQ((std::vector<std::string>{"movie", "set"}), NamesOf(refresh->affected));
+}
+
 TEST_F(TestLibraryChanges, AddedAndRemovedItemsMakeOneRefreshAndTheBackendLearnsAgain)
 {
   const unsigned int changes{m_manager.GetChangeCount()};
@@ -277,6 +320,15 @@ TEST_F(TestLibraryChanges, AReportNamingWhatChangedEndsOnlyTheWritesOfThat)
   m_changes.Flush();
   EXPECT_FALSE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::USER_RATING));
   EXPECT_TRUE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::EDIT_DETAILS));
+}
+
+TEST_F(TestLibraryChanges, AReplacementEndsTheWritesOfTheItemItReplaces)
+{
+  m_changes.BeginWrite(Movie("m1"), {MEDIA::Capability::REFRESH});
+  MEDIA::SetReference(*m_backend->listed[0], Movie("m2"));
+  m_changes.ItemsReplaced(FAKE, {{Movie("m1"), Movie("m2")}});
+  m_changes.Flush();
+  EXPECT_FALSE(m_changes.IsWriting(Movie("m1"), MEDIA::Capability::REFRESH));
 }
 
 TEST_F(TestLibraryChanges, AFailedWriteEndsAtOnce)

@@ -25,6 +25,7 @@
 #include "application/Application.h"
 #include "filesystem/SourcesDirectory.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "media/LibraryQuery.h"
 #include "media/MediaSection.h"
 #include "messaging/ApplicationMessenger.h"
@@ -48,6 +49,7 @@
 #include "guilib/GUIEditControl.h"
 #include "guilib/GUIKeyboardFactory.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "interfaces/generic/ScriptInvocationManager.h"
@@ -477,25 +479,16 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
           }
         }
         else if (newItem)
-        { // need to remove the disc cache
-          CFileItemList items;
-          items.SetPath(URIUtils::GetDirectory(newItem->GetPath()));
-
-          const bool hasCacheFilename = newItem->HasProperty(ITEM::PROPERTY::CACHE_FILENAME);
-          const bool hasParentPath = newItem->HasProperty(ITEM::PROPERTY::PARENT_PATH);
-
-          // Use the stored cache file name
-          if (hasCacheFilename)
-            items.RemoveDiscCacheCRC(
-                newItem->GetProperty(ITEM::PROPERTY::CACHE_FILENAME).asString());
-
-          if (hasParentPath)
-            RemoveDiscCache(newItem->GetProperty(ITEM::PROPERTY::PARENT_PATH).asString());
-
-          // No stored cache file name or parent path, try the truncated item path as list path
-          if (!hasCacheFilename && !hasParentPath)
-            items.RemoveDiscCache(GetID());
-        }
+          RemoveDiscCacheOf(*newItem);
+      }
+      else if (message.GetParam1() == GUI_MSG_ITEM_REPLACED && message.GetItem())
+      {
+        const auto newItem{std::static_pointer_cast<CFileItem>(message.GetItem())};
+        const auto replaced{CGUILibraryAnnouncementHandler::ReplacedItemOf(message)};
+        if (replaced && IsActive())
+          ReplaceListedItem(*replaced, newItem);
+        else if (replaced)
+          RemoveDiscCacheOf(*newItem);
       }
       else if (message.GetParam1()==GUI_MSG_UPDATE_PATH)
       {
@@ -2448,6 +2441,56 @@ void CGUIMediaWindow::ResendDeferredPathUpdates()
     CGUIMessage message(GUI_MSG_NOTIFY_ALL, GetID(), 0, GUI_MSG_UPDATE_PATH);
     message.SetStringParam(path);
     CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message, GetID());
+  }
+}
+
+void CGUIMediaWindow::RemoveDiscCacheOf(const CFileItem& item) const
+{
+  CFileItemList items;
+  items.SetPath(URIUtils::GetDirectory(item.GetPath()));
+
+  const bool hasCacheFilename = item.HasProperty(ITEM::PROPERTY::CACHE_FILENAME);
+  const bool hasParentPath = item.HasProperty(ITEM::PROPERTY::PARENT_PATH);
+
+  // Use the stored cache file name
+  if (hasCacheFilename)
+    items.RemoveDiscCacheCRC(item.GetProperty(ITEM::PROPERTY::CACHE_FILENAME).asString());
+
+  if (hasParentPath)
+    RemoveDiscCache(item.GetProperty(ITEM::PROPERTY::PARENT_PATH).asString());
+
+  // No stored cache file name or parent path, try the truncated item path as list path
+  if (!hasCacheFilename && !hasParentPath)
+    items.RemoveDiscCache(GetID());
+}
+
+void CGUIMediaWindow::ReplaceListedItem(const KODI::MEDIA::ItemReference& replaced,
+                                        const std::shared_ptr<CFileItem>& item)
+{
+  CFileItemList updated;
+  for (const auto& listed : *m_vecItems)
+  {
+    if (listed->IsParentFolder() || KODI::MEDIA::ReferenceOf(*listed) != replaced)
+      continue;
+    *listed = CFileItem{*listed, item->GetPath()};
+    listed->UpdateInfo(*item);
+    OnItemReplaced(listed);
+    updated.Add(listed);
+  }
+  if (updated.IsEmpty())
+    return;
+
+  // The fast lookup map has the items by their old paths
+  if (m_vecItems->GetFastLookup())
+  {
+    m_vecItems->SetFastLookup(false);
+    m_vecItems->SetFastLookup(true);
+  }
+  if (m_guiState)
+  {
+    LABEL_MASKS labelMasks;
+    m_guiState->GetSortMethodLabelMasks(labelMasks);
+    CLabelFormatter::FormatItemLabels(updated, labelMasks);
   }
 }
 

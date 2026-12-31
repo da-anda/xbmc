@@ -24,6 +24,7 @@
 #include "filesystem/VideoDatabaseFile.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/actions/Action.h"
 #include "input/actions/ActionIDs.h"
 #include "interfaces/AnnouncementManager.h"
@@ -100,6 +101,13 @@ bool CPlayListPlayer::OnMessage(CGUIMessage &message)
         CFileItemPtr item = std::static_pointer_cast<CFileItem>(message.GetItem());
         playlist.UpdateItem(item.get());
       }
+    }
+    else if (const auto replaced{CGUILibraryAnnouncementHandler::ReplacedItemOf(message)};
+             replaced && message.GetItem())
+    {
+      const auto item{std::static_pointer_cast<CFileItem>(message.GetItem())};
+      for (Id playlistId : {Id::TYPE_MUSIC, Id::TYPE_VIDEO})
+        GetPlaylist(playlistId).ReplaceItem(*replaced, *item);
     }
     break;
   case GUI_MSG_PLAYBACK_STOPPED:

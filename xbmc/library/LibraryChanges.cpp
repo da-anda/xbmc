@@ -166,6 +166,29 @@ void CLibraryChanges::ItemsRemoved(const std::string& backend,
   Report(backend, [&items](Pending& pending) { AddOnce(pending.removed, items); });
 }
 
+void CLibraryChanges::ItemsReplaced(
+    const std::string& backend,
+    const std::vector<std::pair<MEDIA::ItemReference, MEDIA::ItemReference>>& items)
+{
+  Report(backend,
+         [&items](Pending& pending)
+         {
+           for (const auto& [old, item] : items)
+           {
+             if (old == item)
+             {
+               AddOnce(pending.changed, {item});
+               pending.changedAspects.emplace_back(item, std::set<MEDIA::Capability>{});
+             }
+             else if (std::ranges::find(
+                          pending.replaced, old,
+                          &std::pair<MEDIA::ItemReference, MEDIA::ItemReference>::first) ==
+                      pending.replaced.end())
+               pending.replaced.emplace_back(old, item);
+           }
+         });
+}
+
 void CLibraryChanges::ContentChanged(const std::string& backend, const std::string& contentType)
 {
   Report(backend, [&contentType](Pending& pending) { pending.contentTypes.insert(contentType); });
@@ -326,6 +349,14 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
       EndWrite(item, aspects);
   }
   EndWrites(pending.removed);
+  std::vector<MEDIA::ItemReference> replacedItems;
+  std::vector<MEDIA::ItemReference> replacingItems;
+  for (const auto& [old, item] : pending.replaced)
+  {
+    replacedItems.push_back(old);
+    replacingItems.push_back(item);
+  }
+  EndWrites(replacedItems);
 
   const auto backend{m_manager.GetBackend(backendId)};
   if (!backend)
@@ -334,8 +365,9 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
     return;
   }
 
-  ClearListingCaches(*backend, pending.contentTypes,
-                     {&pending.changed, &pending.added, &pending.removed});
+  ClearListingCaches(
+      *backend, pending.contentTypes,
+      {&pending.changed, &pending.added, &pending.removed, &replacedItems, &replacingItems});
 
   // What changed of an item, as its reports name it; empty for anything
   const auto aspectsOf{[&pending](const MEDIA::ItemReference& item)
@@ -359,6 +391,15 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
   std::map<std::string, std::vector<MEDIA::ItemReference>> changedByType;
   for (const auto& reference : pending.changed)
     changedByType[MEDIA::NameOf(reference.type)].push_back(reference);
+  // The item a replacing item replaces
+  const auto replacedBy{[&pending](const MEDIA::ItemReference& item)
+                        {
+                          const auto it{std::ranges::find(
+                              pending.replaced, item,
+                              &std::pair<MEDIA::ItemReference, MEDIA::ItemReference>::second)};
+                          return it != pending.replaced.end() ? std::optional{it->first}
+                                                              : std::nullopt;
+                        }};
   const auto announce{
       [&](const CFileItemList& items, const auto& aspects)
       {
@@ -372,7 +413,8 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
           m_announce(ANNOUNCEMENT::LibraryBackendEvent{
               LIBRARY::Update{.item = item,
                               .affected = {reference->type},
-                              .changed = aspects(*reference)}});
+                              .changed = aspects(*reference),
+                              .replaces = replacedBy(*reference)}});
           Add(refreshed, HoldingAffected(reference->type, aspects(*reference)));
         }
       }};
@@ -407,6 +449,20 @@ void CLibraryChanges::Handle(const std::string& backendId, const Pending& pendin
     if (!itemsOfVariants.empty() && ListAgain(*backend, type, itemsOfVariants, holders))
       announce(holders, [](const MEDIA::ItemReference&)
                { return std::set<MEDIA::Capability>{MEDIA::Capability::PROGRESS}; });
+  }
+
+  // Replacing items are listed again, as changed items; what can't be is refreshed
+  std::map<std::string, std::vector<MEDIA::ItemReference>> replacingByType;
+  for (const auto& reference : replacingItems)
+    replacingByType[MEDIA::NameOf(reference.type)].push_back(reference);
+  for (const auto& [typeName, references] : replacingByType)
+  {
+    const MEDIA::MediaType type{references.front().type};
+    CFileItemList items;
+    if (ListAgain(*backend, type, references, items))
+      announce(items, [](const MEDIA::ItemReference&) { return std::set<MEDIA::Capability>{}; });
+    else
+      Add(refreshed, MEDIA::AffectedByAddingOrRemoving(type));
   }
 
   // Added and removed items make one refresh of what they affect

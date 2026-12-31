@@ -9,16 +9,19 @@
 #pragma once
 
 #include "interfaces/IAnnouncer.h"
+#include "media/LibraryItemReference.h"
 
 #include <memory>
+#include <optional>
 
 class CFileItem;
+class CGUIMessage;
 
 /*!
  * \brief Updates the windows for library events of the library backends: a changed item in every
- * window, and the active window's listing if it lists a type the change affects. Also updates the
- * art of the playing item and of playlist items when it comes from the changed item, e.g. a song
- * showing its album's thumb.
+ * window, a replaced item where the item it replaces is listed, and the active window's listing if
+ * it lists a type the change affects. Also updates the art of the playing item and of playlist
+ * items when it comes from the changed item, e.g. a song showing its album's thumb.
  */
 class CGUILibraryAnnouncementHandler : public ANNOUNCEMENT::IAnnouncer
 {
@@ -34,4 +37,7 @@ public:
    * \param flags GUI_MSG_FLAG_... for GUI_MSG_UPDATE_ITEM
    */
   static void UpdateItem(const std::shared_ptr<CFileItem>& item, int flags = 0);
+
+  //! \brief The item a GUI_MSG_ITEM_REPLACED names as the one its item replaces.
+  static std::optional<KODI::MEDIA::ItemReference> ReplacedItemOf(const CGUIMessage& message);
 };

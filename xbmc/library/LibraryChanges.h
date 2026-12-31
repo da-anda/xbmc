@@ -36,8 +36,9 @@ class ILibraryBackend;
 
 /*!
  * \brief Takes what backends report about changes of their content, and tells the rest of Kodi:
- * changed items are listed again and announced with their new state, added and removed items
- * make listings of their content type refresh, and the backend is asked again what it has.
+ * changed items are listed again and announced with their new state, a replaced item is listed and
+ * announced as the item it replaces, added and removed items make listings of their content type
+ * refresh, and the backend is asked again what it has.
  *
  * Reports are combined for a while, so a burst of them (a server's scan) is handled once. They are
  * handled on a thread of its own, never on the reporting thread.
@@ -77,6 +78,13 @@ public:
   void ItemsAdded(const std::string& backend, const std::vector<MEDIA::ItemReference>& items);
   //! \brief Items of a backend are gone.
   void ItemsRemoved(const std::string& backend, const std::vector<MEDIA::ItemReference>& items);
+  /*!
+   * \brief Items of a backend got a new identity, such as a new id after a refresh: each pair is
+   * the old item and the item it is now. A pair naming the same item twice is a changed item.
+   */
+  void ItemsReplaced(
+      const std::string& backend,
+      const std::vector<std::pair<MEDIA::ItemReference, MEDIA::ItemReference>>& items);
   //! \brief Much of a content type of a backend changed, such as after a scan on its server.
   void ContentChanged(const std::string& backend, const std::string& contentType);
 
@@ -100,6 +108,8 @@ private:
     std::vector<std::pair<MEDIA::ItemReference, std::set<MEDIA::Capability>>> changedAspects;
     std::vector<MEDIA::ItemReference> added;
     std::vector<MEDIA::ItemReference> removed;
+    //! The old item and the item it is now
+    std::vector<std::pair<MEDIA::ItemReference, MEDIA::ItemReference>> replaced;
     std::set<std::string> contentTypes;
   };
 

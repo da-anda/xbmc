@@ -35,6 +35,7 @@
 #include "filesystem/UPnPDirectory.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "guilib/handlers/library/GUILibraryAnnouncementHandler.h"
 #include "input/actions/Action.h"
 #include "interfaces/AnnouncementManager.h"
 #include "interfaces/builtins/Builtins.h"
@@ -617,6 +618,18 @@ bool CApplicationMessageHandling::OnMessage(const CGUIMessage& message)
           const bool replaceLabels = !(message.GetParam2() & GUI_MSG_FLAG_KEEP_CURRENT_LABELS);
           m_app.CurrentFileItem().UpdateInfo(*item, replaceLabels);
           CServiceBroker::GetGUI()->GetInfoManager().UpdateCurrentItem(*item, replaceLabels);
+        }
+      }
+      else if (const auto replaced{CGUILibraryAnnouncementHandler::ReplacedItemOf(message)};
+               replaced && message.GetItem())
+      {
+        // The playing item keeps the path it plays, and takes the new item's identity, so its
+        // progress is stored for that
+        if (KODI::MEDIA::ReferenceOf(m_app.CurrentFileItem()) == *replaced)
+        {
+          const auto item{std::static_pointer_cast<CFileItem>(message.GetItem())};
+          m_app.CurrentFileItem().UpdateInfo(*item);
+          CServiceBroker::GetGUI()->GetInfoManager().UpdateCurrentItem(*item);
         }
       }
     }

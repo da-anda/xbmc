@@ -103,19 +103,30 @@ void CGUILibraryAnnouncementHandler::OnLibraryBackendEvent(
   if (const auto* update = std::get_if<LIBRARY::Update>(&event); update && update->item)
   {
     auto item{std::make_shared<CFileItem>(*update->item)};
-    // A listing may label the item its own way, such as a variant by its edition; only a change of
-    // the title changes its labels
-    const bool keepLabels{!update->changed.empty() &&
-                          !update->changed.contains(KODI::MEDIA::Capability::EDIT_DETAILS)};
-    // Windows find the item by its path, which is the same in every listing, and take from it what
-    // changed
-    CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM,
-                        keepLabels ? GUI_MSG_FLAG_KEEP_CURRENT_LABELS : 0, item);
-    std::vector<std::string> changed;
-    for (const KODI::MEDIA::Capability capability : update->changed)
-      changed.emplace_back(KODI::MEDIA::NameOf(capability));
-    message.SetStringParams(changed);
-    CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+    if (update->replaces)
+    {
+      // Its path may differ from the one the replaced item is listed by, so it is named
+      CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_ITEM_REPLACED, 0, item);
+      message.SetStringParams({update->replaces->backend,
+                               KODI::MEDIA::NameOf(update->replaces->type), update->replaces->id});
+      CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+    }
+    else
+    {
+      // A listing may label the item its own way, such as a variant by its edition; only a change
+      // of the title changes its labels
+      const bool keepLabels{!update->changed.empty() &&
+                            !update->changed.contains(KODI::MEDIA::Capability::EDIT_DETAILS)};
+      // Windows find the item by its path, which is the same in every listing, and take from it
+      // what changed
+      CGUIMessage message(GUI_MSG_NOTIFY_ALL, 0, 0, GUI_MSG_UPDATE_ITEM,
+                          keepLabels ? GUI_MSG_FLAG_KEEP_CURRENT_LABELS : 0, item);
+      std::vector<std::string> changed;
+      for (const KODI::MEDIA::Capability capability : update->changed)
+        changed.emplace_back(KODI::MEDIA::NameOf(capability));
+      message.SetStringParams(changed);
+      CServiceBroker::GetGUI()->GetWindowManager().SendThreadMessage(message);
+    }
 
     if (const auto reference{KODI::MEDIA::ReferenceOf(*update->item)})
       UpdateArtShownOf(*reference);
@@ -123,6 +134,16 @@ void CGUILibraryAnnouncementHandler::OnLibraryBackendEvent(
   else if (const auto* refresh = std::get_if<LIBRARY::Refresh>(&event);
            refresh && !refresh->backend.empty())
     RefreshListingsOf(refresh->affected);
+}
+
+std::optional<KODI::MEDIA::ItemReference> CGUILibraryAnnouncementHandler::ReplacedItemOf(
+    const CGUIMessage& message)
+{
+  if (message.GetParam1() != GUI_MSG_ITEM_REPLACED || message.GetNumStringParams() != 3)
+    return std::nullopt;
+  return KODI::MEDIA::ItemReference{message.GetStringParam(0),
+                                    KODI::MEDIA::MediaType::Of(message.GetStringParam(1)),
+                                    message.GetStringParam(2)};
 }
 
 void CGUILibraryAnnouncementHandler::UpdateItem(const std::shared_ptr<CFileItem>& item, int flags)

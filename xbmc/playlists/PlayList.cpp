@@ -14,6 +14,7 @@
 #include "ServiceBroker.h"
 #include "filesystem/File.h"
 #include "interfaces/AnnouncementManager.h"
+#include "media/LibraryItemReference.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/tags/MusicInfoTag.h"
 #include "utils/ItemProperties.h"
@@ -514,6 +515,15 @@ void CPlayList::UpdateItem(const CFileItem *item)
       *playlistItem = CFileItem(*item, playlistItem->GetPath());
       break;
     }
+  }
+}
+
+void CPlayList::ReplaceItem(const KODI::MEDIA::ItemReference& replaced, const CFileItem& item)
+{
+  for (const CFileItemPtr& playlistItem : m_vecItems)
+  {
+    if (KODI::MEDIA::ReferenceOf(*playlistItem) == replaced)
+      *playlistItem = item;
   }
 }
 

@@ -17,6 +17,11 @@
 class CFileItem;
 class CFileItemList;
 
+namespace KODI::MEDIA
+{
+struct ItemReference;
+}
+
 namespace KODI::PLAYLIST
 {
 
@@ -63,6 +68,8 @@ public:
   int GetPlayable() const { return m_iPlayableItems; }
 
   void UpdateItem(const CFileItem *item);
+  //! \brief Puts a library item in place of the entries of the item it replaces.
+  void ReplaceItem(const KODI::MEDIA::ItemReference& replaced, const CFileItem& item);
 
   const std::string& ResolveURL(const std::shared_ptr<CFileItem>& item) const;
 

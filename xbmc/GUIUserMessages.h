@@ -163,5 +163,9 @@ constexpr const int GUI_MSG_SETTING_LEVEL_CHANGED = GUI_MSG_USER + 52;
 // the backend, and the content type (empty for all)
 constexpr const int GUI_MSG_LIBRARY_CHANGED = GUI_MSG_USER + 53;
 
+// Sent as GUI_MSG_NOTIFY_ALL when a library item got a new identity; the item is the new one, the
+// string params name the old one (see CGUILibraryAnnouncementHandler::ReplacedItemOf())
+constexpr const int GUI_MSG_ITEM_REPLACED = GUI_MSG_USER + 54;
+
 // Sent by CGUIMediaWindow::OnInitWindow to defer Refresh() for plugin:// paths
 constexpr const int GUI_MSG_PLUGIN_REFRESH = GUI_MSG_USER + 55;

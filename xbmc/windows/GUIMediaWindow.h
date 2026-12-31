@@ -32,6 +32,7 @@ class XMLElement;
 namespace KODI::MEDIA
 {
 class CLibraryQuery;
+struct ItemReference;
 }
 
 // base class for all media windows
@@ -196,6 +197,11 @@ protected:
    * \param[in] directory Directory
    */
   void RemoveDiscCache(const std::string& directory) const;
+  //! Removes the cached listing an item that changed while the window was inactive is listed in
+  void RemoveDiscCacheOf(const CFileItem& item) const;
+  //! Puts an item where the item it replaces is listed
+  void ReplaceListedItem(const KODI::MEDIA::ItemReference& replaced,
+                         const std::shared_ptr<CFileItem>& item);
 
   XFILE::CVirtualDirectory m_rootDir;
   CGUIViewControl m_viewControl;

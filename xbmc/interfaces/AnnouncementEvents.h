@@ -12,6 +12,7 @@
 #include "interfaces/AnnouncementMessages.h"
 #include "interfaces/IAnnouncer.h"
 #include "media/ItemCapabilities.h"
+#include "media/LibraryItemReference.h"
 #include "media/MediaStreams.h"
 #include "media/MediaType.h"
 #include "playlists/PlayListTypes.h"
@@ -422,6 +423,8 @@ struct Update
   std::vector<KODI::MEDIA::MediaType> affected{};
   //! Of a library backend's change: what changed, such as the progress; empty for anything
   std::set<KODI::MEDIA::Capability> changed{};
+  //! Of a library backend's change: the item this one replaces, which had another identity
+  std::optional<KODI::MEDIA::ItemReference> replaces{};
 };
 
 struct Remove
