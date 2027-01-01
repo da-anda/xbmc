@@ -429,7 +429,11 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
         if (message.GetNumStringParams())
         {
           if (message.GetParam2()) // param2 is used for resetting the history
+          {
+            // From the path until its listing tells more (Update())
             SetHistoryForPath(message.GetStringParam());
+            m_historyPendingPath = message.GetStringParam();
+          }
 
           CFileItemList list(message.GetStringParam());
           list.RemoveDiscCache(GetID());
@@ -617,7 +621,11 @@ bool CGUIMediaWindow::OnMessage(CGUIMessage& message)
           // (otherwise the root level for the path will be added by default to the path history
           // and we won't be able to move back to the path we came from)
           if (!returning)
+          {
+            // From the path until its listing tells more (Update())
             SetHistoryForPath(m_vecItems->GetPath());
+            m_historyPendingPath = m_vecItems->GetPath();
+          }
         }
       }
       if (message.GetParam1() != WINDOW_INVALID)
@@ -939,6 +947,9 @@ bool CGUIMediaWindow::Update(const std::string &strDirectory, bool updateFilterP
   // stores the selected item in history
   SaveSelectedItemInHistory();
 
+  // Only the next listing can be the one of an opened path
+  const std::string historyPendingPath{std::exchange(m_historyPendingPath, {})};
+
   const std::string previousPath = m_vecItems->GetPath();
 
   // check if the path contains a filter and temporarily remove it
@@ -1085,12 +1096,10 @@ bool CGUIMediaWindow::Update(const std::string &strDirectory, bool updateFilterP
   // Restore selected item from history
   RestoreSelectedItemFromHistory();
 
-  // The path the history holds for this listing, such as a library node opened by
-  // ActivateWindow(), stands for it and isn't a folder of its own to go back to
-  if (!URIUtils::PathEquals(path, m_vecItems->GetPath(), true) &&
-      URIUtils::PathEquals(m_history.GetParentPath(), path, true))
-    m_history.RemoveParentPath();
-  m_history.AddPath(m_vecItems->GetPath(), m_strFilterPath);
+  if (!historyPendingPath.empty() && URIUtils::PathEquals(historyPendingPath, path, true))
+    SetHistoryForPath(path, m_vecItems);
+  else
+    m_history.AddPath(m_vecItems->GetPath(), m_strFilterPath);
 
   return true;
 }
@@ -1568,7 +1577,8 @@ void CGUIMediaWindow::GetDirectoryHistoryString(const CFileItem* pItem, std::str
  * Call this function to create a directory history for the
  * path given by strDirectory.
  */
-void CGUIMediaWindow::SetHistoryForPath(const std::string& strDirectory)
+void CGUIMediaWindow::SetHistoryForPath(const std::string& strDirectory,
+                                        const CFileItemList* listing /* = nullptr */)
 {
   // Make sure our shares are configured
   SetupShares();
@@ -1579,6 +1589,12 @@ void CGUIMediaWindow::SetHistoryForPath(const std::string& strDirectory)
     strPath = strDirectory;
     URIUtils::RemoveSlashAtEnd(strPath);
 
+    // The path the listing is listed under stands for the path, and its parent is where the listing
+    // says going up leads, if it knows better than the path
+    const std::string listedPath{listing ? listing->GetPath() : strDirectory};
+    const std::string reportedParent{
+        listing ? listing->GetProperty(ITEM::PROPERTY::PARENT_PATH).asString() : ""};
+
     CFileItemList items;
     CURL url;
     GetDirectoryItems(url, items, UseFileDirectories());
@@ -1586,7 +1602,16 @@ void CGUIMediaWindow::SetHistoryForPath(const std::string& strDirectory)
     m_history.ClearPathHistory();
 
     bool originalPath = true;
-    while (URIUtils::GetParentPath(strPath, strParentPath))
+    const auto parentOf{[&](const std::string& path, std::string& parent)
+                        {
+                          if (originalPath && !reportedParent.empty())
+                          {
+                            parent = reportedParent;
+                            return true;
+                          }
+                          return URIUtils::GetParentPath(path, parent);
+                        }};
+    while (parentOf(strPath, strParentPath))
     {
       for (int i = 0; i < items.Size(); ++i)
       {
@@ -1599,7 +1624,7 @@ void CGUIMediaWindow::SetHistoryForPath(const std::string& strDirectory)
           GetDirectoryHistoryString(pItem.get(), strHistory);
           m_history.SetSelectedItem(strHistory, "");
           URIUtils::AddSlashAtEnd(strPath);
-          m_history.AddPathFront(strPath);
+          m_history.AddPathFront(originalPath ? listedPath : strPath);
           m_history.AddPathFront("");
 
           return ;
@@ -1619,7 +1644,8 @@ void CGUIMediaWindow::SetHistoryForPath(const std::string& strDirectory)
       else
         URIUtils::AddSlashAtEnd(strPath);
 
-      m_history.AddPathFront(strPath, originalPath ? m_strFilterPath : "");
+      m_history.AddPathFront(originalPath ? listedPath : strPath,
+                             originalPath ? m_strFilterPath : "");
       m_history.SetSelectedItem(strPath, strParentPath);
       originalPath = false;
       strPath = strParentPath;
@@ -1628,7 +1654,7 @@ void CGUIMediaWindow::SetHistoryForPath(const std::string& strDirectory)
 
     // A directory without a parent, such as a top-level special:// path, still goes on the stack
     if (originalPath)
-      m_history.AddPathFront(strDirectory, m_strFilterPath);
+      m_history.AddPathFront(listedPath, m_strFilterPath);
   }
   else
     m_history.ClearPathHistory();
@@ -1839,7 +1865,8 @@ void CGUIMediaWindow::OnInitWindow()
   // those scripts may open windows and we can't open a window
   // while opening this one.
   // for plugin sources delay call to Refresh
-  if (!URIUtils::IsPlugin(m_vecItems->GetPath()))
+  const bool listedNow{!URIUtils::IsPlugin(m_vecItems->GetPath())};
+  if (listedNow)
   {
     Refresh();
   }
@@ -1855,7 +1882,7 @@ void CGUIMediaWindow::OnInitWindow()
     m_startDirectory = m_vecItems->GetPath();
 
     // reset the history based on the path of the items
-    SetHistoryForPath(m_startDirectory);
+    SetHistoryForPath(m_startDirectory, listedNow ? m_vecItems : nullptr);
   }
 
   m_backgroundLoad = true;

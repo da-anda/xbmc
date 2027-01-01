@@ -167,7 +167,14 @@ protected:
   void SaveSelectedItemInHistory();
   void RestoreSelectedItemFromHistory();
   void GetDirectoryHistoryString(const CFileItem* pItem, std::string& strHistoryString) const;
-  void SetHistoryForPath(const std::string& strDirectory);
+  /*!
+   \brief Builds the history of a path the window opened without going there step by step, such as
+   with ActivateWindow(): the folders going up from it leads to, as far as the window's root.
+   \param listing The path's listing, once listed. The path it is listed under stands for it, such
+   as the database path a library node expands to, and where it says going up leads is taken
+   instead of the path's parent (ITEM::PROPERTY::PARENT_PATH).
+   */
+  void SetHistoryForPath(const std::string& strDirectory, const CFileItemList* listing = nullptr);
   virtual void LoadPlayList(const std::string& strFileName) {}
   virtual bool OnPlayMedia(int iItem, const std::string &player = "");
   virtual bool OnPlayAndQueueMedia(const CFileItemPtr& item, const std::string& player = "");
@@ -235,6 +242,8 @@ protected:
   // save control state on window exit
   int m_iLastControl;
   std::string m_startDirectory;
+  //! A path opened whose history Update() builds again from its listing (SetHistoryForPath())
+  std::string m_historyPendingPath;
 
   const std::unique_ptr<KODI::MEDIA::CLibraryQuery> m_filter;
   bool m_canFilterAdvanced;
