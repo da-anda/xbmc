@@ -22,6 +22,7 @@
 #include "filesystem/MultiPathDirectory.h"
 #include "filesystem/SpecialProtocol.h"
 #include "filesystem/StackDirectory.h"
+#include "library/MediaPath.h"
 #include "network/DNSNameCache.h"
 #include "network/Network.h"
 #if defined(TARGET_WINDOWS)
@@ -596,6 +597,17 @@ std::string URIUtils::GetParentPath(const std::string& strPath)
 bool URIUtils::GetParentPath(const std::string& strPath, std::string& strParent)
 {
   strParent.clear();
+
+  // A library path leads up as it is built, not by its segments
+  if (const std::optional<KODI::LIBRARIES::CMediaPath> path{
+          KODI::LIBRARIES::CMediaPath::Parse(strPath)})
+  {
+    const std::optional<KODI::LIBRARIES::CMediaPath> parent{path->Parent()};
+    if (!parent)
+      return false;
+    strParent = parent->ToString();
+    return true;
+  }
 
   CURL url(strPath);
   if (!url.SupportsPathOperations())

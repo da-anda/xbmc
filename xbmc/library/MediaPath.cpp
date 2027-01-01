@@ -649,6 +649,57 @@ std::string CMediaPath::ToString() const
   return path + Options();
 }
 
+std::string CMediaPath::HolderPathOf(const MEDIA::ItemReference& item,
+                                     const std::vector<MEDIA::ItemReference>& holders)
+{
+  for (const MEDIA::ItemReference& holder : holders)
+  {
+    if (HasIdentityPath(holder.type) && ChildTypeOf(holder.type) == item.type)
+      return IdentityPath(holder, true);
+  }
+  return {};
+}
+
+std::optional<CMediaPath> CMediaPath::Parent() const
+{
+  if (m_level == Level::ROOT)
+    return std::nullopt;
+
+  // An identity path isn't below a listing of its own: it leads to the node listing the items of
+  // its type, such as a section's TV shows, else to its section
+  if (m_level == Level::ITEM && m_within.empty() && !m_relation && !m_variants)
+  {
+    const MEDIA::MediaType type{MEDIA::MediaType::Of(m_type)};
+    const std::string_view section{SectionOf(type)};
+    if (std::optional<CMediaPath> node{OfKind(m_backend, section, Kind{type})})
+      return node;
+    CMediaPath parent{OfBackend(m_backend, section)};
+    if (section.empty())
+      parent.m_level = Level::CONTENT;
+    return parent;
+  }
+
+  // Otherwise up as the path is built, past the segments that aren't listings of their own
+  CMediaPath unfiltered{*this};
+  unfiltered.m_filter.clear();
+  unfiltered.m_externalIds.clear();
+  std::string path{unfiltered.ToString()};
+  while (path.size() > SCHEME.size())
+  {
+    path.pop_back();
+    path.resize(path.rfind('/') + 1);
+    std::optional<CMediaPath> parent{Parse(path)};
+    if (!parent)
+      continue;
+    // An item that doesn't open as a listing, such as a movie above its variants
+    if (parent->m_level == Level::ITEM && parent->m_within.empty() && !parent->m_relation &&
+        !parent->m_variants && !HasChildren(MEDIA::MediaType::Of(parent->m_type)))
+      return parent->Parent();
+    return parent;
+  }
+  return std::nullopt;
+}
+
 std::string CMediaPath::Options() const
 {
   std::vector<std::string> options;

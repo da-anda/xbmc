@@ -333,6 +333,24 @@ TEST_F(TestMediaDirectory, ASeasonsChildrenHaveItsShowsTitleOtherNodesNone)
   EXPECT_FALSE(movies.HasProperty("showtitle")) << "a set is no show, nor held by one";
 }
 
+TEST_F(TestMediaDirectory, AnItemsChildrenLeadUpToItsHolder)
+{
+  Listed(MEDIA::TYPE::EPISODE, "e1");
+  const auto season{Listed(MEDIA::TYPE::SEASON, "se1")};
+  MEDIA::SetHolders(*season, {{"library.backend.fake/srv1", MEDIA::TYPE::TV_SHOW, "s1"}});
+  Listed(MEDIA::TYPE::VIDEO_COLLECTION, "c1");
+
+  CFileItemList episodes;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/season/se1/", episodes));
+  EXPECT_EQ("media://backends/library.backend.fake/srv1/items/tvshow/s1/",
+            episodes.GetProperty(ITEM::PROPERTY::PARENT_PATH).asString());
+
+  CFileItemList movies;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/set/c1/", movies));
+  EXPECT_FALSE(movies.HasProperty(ITEM::PROPERTY::PARENT_PATH))
+      << "a set without a holder leads up as its path does";
+}
+
 TEST_F(TestMediaDirectory, AlbumsShowTheAlbumCoverAsTheMusicLibrarysDo)
 {
   const auto music{std::make_shared<CFakeLibraryBackend>("library.backend.fake/music",

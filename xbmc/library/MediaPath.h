@@ -130,6 +130,15 @@ public:
   static std::string IdentityPath(const MEDIA::ItemReference& reference, bool folder);
 
   /*!
+   * \brief The identity path of an item's direct holder, such as the season of an episode or the TV
+   * show of a season, which the item's own identity path doesn't name.
+   * \param holders The item's holders (MEDIA::HoldersOf())
+   * \return empty if none of them holds the item directly
+   */
+  static std::string HolderPathOf(const MEDIA::ItemReference& item,
+                                  const std::vector<MEDIA::ItemReference>& holders);
+
+  /*!
    * \brief The path of what the backend of a node offers to choose from for an art type of it, or
    * of a folder of more choices it listed there.
    */
@@ -171,6 +180,14 @@ public:
   static std::string RelatedPath(const MEDIA::ItemReference& item, const Relation& relation);
 
   std::string ToString() const;
+
+  /*!
+   * \brief Where going up from this path leads, without its filter: as the path is built, past
+   * segments that aren't listings, and from an identity path to the node of its type, else its
+   * section. nullopt for the root. The listing of an item's children knows its holder
+   * (ITEM::PROPERTY::PARENT_PATH).
+   */
+  std::optional<CMediaPath> Parent() const;
 
   /*!
    * \brief The path of a value of this node, such as a genre of the genres, with the external ids of

@@ -241,13 +241,14 @@ bool IsHeldBy(MEDIA::TYPE type, MEDIA::TYPE holder)
  * \brief Gives a listing about a node with an identity the node's reference, and the node's name,
  * art and show, asked from its backend for that node alone and with no details. The art is set as
  * it is and prefixed with the node's type, such as "tvshow.poster" for the seasons of a TV show.
+ * Returns the node as its backend gave it; nullptr if it gave none.
  */
-void ShowNodeOf(const MEDIA::ItemReference& node, CFileItemList& items)
+std::shared_ptr<CFileItem> ShowNodeOf(const MEDIA::ItemReference& node, CFileItemList& items)
 {
   MEDIA::SetReference(items, node);
-  const std::shared_ptr<CFileItem> item{CServiceBroker::GetLibraryManager().GetItem(node)};
+  std::shared_ptr<CFileItem> item{CServiceBroker::GetLibraryManager().GetItem(node)};
   if (!item)
-    return;
+    return nullptr;
 
   if (!item->GetLabel().empty())
     items.SetLabel(item->GetLabel());
@@ -263,13 +264,31 @@ void ShowNodeOf(const MEDIA::ItemReference& node, CFileItemList& items)
   // and Container.ShowPlot
   const bool show{node.type == MEDIA::TYPE::TV_SHOW};
   if (!show && !IsHeldBy(node.type, MEDIA::TYPE::TV_SHOW))
-    return;
+    return item;
   const CVideoInfoTag& tag{*item->GetVideoInfoTag()};
   const std::string& showTitle{show ? tag.m_strTitle : tag.m_strShowTitle};
   if (!showTitle.empty())
     items.SetProperty("showtitle", showTitle);
   if (show)
     items.SetProperty("showplot", tag.m_strPlot);
+  return item;
+}
+
+/*!
+ * \brief Tells where going up from the listing of an item's children leads: to the item's holder,
+ * such as the TV show of a season, which its identity path doesn't name.
+ */
+void SetParentOf(const CMediaPath& path, const CFileItem& node, CFileItemList& items)
+{
+  if (path.GetLevel() != CMediaPath::Level::ITEM || !path.GetWithin().empty() ||
+      path.GetRelation() || path.IsVariants())
+    return;
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(node)};
+  if (!reference)
+    return;
+  if (const std::string holder{CMediaPath::HolderPathOf(*reference, MEDIA::HoldersOf(node))};
+      !holder.empty())
+    items.SetProperty(ITEM::PROPERTY::PARENT_PATH, holder);
 }
 
 /*!
@@ -424,23 +443,22 @@ std::optional<std::string> DatabasePathOf(const CMediaPath& path)
 //! Lists a node of a section from every backend serving it
 /*!
  * \brief Names a listing about one node after it: a node with an identity, such as a show or a
- * person, as its backend gives it, and a value, such as a genre or a year, by itself.
+ * person, as its backend gives it, and a value, such as a genre or a year, by itself. Returns the
+ * node with an identity as its backend gave it; nullptr for none.
  */
-void NameAfterNode(const CMediaPath& path, CFileItemList& items)
+std::shared_ptr<CFileItem> NameAfterNode(const CMediaPath& path, CFileItemList& items)
 {
   if (path.IsVariants())
-  {
-    ShowNodeOf({path.GetBackend(), MEDIA::MediaType::Of(path.GetType()), path.GetId()}, items);
-    return;
-  }
+    return ShowNodeOf({path.GetBackend(), MEDIA::MediaType::Of(path.GetType()), path.GetId()},
+                      items);
   const std::optional<LIBRARIES::ListRequest> request{path.ToRequest()};
   if (!request || !request->parent)
-    return;
+    return nullptr;
   const MEDIA::ItemReference& node{request->parent->reference};
   if (CMediaPath::HasIdentityPath(node.type) && !node.backend.empty())
-    ShowNodeOf(node, items);
-  else
-    items.SetLabel(node.id);
+    return ShowNodeOf(node, items);
+  items.SetLabel(node.id);
+  return nullptr;
 }
 
 bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
@@ -663,7 +681,8 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
     {
       if (!ListNode(*backend, *path, items))
         return false;
-      NameAfterNode(*path, items);
+      if (const std::shared_ptr<CFileItem> node{NameAfterNode(*path, items)})
+        SetParentOf(*path, *node, items);
       if (path->IsVariants())
       {
         // As the local library labels and lists the versions of a movie and marks the default one

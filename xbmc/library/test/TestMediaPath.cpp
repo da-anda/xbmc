@@ -9,6 +9,7 @@
 #include "URL.h"
 #include "library/LibraryNode.h"
 #include "library/MediaPath.h"
+#include "utils/URIUtils.h"
 
 #include <gtest/gtest.h>
 
@@ -24,6 +25,19 @@ CMediaPath Parsed(std::string_view path)
   const std::optional<CMediaPath> parsed{CMediaPath::Parse(path)};
   EXPECT_TRUE(parsed) << path;
   return parsed.value_or(CMediaPath{});
+}
+
+//! The paths going up from \p path leads to, up to the root
+std::vector<std::string> GoingUp(std::string path)
+{
+  std::vector<std::string> paths;
+  std::string parent;
+  while (URIUtils::GetParentPath(path, parent) && paths.size() < 10)
+  {
+    paths.push_back(parent);
+    path = parent;
+  }
+  return paths;
 }
 } // namespace
 
@@ -620,4 +634,62 @@ TEST(TestMediaPath, ACombinedCategoryValueNamesItsExternalIds)
   EXPECT_EQ(
       "media://movies/category/genre/Drama/?filter=%7b%22type%22%3a%22movies%22%7d&id=tmdb%3a18",
       genres.ValuePath("Drama", {{"tmdb", "18"}}));
+}
+
+TEST(TestMediaPath, AnIdentityPathLeadsUpToTheNodeOfItsType)
+{
+  EXPECT_EQ((std::vector<std::string>{"media://backends/p/i/content/tvshows/tvshow/",
+                                      "media://backends/p/i/content/tvshows/",
+                                      "media://backends/p/i/content/", "media://backends/p/i/",
+                                      "media://backends/", "media://"}),
+            GoingUp("media://backends/p/i/items/tvshow/s1/"));
+  EXPECT_EQ("media://backends/p/i/content/movies/movie/",
+            URIUtils::GetParentPath("media://backends/p/i/items/movie/m1"));
+  // A type without a node of its own leads to its section, one of no section to the content
+  EXPECT_EQ("media://backends/p/i/content/tvshows/",
+            URIUtils::GetParentPath("media://backends/p/i/items/season/se1/"));
+  EXPECT_EQ("media://backends/p/i/content/",
+            URIUtils::GetParentPath("media://backends/p/i/items/person/a1/"));
+}
+
+TEST(TestMediaPath, AnItemsHolderPathIsThatOfTheHolderOfItsType)
+{
+  const MEDIA::ItemReference episode{"p/i", EPISODE, "e1"};
+  EXPECT_EQ("media://backends/p/i/items/season/se1/",
+            CMediaPath::HolderPathOf(episode, {{"p/i", TV_SHOW, "s1"}, {"p/i", SEASON, "se1"}}));
+  EXPECT_EQ("", CMediaPath::HolderPathOf(episode, {{"p/i", TV_SHOW, "s1"}}))
+      << "a show holds seasons, not episodes";
+}
+
+TEST(TestMediaPath, AListingBelowAnItemLeadsUpToTheItemIfItIsAFolder)
+{
+  EXPECT_EQ("media://backends/p/i/items/tvshow/s1/",
+            URIUtils::GetParentPath("media://backends/p/i/items/tvshow/s1/within/episode/"));
+  EXPECT_EQ("media://backends/p/i/content/movies/movie/",
+            URIUtils::GetParentPath("media://backends/p/i/items/movie/m1/variant/"));
+  EXPECT_EQ("media://backends/p/i/items/movie/m1/extra/",
+            URIUtils::GetParentPath("media://backends/p/i/items/movie/m1/extra/trailer/"));
+  EXPECT_EQ("media://backends/p/i/content/movies/movie/",
+            URIUtils::GetParentPath("media://backends/p/i/items/movie/m1/extra/"));
+  EXPECT_EQ("media://backends/p/i/items/tvshow/s1/artchoices/poster/",
+            URIUtils::GetParentPath("media://backends/p/i/items/tvshow/s1/artchoices/poster/f1/"));
+  EXPECT_EQ("media://backends/p/i/items/tvshow/s1/",
+            URIUtils::GetParentPath("media://backends/p/i/items/tvshow/s1/artchoices/poster/"));
+}
+
+TEST(TestMediaPath, ABrowsePathLeadsUpAsItIsBuilt)
+{
+  EXPECT_EQ((std::vector<std::string>{"media://backends/p/i/content/movies/category/genre/",
+                                      "media://backends/p/i/content/movies/category/",
+                                      "media://backends/p/i/content/movies/",
+                                      "media://backends/p/i/content/", "media://backends/p/i/",
+                                      "media://backends/", "media://"}),
+            GoingUp("media://backends/p/i/content/movies/category/genre/Action/?filter=x"));
+  EXPECT_EQ(
+      "media://backends/p/i/content/movies/person/a1/",
+      URIUtils::GetParentPath("media://backends/p/i/content/movies/person/a1/role/director/"));
+  EXPECT_EQ("media://backends/p/i/content/movies/role/",
+            URIUtils::GetParentPath("media://backends/p/i/content/movies/role/director/"));
+  EXPECT_EQ((std::vector<std::string>{"media://movies/category/", "media://movies/", "media://"}),
+            GoingUp("media://movies/category/genre/"));
 }
