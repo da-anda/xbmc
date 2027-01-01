@@ -544,6 +544,16 @@
 						</control>
 					</focusedlayout>
 				</control>
+				<!-- The item's set, for the set button -->
+				<control type="list" id="5010">
+					<left>-10</left>
+					<top>-10</top>
+					<width>1</width>
+					<height>1</height>
+					<itemlayout width="1" height="1" />
+					<focusedlayout width="1" height="1" />
+					<content>$INFO[ListItem.Relations(set)]</content>
+				</control>
 				<control type="list" id="5000">
 					<left>0</left>
 					<top>864</top>
@@ -725,9 +735,12 @@
 						<item>
 							<label>$LOCALIZE[20457]</label>
 							<icon>icons/infodialogs/set.png</icon>
+							<!-- Container 5010 is gone once the dialog closes -->
+							<onclick>SetProperty(SetPath,$ESCINFO[Container(5010).ListItem(0).FolderPath],home)</onclick>
 							<onclick>Dialog.Close(all,true)</onclick>
-							<onclick>ActivateWindow(Videos,videodb://movies/sets/$INFO[ListItem.SetId]/?setid=$INFO[ListItem.SetId])</onclick>
-							<visible>!String.IsEmpty(ListItem.SetID)</visible>
+							<onclick>ActivateWindow(Videos,$ESCINFO[Window(Home).Property(SetPath)])</onclick>
+							<onclick>ClearProperty(SetPath,home)</onclick>
+							<visible>ListItem.HasRelations(set)</visible>
 						</item>
 						<item>
 							<label>$LOCALIZE[13511]</label>
