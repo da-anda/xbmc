@@ -28,6 +28,7 @@
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIMessage.h"
 #include "guilib/GUIWindowManager.h"
+#include "media/ItemFolder.h"
 #include "music/MusicFileItemClassify.h"
 #include "network/NetworkFileItemClassify.h"
 #include "playlists/PlayList.h"
@@ -331,12 +332,6 @@ void CAsyncGetItemsForPlaylist::GetItemsForPlaylist(const std::shared_ptr<CFileI
   }
 }
 
-std::string GetVideoDbItemPath(const CFileItem& item)
-{
-  const std::string& path{item.GetPath()};
-  return URIUtils::IsVideoDb(path) ? path : std::string{};
-}
-
 void AddItemToPlayListAndPlay(const std::shared_ptr<CFileItem>& itemToQueue,
                               const std::shared_ptr<CFileItem>& itemToPlay,
                               const std::string& player,
@@ -417,20 +412,11 @@ void PlayItem(
     {
       // Add item and all its siblings to the playlist and play. Prefer videodb path if available,
       // because it provides more information than just a plain file system path for example.
-      std::string parentPath = item->GetProperty(ITEM::PROPERTY::PARENT_PATH).asString();
+      const std::string parentPath{MEDIA::FolderOf(*item)};
       if (parentPath.empty())
       {
-        std::string path = GetVideoDbItemPath(*item);
-        if (path.empty())
-          path = item->GetPath();
-
-        URIUtils::GetParentPath(path, parentPath);
-
-        if (parentPath.empty())
-        {
-          CLog::LogF(LOGERROR, "Unable to obtain parent path for '{}'", item->GetPath());
-          return;
-        }
+        CLog::LogF(LOGERROR, "Unable to obtain parent path for '{}'", item->GetPath());
+        return;
       }
 
       const auto parentItem = std::make_shared<CFileItem>(parentPath, true);

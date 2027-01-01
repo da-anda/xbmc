@@ -1,4 +1,5 @@
 set(SOURCES TestItemCapabilities.cpp
+            TestItemFolder.cpp
             TestLibraryItemReference.cpp
             TestLibraryItemSource.cpp
             TestLibraryQuery.cpp

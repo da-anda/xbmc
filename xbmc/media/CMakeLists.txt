@@ -1,4 +1,5 @@
 set(SOURCES ItemCapabilities.cpp
+            ItemFolder.cpp
             LibraryItemReference.cpp
             LibraryItemSource.cpp
             LibraryQuery.cpp
@@ -11,6 +12,7 @@ set(SOURCES ItemCapabilities.cpp
             MediaType.cpp)
 
 set(HEADERS ItemCapabilities.h
+            ItemFolder.h
             LibraryItemReference.h
             LibraryItemSource.h
             LibraryQuery.h

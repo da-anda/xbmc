@@ -18,6 +18,7 @@
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
 #include "guilib/WindowIDs.h"
+#include "media/ItemFolder.h"
 #include "messaging/ApplicationMessenger.h"
 #include "pvr/PVRItem.h"
 #include "pvr/PVRManager.h"
@@ -37,7 +38,6 @@
 #include "resources/ResourcesComponent.h"
 #include "settings/MediaSettings.h"
 #include "settings/Settings.h"
-#include "utils/ItemProperties.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
 #include "utils/Variant.h"
@@ -92,10 +92,7 @@ bool CPVRGUIActionsPlayback::PlayRecording(const CFileItem& item) const
   if (!item.IsFolder() && VIDEO::UTILS::IsAutoPlayNextItem(item))
   {
     // recursively add items located in the same folder as item to play list, starting with item
-    std::string parentPath{item.GetProperty(ITEM::PROPERTY::PARENT_PATH).asString()};
-    if (parentPath.empty())
-      URIUtils::GetParentPath(item.GetPath(), parentPath);
-
+    const std::string parentPath{MEDIA::FolderOf(item)};
     if (parentPath.empty())
     {
       CLog::LogF(LOGERROR, "Unable to obtain parent path for '{}'", item.GetPath());

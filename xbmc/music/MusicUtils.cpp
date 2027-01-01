@@ -32,6 +32,7 @@
 #include "jobs/JobManager.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "media/ItemFolder.h"
 #include "media/MediaType.h"
 #include "messaging/helpers/DialogOKHelper.h"
 #include "music/Album.h"
@@ -465,12 +466,6 @@ void ShowToastNotification(const CFileItem& item, int titleId)
       CServiceBroker::GetResourcesComponent().GetLocalizeStrings().Get(titleId), message);
 }
 
-std::string GetMusicDbItemPath(const CFileItem& item)
-{
-  const std::string& path{item.GetPath()};
-  return URIUtils::IsMusicDb(path) ? path : std::string{};
-}
-
 void AddItemToPlayListAndPlay(const std::shared_ptr<CFileItem>& itemToQueue,
                               const std::shared_ptr<CFileItem>& itemToPlay,
                               const std::string& player)
@@ -547,20 +542,11 @@ void PlayItem(const std::shared_ptr<CFileItem>& itemIn,
     {
       // Add item and all its siblings to the playlist and play. Prefer musicdb path if available,
       // because it provides more information than just a plain file system path for example.
-      std::string parentPath = item->GetProperty(ITEM::PROPERTY::PARENT_PATH).asString();
+      const std::string parentPath{MEDIA::FolderOf(*item)};
       if (parentPath.empty())
       {
-        std::string path = GetMusicDbItemPath(*item);
-        if (path.empty())
-          path = item->GetPath();
-
-        URIUtils::GetParentPath(path, parentPath);
-
-        if (parentPath.empty())
-        {
-          CLog::LogF(LOGERROR, "Unable to obtain parent path for '{}'", item->GetPath());
-          return;
-        }
+        CLog::LogF(LOGERROR, "Unable to obtain parent path for '{}'", item->GetPath());
+        return;
       }
 
       const auto parentItem = std::make_shared<CFileItem>(parentPath, true);
