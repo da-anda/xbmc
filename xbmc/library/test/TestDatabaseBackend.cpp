@@ -971,6 +971,8 @@ TEST(TestDatabaseBackend, ListsThePeopleOfASongOrAnAlbumWithTheirCredits)
   ASSERT_EQ(1, people.Size());
   EXPECT_EQ("Artist one", people[0]->GetLabel());
   EXPECT_EQ((Credit{"artist", "", 0}), CreditOf(*people[0]));
+  EXPECT_EQ(MEDIA::MediaType{ARTIST}, MEDIA::ReferenceOf(*people[0])->type)
+      << "the local library's artists, which have their albums as children";
 
   request.of = ALBUM;
   request.parent = Node{{"database/music", ALBUM, std::to_string(song.idAlbum)}, Kind{ALBUM}};

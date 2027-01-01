@@ -1,4 +1,5 @@
 set(SOURCES TestGUIWindowMusicNav.cpp
+            TestMusicContextMenus.cpp
             TestMusicDatabase.cpp
             TestMusicDatabaseGetResult.cpp
             TestMusicDatabaseInfoProvider.cpp

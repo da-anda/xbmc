@@ -16,9 +16,12 @@
 #include "dialogs/GUIDialogSelect.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIWindowManager.h"
+#include "library/LibraryManager.h"
+#include "library/LibraryNode.h"
+#include "library/LibraryRelated.h"
+#include "library/MediaPath.h"
+#include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
-#include "music/MusicDatabase.h"
-#include "music/MusicDbPaths.h"
 #include "music/MusicFileItemClassify.h"
 #include "music/MusicUtils.h"
 #include "music/dialogs/GUIDialogMusicInfo.h"
@@ -31,7 +34,13 @@
 #include "video/VideoFileItemClassify.h"
 #include "windows/GUIMediaWindow.h"
 
+#include <algorithm>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace CONTEXTMENU;
 using namespace KODI;
@@ -94,94 +103,86 @@ bool CMusicBrowse::Execute(const std::shared_ptr<CFileItem>& item) const
   return true;
 }
 
-bool CMusicGoToArtist::IsVisible(const CFileItem& item) const
-{
-  if (!item.HasMusicInfoTag())
-    return false;
-
-  const auto& tag = *item.GetMusicInfoTag();
-  return tag.GetDatabaseId() > -1 && (tag.GetMediaType() == KODI::MEDIA::TYPE::SONG ||
-                                      tag.GetMediaType() == KODI::MEDIA::TYPE::ALBUM);
-}
-
 namespace
 {
-int SelectArtist(CMusicDatabase& database, const std::vector<int>& artistIds)
+//! The library song or album an item is, of any library; nullopt for another item
+std::optional<MEDIA::ItemReference> LibrarySongOrAlbumOf(const CFileItem& item)
 {
-  if (artistIds.empty())
-    return -1;
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(item)};
+  if (!reference || (reference->type != MEDIA::TYPE::SONG && reference->type != MEDIA::TYPE::ALBUM))
+    return std::nullopt;
+  return reference;
+}
 
-  if (artistIds.size() == 1)
-    return artistIds[0];
+//! The artist to go to of those credited on an item, asking the user if there are several
+std::shared_ptr<CFileItem> SelectArtist(const CFileItemList& artists)
+{
+  if (artists.Size() == 1)
+    return artists[0];
 
   CGUIDialogSelect* dialog =
       CServiceBroker::GetGUI()->GetWindowManager().GetWindow<CGUIDialogSelect>(
           WINDOW_DIALOG_SELECT);
   if (!dialog)
-    return -1;
+    return nullptr;
 
   dialog->Reset();
   dialog->SetHeading(40870);
-
-  for (const auto artistId : artistIds)
-  {
-    CArtist artist;
-    if (!database.GetArtist(artistId, artist))
-      return -1;
-
-    dialog->Add(artist.strArtist);
-  }
-
+  for (const auto& artist : artists)
+    dialog->Add(artist->GetLabel());
   dialog->Open();
 
-  if (!dialog->IsConfirmed())
-    return -1;
+  const int selected{dialog->GetSelectedItem()};
+  if (!dialog->IsConfirmed() || selected < 0 || selected >= artists.Size())
+    return nullptr;
+  return artists[selected];
+}
 
-  const int selected = dialog->GetSelectedItem();
-  if (selected < 0 || selected >= static_cast<int>(artistIds.size()))
-    return -1;
-
-  return artistIds[selected];
+/*!
+ * \brief The folder of an artist credited on an item in a role: the local library's artist lists
+ * its albums, a backend's artist, a person, what it is credited on in the music section in that
+ * role, as the section's artists lead to it.
+ */
+std::string ArtistFolderOf(const CFileItem& artist, std::string_view role)
+{
+  const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(artist)};
+  if (!reference)
+    return {};
+  using LIBRARIES::CMediaPath;
+  if (CMediaPath::HasChildren(reference->type))
+    return CServiceBroker::GetLibraryManager().ChildrenPathOf(artist);
+  const std::optional<CMediaPath> node{
+      CMediaPath::OfKind(reference->backend, CMediaPath::SectionOf(MEDIA::TYPE::ALBUM),
+                         LIBRARIES::Kind{LIBRARIES::Facet::PERSON, std::string{role}})};
+  return node ? node->ValuePath(reference->id) : std::string{};
 }
 } // unnamed namespace
 
+bool CMusicGoToArtist::IsVisible(const CFileItem& item) const
+{
+  return LibrarySongOrAlbumOf(item).has_value();
+}
+
 bool CMusicGoToArtist::Execute(const std::shared_ptr<CFileItem>& item) const
 {
-  CMusicDatabase database;
-  if (!database.Open())
+  const std::optional<MEDIA::ItemReference> reference{LibrarySongOrAlbumOf(*item)};
+  if (!reference)
     return false;
 
-  const auto& tag = *item->GetMusicInfoTag();
-  int idArtist = -1;
-
-  if (tag.GetMediaType() == KODI::MEDIA::TYPE::SONG)
-  {
-    std::vector<int> artistIds;
-    if (database.GetArtistsBySong(tag.GetDatabaseId(), artistIds))
-      idArtist = SelectArtist(database, artistIds);
-  }
-  else if (tag.GetMediaType() == KODI::MEDIA::TYPE::ALBUM)
-  {
-    // Not the listed item, the artwork loader thread may be writing to it
-    CFileItem album;
-    if (database.GetArtistsByAlbum(tag.GetDatabaseId(), &album))
-    {
-      const auto artistIds = album.GetProperty("albumartistid");
-      if (artistIds.isArray() && !artistIds.empty())
-      {
-        std::vector<int> ids;
-        for (unsigned int i = 0; i < artistIds.size(); ++i)
-          ids.push_back(artistIds[i].asInteger());
-
-        idArtist = SelectArtist(database, ids);
-      }
-    }
-  }
-
-  if (idArtist < 0)
+  // The album artists of an album, the artists of a song
+  const std::string_view role{reference->type == MEDIA::TYPE::ALBUM ? LIBRARIES::ROLE::ALBUM_ARTIST
+                                                                    : LIBRARIES::ROLE::ARTIST};
+  CFileItemList artists;
+  if (!CServiceBroker::GetLibraryManager().ListPeopleOf(*reference, role, artists) ||
+      artists.IsEmpty())
+    return false;
+  const std::shared_ptr<CFileItem> artist{SelectArtist(artists)};
+  if (!artist)
     return false;
 
-  const std::string path = KODI::MUSIC::DB_PATH::ARTISTS + std::to_string(idArtist) + "/";
+  const std::string path{ArtistFolderOf(*artist, role)};
+  if (path.empty())
+    return false;
 
   auto& windowMgr = CServiceBroker::GetGUI()->GetWindowManager();
   if (windowMgr.GetActiveWindow() == WINDOW_MUSIC_NAV)
@@ -328,26 +329,33 @@ bool CMusicQueue::Execute(const std::shared_ptr<CFileItem>& item) const
 
 bool CMusicGoToAlbum::IsVisible(const CFileItem& item) const
 {
-  if (!item.HasMusicInfoTag())
-    return false;
-
-  const auto& tag = *item.GetMusicInfoTag();
-  if (tag.GetMediaType() == KODI::MEDIA::TYPE::ALBUM)
-    return tag.GetDatabaseId() > -1;
-
-  return tag.GetMediaType() == KODI::MEDIA::TYPE::SONG && tag.GetAlbumId() > -1;
+  const std::optional<MEDIA::ItemReference> reference{LibrarySongOrAlbumOf(item)};
+  return reference && (reference->type == MEDIA::TYPE::ALBUM ||
+                       LIBRARIES::HasRelations(item, {MEDIA::NameOf(MEDIA::TYPE::ALBUM)}));
 }
 
 bool CMusicGoToAlbum::Execute(const std::shared_ptr<CFileItem>& item) const
 {
-  const auto& tag = *item->GetMusicInfoTag();
-  int idAlbum =
-      tag.GetMediaType() == KODI::MEDIA::TYPE::ALBUM ? tag.GetDatabaseId() : tag.GetAlbumId();
-
-  if (idAlbum < 0)
+  const std::optional<MEDIA::ItemReference> reference{LibrarySongOrAlbumOf(*item)};
+  if (!reference)
     return false;
 
-  const std::string path = KODI::MUSIC::DB_PATH::ALBUMS + std::to_string(idAlbum) + "/";
+  // An album opens itself, a song its album, which it names as its holder
+  CFileItem album;
+  if (reference->type == MEDIA::TYPE::ALBUM)
+    album = *item;
+  else
+  {
+    const std::vector<MEDIA::ItemReference> holders{MEDIA::HoldersOf(*item)};
+    const auto holder{std::ranges::find(holders, MEDIA::MediaType{MEDIA::TYPE::ALBUM},
+                                        &MEDIA::ItemReference::type)};
+    if (holder == holders.end())
+      return false;
+    MEDIA::SetReference(album, *holder);
+  }
+  const std::string path{CServiceBroker::GetLibraryManager().ChildrenPathOf(album)};
+  if (path.empty())
+    return false;
 
   auto& windowMgr = CServiceBroker::GetGUI()->GetWindowManager();
   if (windowMgr.GetActiveWindow() == WINDOW_MUSIC_NAV)
