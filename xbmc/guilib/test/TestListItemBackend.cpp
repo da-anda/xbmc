@@ -41,10 +41,17 @@ std::string Label(const CFileItem& item, int info)
   return value;
 }
 
-bool Condition(const CFileItem& item, int info)
+bool Condition(const CFileItem& item, int info, const std::string& parameter = {})
 {
   bool value{false};
-  EXPECT_TRUE(CLibraryGUIInfo{}.GetBool(value, &item, 0, CGUIInfo(info)));
+  EXPECT_TRUE(CLibraryGUIInfo{}.GetBool(value, &item, 0, CGUIInfo(info, parameter)));
+  return value;
+}
+
+std::string Label(const CFileItem& item, int info, const std::string& parameter)
+{
+  std::string value{"unset"};
+  EXPECT_TRUE(CLibraryGUIInfo{}.GetLabel(value, &item, 0, CGUIInfo(info, parameter), nullptr));
   return value;
 }
 } // namespace
@@ -173,12 +180,12 @@ TEST(TestListItemBackend, AVariantOfAnyTypeShowsItsLabelsAndWhetherItIsTheDefaul
   LIBRARIES::SetDefaultVariant(song, true);
   EXPECT_EQ("Remaster · Vinyl", Label(song, LISTITEM_VARIANT_NAME)) << "in declared order";
   EXPECT_TRUE(Condition(song, LISTITEM_IS_DEFAULT_VARIANT));
-  EXPECT_FALSE(Condition(song, LISTITEM_HAS_VARIANTS));
+  EXPECT_FALSE(Condition(song, LISTITEM_HAS_RELATIONS, "variants"));
 
   CFileItem album{"media://backends/library.backend.fake/1/items/album/a1/", true};
   MEDIA::SetReference(album, {"library.backend.fake/1", MEDIA::TYPE::ALBUM, "a1"});
   LIBRARIES::SetHasVariants(album, true);
-  EXPECT_TRUE(Condition(album, LISTITEM_HAS_VARIANTS));
+  EXPECT_TRUE(Condition(album, LISTITEM_HAS_RELATIONS, "variants"));
   EXPECT_EQ("", Label(album, LISTITEM_VARIANT_NAME));
 }
 
@@ -193,5 +200,36 @@ TEST(TestListItemBackend, ALocalVersionShowsAsAVariant)
   tag.SetHasVideoVersions(true);
   EXPECT_EQ("Extended Edition", Label(version, LISTITEM_VARIANT_NAME));
   EXPECT_TRUE(Condition(version, LISTITEM_IS_DEFAULT_VARIANT));
-  EXPECT_TRUE(Condition(version, LISTITEM_HAS_VARIANTS));
+}
+
+TEST(TestListItemBackend, AnItemTellsItsRelations)
+{
+  CFileItem movie{"media://backends/library.backend.fake/1/items/movie/m1", false};
+  MEDIA::SetReference(movie, {"library.backend.fake/1", MEDIA::TYPE::MOVIE, "m1"});
+  EXPECT_FALSE(Condition(movie, LISTITEM_HAS_RELATIONS, "set"));
+  EXPECT_FALSE(Condition(movie, LISTITEM_HAS_RELATIONS));
+
+  MEDIA::SetHolders(movie, {{"library.backend.fake/1", MEDIA::TYPE::VIDEO_COLLECTION, "c1"}});
+  EXPECT_TRUE(Condition(movie, LISTITEM_HAS_RELATIONS, "set"));
+  EXPECT_TRUE(Condition(movie, LISTITEM_HAS_RELATIONS, "sequel,set"));
+  EXPECT_TRUE(Condition(movie, LISTITEM_HAS_RELATIONS));
+  EXPECT_EQ("media://backends/library.backend.fake/1/items/movie/m1/relations/?relation=set",
+            Label(movie, LISTITEM_RELATIONS, "set"));
+  EXPECT_EQ("media://backends/library.backend.fake/1/items/movie/m1/relations/",
+            Label(movie, LISTITEM_RELATIONS, ""));
+
+  EXPECT_EQ("", Label(CFileItem{"/movies/a.mkv", false}, LISTITEM_RELATIONS, "set"))
+      << "an item of no library has none";
+}
+
+TEST(TestListItemBackend, ASkinAsksForTheRelationsItNames)
+{
+  const auto season{std::make_shared<CFileItem>(
+      "media://backends/library.backend.fake/1/items/season/s1", true)};
+  MEDIA::SetReference(*season, {"library.backend.fake/1", MEDIA::TYPE::SEASON, "s1"});
+  MEDIA::SetHolders(*season, {{"library.backend.fake/1", MEDIA::TYPE::TV_SHOW, "t1"}});
+
+  CGUIInfoManager infoManager;
+  EXPECT_TRUE(infoManager.EvaluateBool("ListItem.HasRelations(tvshow)", 0, season));
+  EXPECT_FALSE(infoManager.EvaluateBool("ListItem.HasRelations(set)", 0, season));
 }

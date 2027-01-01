@@ -8337,13 +8337,26 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///     <p><hr>
 ///     @skinning_v23 **[New Infolabel]** \link ListItem_VariantName `ListItem.VariantName`\endlink
 ///   }
-///   \table_row3{   <b>`ListItem.HasVariants`</b>,
-///                  \anchor ListItem_HasVariants
+///   \table_row3{   <b>`ListItem.HasRelations(filter)`</b>,
+///                  \anchor ListItem_HasRelations
 ///                  _boolean_,
-///     @return **True** when the selected item has variants\, such as the editions of a movie. For
-///     any type of item; for the local video library as `ListItem.HasVideoVersions`.
+///     @return **True** when the selected library item has relations of the filter\, from what
+///     the item carries: a holder type\, such as `set`\, `tvshow` or `album`; `variants`\,
+///     `extras` or `related`; a related type\, such as `sequel`\, as whether it has related items
+///     at all. Several names\, such as `ListItem.HasRelations(sequel\,prequel)`\, for any of them;
+///     without a filter for any relation.
 ///     <p><hr>
-///     @skinning_v23 **[New Boolean Condition]** \link ListItem_HasVariants `ListItem.HasVariants`\endlink
+///     @skinning_v23 **[New Boolean Condition]** \link ListItem_HasRelations `ListItem.HasRelations(filter)`\endlink
+///   }
+///   \table_row3{   <b>`ListItem.Relations(filter)`</b>,
+///                  \anchor ListItem_Relations
+///                  _string_,
+///     @return The path listing the relations of the selected library item\, for the `<content>`
+///     of a list: its holders\, nearest first\, then its related items\, each with its relation in
+///     `ListItem.Property(library.relation)`. The filter names the relations\, such as
+///     `ListItem.Relations(set)`; without one every relation. Empty for an item of no library.
+///     <p><hr>
+///     @skinning_v23 **[New Infolabel]** \link ListItem_Relations `ListItem.Relations(filter)`\endlink
 ///   }
 ///   \table_row3{   <b>`ListItem.IsDefaultVariant`</b>,
 ///                  \anchor ListItem_IsDefaultVariant
@@ -8425,7 +8438,7 @@ constexpr std::array<InfoMap, 3> container_str = {{
 ///
 /// -----------------------------------------------------------------------------
 // clang-format off
-constexpr std::array<InfoMap, 255> listitem_labels = {{
+constexpr std::array<InfoMap, 256> listitem_labels = {{
     {"thumb",                         LISTITEM_THUMB},
     {"icon",                          LISTITEM_ICON},
     {"actualicon",                    LISTITEM_ACTUAL_ICON},
@@ -8670,7 +8683,8 @@ constexpr std::array<InfoMap, 255> listitem_labels = {{
     {"librarypath",                   LISTITEM_LIBRARY_PATH},
     {"isupdating",                    LISTITEM_IS_UPDATING},
     {"variantname",                   LISTITEM_VARIANT_NAME},
-    {"hasvariants",                   LISTITEM_HAS_VARIANTS},
+    {"hasrelations",                  LISTITEM_HAS_RELATIONS},
+    {"relations",                     LISTITEM_RELATIONS},
     {"isdefaultvariant",              LISTITEM_IS_DEFAULT_VARIANT},
     {"totalitems",                    LISTITEM_TOTAL_ITEMS},
     {"isdefaultvideoversionname",     LISTITEM_ISDEFAULTVIDEOVERSION_NAME},
@@ -12419,6 +12433,14 @@ int CGUIInfoManager::TranslateListItem(const Property& cat,
     {
       data4 = std::atoi(prop.param().c_str());
     }
+  }
+  // Every parameter names relations of an item, such as "set" or "sequel"
+  if (prop.Name() == "relations" || prop.Name() == "hasrelations")
+  {
+    std::vector<std::string> relations;
+    for (unsigned int i = 0; i < prop.num_params(); ++i)
+      relations.push_back(prop.param(i));
+    data3 = StringUtils::Join(relations, ",");
   }
   if (prop.Name() == "can")
   {

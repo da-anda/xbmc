@@ -18,6 +18,7 @@
 #include "guilib/guiinfo/GUIInfoLabels.h"
 #include "library/DatabaseBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
@@ -40,13 +41,22 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 using namespace KODI::GUILIB::GUIINFO;
 using KODI::LIBRARIES::Content;
 
 namespace
 {
+//! The relations a label or condition names, such as "set" in ListItem.Relations(set)
+std::vector<std::string> RelationsOf(const CGUIInfo& info)
+{
+  return info.GetData3().empty() ? std::vector<std::string>{}
+                                 : StringUtils::Split(info.GetData3(), ",");
+}
+
 //! A kind of content a skin can ask whether the library has, and how that is found out
 struct LibraryContent
 {
@@ -205,6 +215,14 @@ bool CLibraryGUIInfo::GetLabel(std::string& value,
     case LISTITEM_LIBRARY_PATH:
       value = item ? CServiceBroker::GetLibraryManager().ChildrenPathOf(*item) : "";
       return true;
+    case LISTITEM_RELATIONS:
+    {
+      const std::optional<KODI::MEDIA::ItemReference> reference{
+          item ? KODI::MEDIA::ReferenceOf(*item) : std::nullopt};
+      value = reference ? KODI::LIBRARIES::CMediaPath::RelationsPath(*reference, RelationsOf(info))
+                        : "";
+      return true;
+    }
     case LISTITEM_VARIANT_NAME:
       value = item ? KODI::LIBRARIES::ShownLabelsOf(*item) : "";
       // The local video library's versions, by their name
@@ -259,19 +277,20 @@ bool CLibraryGUIInfo::GetBool(bool& value,
 
   switch (info.GetInfo())
   {
-    case LISTITEM_HAS_VARIANTS:
+    case LISTITEM_HAS_RELATIONS:
+      value =
+          gitem && gitem->IsFileItem() &&
+          KODI::LIBRARIES::HasRelations(*static_cast<const CFileItem*>(gitem), RelationsOf(info));
+      return true;
     case LISTITEM_IS_DEFAULT_VARIANT:
     {
       const CFileItem* item{gitem && gitem->IsFileItem() ? static_cast<const CFileItem*>(gitem)
                                                          : nullptr};
       // The local video library's versions, as its labels tell them
       const CVideoInfoTag* tag{item && item->HasVideoInfoTag() ? item->GetVideoInfoTag() : nullptr};
-      if (info.GetInfo() == LISTITEM_HAS_VARIANTS)
-        value = item && (KODI::LIBRARIES::HasVariants(*item) || (tag && tag->HasVideoVersions()));
-      else
-        value = item && (KODI::LIBRARIES::IsDefaultVariant(*item) ||
-                         (tag && tag->GetMediaType() == KODI::MEDIA::TYPE::MOVIE &&
-                          tag->GetAssetInfo().GetId() == VIDEO_VERSION_ID_DEFAULT));
+      value = item && (KODI::LIBRARIES::IsDefaultVariant(*item) ||
+                       (tag && tag->GetMediaType() == KODI::MEDIA::TYPE::MOVIE &&
+                        tag->GetAssetInfo().GetId() == VIDEO_VERSION_ID_DEFAULT));
       return true;
     }
     case LISTITEM_IS_UPDATING:
