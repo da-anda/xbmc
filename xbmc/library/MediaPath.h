@@ -179,6 +179,15 @@ public:
   //! \brief The path listing the extras or the related items of an item.
   static std::string RelatedPath(const MEDIA::ItemReference& item, const Relation& relation);
 
+  /*!
+   * \brief The path listing the relations of an item: its holders and its related items, each
+   * marked with its relation (LIBRARY_RELATION).
+   * \param filter the relations to list, holder types and related types such as "set" or
+   * "sequel"; every relation if empty
+   */
+  static std::string RelationsPath(const MEDIA::ItemReference& item,
+                                   const std::vector<std::string>& filter = {});
+
   std::string ToString() const;
 
   /*!
@@ -230,6 +239,15 @@ public:
   bool IsVariants() const { return m_variants; }
   //! The related links of an item the path lists; nullopt for none
   const std::optional<Relation>& GetRelation() const { return m_relation; }
+  //! Whether the path lists the relations of an item
+  bool IsRelations() const { return m_relations; }
+  //! The relations the path lists; empty for every relation
+  const std::vector<std::string>& GetRelationFilter() const { return m_relationFilter; }
+  //! Whether the path is an item's identity path, not a listing below the item
+  bool IsIdentityPath() const
+  {
+    return m_level == Level::ITEM && m_within.empty() && !m_relation && !m_variants && !m_relations;
+  }
   const std::string& GetFilter() const { return m_filter; }
   //! Of a combined category value, its external ids
   const MEDIA::ExternalIds& GetExternalIds() const { return m_externalIds; }
@@ -327,6 +345,8 @@ private:
   std::string m_within;
   bool m_variants{false};
   std::optional<Relation> m_relation;
+  bool m_relations{false};
+  std::vector<std::string> m_relationFilter;
   std::string m_subtype;
 };
 

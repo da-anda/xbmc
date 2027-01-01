@@ -661,6 +661,23 @@ TEST(TestMediaPath, AnItemsHolderPathIsThatOfTheHolderOfItsType)
       << "a show holds seasons, not episodes";
 }
 
+TEST(TestMediaPath, AnItemsRelationsAreBelowIt)
+{
+  const CMediaPath path{
+      Parsed("media://backends/p/i/items/episode/e1/relations/?relation=set%2Csequel")};
+  EXPECT_TRUE(path.IsRelations());
+  EXPECT_FALSE(path.IsIdentityPath());
+  EXPECT_EQ((std::vector<std::string>{"set", "sequel"}), path.GetRelationFilter());
+  EXPECT_FALSE(path.ToRequest()) << "Kodi puts it together from several listings";
+  EXPECT_EQ("media://backends/p/i/items/episode/e1/relations/?relation=set%2csequel",
+            CMediaPath::RelationsPath({"p/i", EPISODE, "e1"}, {"set", "sequel"}));
+  EXPECT_EQ("media://backends/p/i/items/tvshow/s1/relations/",
+            CMediaPath::RelationsPath({"p/i", TV_SHOW, "s1"}));
+  EXPECT_EQ("media://backends/p/i/items/tvshow/s1/",
+            URIUtils::GetParentPath("media://backends/p/i/items/tvshow/s1/relations/"));
+  EXPECT_TRUE(Parsed("media://backends/p/i/items/tvshow/s1/").IsIdentityPath());
+}
+
 TEST(TestMediaPath, AListingBelowAnItemLeadsUpToTheItemIfItIsAFolder)
 {
   EXPECT_EQ("media://backends/p/i/items/tvshow/s1/",

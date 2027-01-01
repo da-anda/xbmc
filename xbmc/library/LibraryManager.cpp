@@ -691,9 +691,10 @@ bool CLibraryManager::Allows(const CFileItem& item,
   if (!reference)
     return MEDIA::CanByPath(item, capability);
   // A variant can always show its movie's variants, also when listed in place of the movie
-  if ((capability == VERSIONS_LIST && (HasVariants(item) || VariantOf(item))) ||
-      (capability == EXTRAS_LIST && HasExtras(item)) ||
-      (capability == RELATED_LIST && HasRelated(item)))
+  if ((capability == VERSIONS_LIST &&
+       (HasRelations(item, {std::string{RELATIONS::VARIANTS}}) || VariantOf(item))) ||
+      (capability == EXTRAS_LIST && HasRelations(item, {std::string{RELATIONS::EXTRAS}})) ||
+      (capability == RELATED_LIST && HasRelations(item, {std::string{RELATIONS::RELATED}})))
     return true;
   // A value merged by name has no backend to store a change
   const auto backend{GetBackend(reference->backend)};

@@ -254,6 +254,51 @@ TEST_F(TestMediaDirectory, AnItemsExtrasLeadToTheirIdentityPaths)
   EXPECT_FALSE(items[1]->IsFolder());
 }
 
+TEST_F(TestMediaDirectory, AnItemsRelationsAreItsHoldersThenItsRelatedItems)
+{
+  const auto episode{Listed(MEDIA::TYPE::EPISODE, "e1")};
+  episode->SetLabel("Backend Episode");
+  MEDIA::SetHolders(*episode,
+                    {{BACKEND, MEDIA::TYPE::SEASON, "se1"}, {BACKEND, MEDIA::TYPE::TV_SHOW, "s1"}});
+  LIBRARIES::SetHasRelated(*episode, true);
+  Listed(MEDIA::TYPE::TV_SHOW, "s1");
+  Listed(MEDIA::TYPE::SEASON, "se1");
+  LIBRARIES::SetRelatedType(*Listed(MEDIA::TYPE::EPISODE, "e9"), "spinoff");
+  LIBRARIES::SetRelatedType(*Listed(MEDIA::TYPE::EXTRA, "x1"), "trailer", 1);
+
+  CFileItemList items;
+  ASSERT_TRUE(
+      List("media://backends/library.backend.fake/srv1/items/episode/e1/relations/", items));
+  EXPECT_EQ("Backend Episode", items.GetLabel()) << "named after the item";
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/season/se1/",
+                                "media://backends/library.backend.fake/srv1/items/tvshow/s1/",
+                                "media://backends/library.backend.fake/srv1/items/episode/e9"}),
+      Paths(items))
+      << "the holders nearest first, then the related items; no extras";
+  std::vector<std::string> relations;
+  for (const auto& item : items)
+    relations.push_back(LIBRARIES::RelationOf(*item).value_or(""));
+  EXPECT_EQ((std::vector<std::string>{"season", "tvshow", "spinoff"}), relations);
+
+  CFileItemList show;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/episode/e1/relations/"
+                   "?relation=tvshow",
+                   show));
+  EXPECT_EQ(
+      (std::vector<std::string>{"media://backends/library.backend.fake/srv1/items/tvshow/s1/"}),
+      Paths(show));
+}
+
+TEST_F(TestMediaDirectory, AnItemWithoutRelationsListsNone)
+{
+  Listed(MEDIA::TYPE::MOVIE, "m1");
+
+  CFileItemList items;
+  ASSERT_TRUE(List("media://backends/library.backend.fake/srv1/items/movie/m1/relations/", items));
+  EXPECT_TRUE(items.IsEmpty());
+}
+
 TEST_F(TestMediaDirectory, AnExtrasFolderListsItsExtrasAndFolders)
 {
   Listed(MEDIA::TYPE::EXTRA, "x1");

@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class CFileItem;
 class CFileItemList;
@@ -32,6 +33,26 @@ struct RelatedTypeInfo
 
 //! \brief A related type Kodi declares; nullptr for any other.
 const RelatedTypeInfo* FindRelatedType(std::string_view type);
+
+//! \brief The kinds of an item's links a relation filter can name, besides holder and related types.
+namespace RELATIONS
+{
+constexpr std::string_view VARIANTS{"variants"};
+constexpr std::string_view EXTRAS{"extras"};
+constexpr std::string_view RELATED{"related"};
+} // namespace RELATIONS
+
+//! \brief The relation an item is listed for in the relations of another, such as "set" or "sequel".
+std::optional<std::string> RelationOf(const CFileItem& item);
+void SetRelation(CFileItem& item, const std::string& relation);
+
+/*!
+ * \brief Whether an item has relations of \p filter, from what it carries, without asking its
+ * backend: a holder type, such as "set", from its holders; "variants", "extras" and "related"
+ * from its hints; a declared related type, such as "sequel", as whether it has extras or related
+ * items at all, as only their listing tells their types. Any relation if \p filter is empty.
+ */
+bool HasRelations(const CFileItem& item, const std::vector<std::string>& filter = {});
 
 //! \brief Whether an item has extras or related items, as its backend tells with every listing.
 bool HasExtras(const CFileItem& item);

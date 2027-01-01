@@ -17,6 +17,7 @@
 #include "library/DatabaseBackend.h"
 #include "library/ILibraryBackend.h"
 #include "library/LibraryManager.h"
+#include "library/LibraryRelated.h"
 #include "library/LibraryTotals.h"
 #include "library/LibraryVariants.h"
 #include "library/MediaPath.h"
@@ -280,8 +281,7 @@ std::shared_ptr<CFileItem> ShowNodeOf(const MEDIA::ItemReference& node, CFileIte
  */
 void SetParentOf(const CMediaPath& path, const CFileItem& node, CFileItemList& items)
 {
-  if (path.GetLevel() != CMediaPath::Level::ITEM || !path.GetWithin().empty() ||
-      path.GetRelation() || path.IsVariants())
+  if (!path.IsIdentityPath())
     return;
   const std::optional<MEDIA::ItemReference> reference{MEDIA::ReferenceOf(node)};
   if (!reference)
@@ -459,6 +459,104 @@ std::shared_ptr<CFileItem> NameAfterNode(const CMediaPath& path, CFileItemList& 
     return ShowNodeOf(node, items);
   items.SetLabel(node.id);
   return nullptr;
+}
+
+/*!
+ * \brief Lists the relations of an item: its holders of the filter's types, nearest first, then
+ * its related items of the filter's related types, each marked with its relation. They are put
+ * together from what its backends answer anyway: the holders by their references, one request
+ * per backend and type, and the item's related items.
+ */
+bool ListRelations(const CMediaPath& path, CFileItemList& items)
+{
+  const MEDIA::ItemReference reference{path.GetBackend(), MEDIA::MediaType::Of(path.GetType()),
+                                       path.GetId()};
+  const std::shared_ptr<CFileItem> node{ShowNodeOf(reference, items)};
+  if (!node)
+    return false;
+
+  const std::vector<std::string>& filter{path.GetRelationFilter()};
+  const auto wanted{
+      [&filter](std::string_view relation)
+      { return filter.empty() || std::ranges::find(filter, relation) != filter.end(); }};
+  auto& manager{CServiceBroker::GetLibraryManager()};
+
+  std::vector<MEDIA::ItemReference> holders;
+  std::map<std::pair<std::string, std::string>, std::vector<std::string>> idsByBackendAndType;
+  for (const MEDIA::ItemReference& holder : MEDIA::HoldersOf(*node))
+  {
+    const std::string type{MEDIA::NameOf(holder.type)};
+    if (!wanted(type))
+      continue;
+    holders.push_back(holder);
+    idsByBackendAndType[{holder.backend, type}].push_back(holder.id);
+  }
+  CFileItemList listedHolders;
+  for (const auto& [backendAndType, ids] : idsByBackendAndType)
+  {
+    const auto& [backendId, typeName] = backendAndType;
+    const std::shared_ptr<LIBRARIES::ILibraryBackend> backend{manager.GetBackend(backendId)};
+    if (!backend)
+      continue;
+    const MEDIA::MediaType type{MEDIA::MediaType::Of(typeName)};
+    LIBRARIES::ListRequest request;
+    request.kind = LIBRARIES::Kind{type};
+    request.of = type;
+    request.ids = ids;
+    CFileItemList listed;
+    if (!manager.ListFrom(*backend, request, listed))
+      continue;
+    for (const auto& item : listed)
+    {
+      if (SetPath(*item, backendId, path, request.kind))
+        listedHolders.Add(item);
+    }
+  }
+  for (const MEDIA::ItemReference& holder : holders)
+  {
+    for (const auto& item : listedHolders)
+    {
+      if (MEDIA::ReferenceOf(*item) == holder)
+      {
+        LIBRARIES::SetRelation(*item, MEDIA::NameOf(holder.type));
+        items.Add(item);
+        break;
+      }
+    }
+  }
+
+  // Related items of the declared related types, which aren't the item's extras
+  const bool relatedWanted{filter.empty() ||
+                           std::ranges::any_of(filter,
+                                               [](const std::string& relation)
+                                               {
+                                                 const LIBRARIES::RelatedTypeInfo* type{
+                                                     LIBRARIES::FindRelatedType(relation)};
+                                                 return type && !type->owned;
+                                               })};
+  const std::shared_ptr<LIBRARIES::ILibraryBackend> backend{manager.GetBackend(reference.backend)};
+  if (relatedWanted && backend && LIBRARIES::HasRelated(*node))
+  {
+    const std::optional<CMediaPath> relatedPath{
+        CMediaPath::Parse(CMediaPath::RelatedPath(reference, LIBRARIES::Relation{}))};
+    std::optional<LIBRARIES::ListRequest> request{relatedPath ? relatedPath->ToRequest()
+                                                              : std::nullopt};
+    CFileItemList listed;
+    if (request && manager.ListFrom(*backend, *request, listed))
+    {
+      for (const auto& item : listed)
+      {
+        const std::optional<std::string> relation{LIBRARIES::RelatedTypeOf(*item)};
+        if (relation && wanted(*relation) &&
+            SetPath(*item, reference.backend, *relatedPath, request->kind))
+        {
+          LIBRARIES::SetRelation(*item, *relation);
+          items.Add(item);
+        }
+      }
+    }
+  }
+  return true;
 }
 
 bool ListCombinedNode(const CMediaPath& path, CFileItemList& items)
@@ -679,6 +777,13 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
     case CMediaPath::Level::NODE:
     case CMediaPath::Level::ITEM:
     {
+      if (path->IsRelations())
+      {
+        if (!ListRelations(*path, items))
+          return false;
+        DescribeListing(*path, items);
+        return true;
+      }
       if (!ListNode(*backend, *path, items))
         return false;
       if (const std::shared_ptr<CFileItem> node{NameAfterNode(*path, items)})
@@ -709,8 +814,7 @@ bool CMediaDirectory::GetDirectory(const CURL& url, CFileItemList& items)
 std::shared_ptr<CFileItem> CMediaDirectory::ItemOf(const std::string& path)
 {
   const std::optional<CMediaPath> parsed{CMediaPath::Parse(path)};
-  if (!parsed || parsed->GetLevel() != CMediaPath::Level::ITEM || !parsed->GetWithin().empty() ||
-      parsed->GetRelation() || parsed->IsVariants())
+  if (!parsed || !parsed->IsIdentityPath())
     return nullptr;
   return CServiceBroker::GetLibraryManager().GetItem(
       {parsed->GetBackend(), MEDIA::MediaType::Of(parsed->GetType()), parsed->GetId()});

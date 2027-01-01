@@ -441,6 +441,9 @@ void CDatabaseBackend::NameItem(CFileItem& item)
     {
       hold(VIDEO_COLLECTION, tag.m_set.GetID());
       SetHasVariants(item, tag.HasVideoVersions());
+      // An extra's tag carries its movie's extras flag
+      SetHasExtras(item,
+                   tag.HasVideoExtras() && tag.GetAssetInfo().GetType() != VideoAssetType::EXTRA);
     }
   }
   else if (reference->type == SONG)

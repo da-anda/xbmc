@@ -36,6 +36,9 @@ constexpr std::string_view TAG_NODE{"tag"};
 //! Below an item, its extras and its related items
 constexpr std::string_view EXTRA_SEGMENT{"extra"};
 constexpr std::string_view RELATED_SEGMENT{"related"};
+//! Below an item, its relations, and the option naming those listed
+constexpr std::string_view RELATIONS_SEGMENT{"relations"};
+constexpr std::string_view RELATION_OPTION{"relation"};
 //! Below a person, the role narrowing its items
 constexpr std::string_view ROLE_SEGMENT{"role"};
 
@@ -265,9 +268,13 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
   CMediaPath result;
   if (const size_t options{path.find('?')}; options != std::string_view::npos)
   {
+    const CUrlOptions urlOptions{std::string{path.substr(options)}};
     CVariant filter;
-    if (CUrlOptions{std::string{path.substr(options)}}.GetOption("filter", filter))
+    if (urlOptions.GetOption("filter", filter))
       result.m_filter = filter.asString();
+    CVariant relations;
+    if (urlOptions.GetOption(std::string{RELATION_OPTION}, relations))
+      result.m_relationFilter = StringUtils::Split(relations.asString(), ",");
     result.m_externalIds = ExternalIdsOfOptions(path.substr(options + 1));
     path = path.substr(0, options);
   }
@@ -328,6 +335,11 @@ std::optional<CMediaPath> CMediaPath::Parse(std::string_view path)
     if (segments.size() == 7 && segments[6] == VARIANT)
     {
       result.m_variants = true;
+      return result;
+    }
+    if (segments.size() == 7 && segments[6] == RELATIONS_SEGMENT)
+    {
+      result.m_relations = true;
       return result;
     }
     if (segments.size() > 9 || segments.size() < 8 || segments[6] != ART_CHOICES)
@@ -468,6 +480,18 @@ std::string CMediaPath::RelatedPath(const MEDIA::ItemReference& item, const Rela
   path.m_type = MEDIA::NameOf(item.type);
   path.m_id = item.id;
   path.m_relation = relation;
+  return path.ToString();
+}
+
+std::string CMediaPath::RelationsPath(const MEDIA::ItemReference& item,
+                                      const std::vector<std::string>& filter /* = {} */)
+{
+  CMediaPath path{OfBackend(item.backend)};
+  path.m_level = Level::ITEM;
+  path.m_type = MEDIA::NameOf(item.type);
+  path.m_id = item.id;
+  path.m_relations = true;
+  path.m_relationFilter = filter;
   return path.ToString();
 }
 
@@ -625,6 +649,8 @@ std::string CMediaPath::ToString() const
       }
       if (m_variants)
         path += std::string{VARIANT} + "/";
+      if (m_relations)
+        path += std::string{RELATIONS_SEGMENT} + "/";
       if (m_level == Level::ITEM)
         break;
       path += std::string{ART_CHOICES} + "/" + Encoded(m_artType) + "/";
@@ -667,7 +693,7 @@ std::optional<CMediaPath> CMediaPath::Parent() const
 
   // An identity path isn't below a listing of its own: it leads to the node listing the items of
   // its type, such as a section's TV shows, else to its section
-  if (m_level == Level::ITEM && m_within.empty() && !m_relation && !m_variants)
+  if (IsIdentityPath())
   {
     const MEDIA::MediaType type{MEDIA::MediaType::Of(m_type)};
     const std::string_view section{SectionOf(type)};
@@ -692,8 +718,7 @@ std::optional<CMediaPath> CMediaPath::Parent() const
     if (!parent)
       continue;
     // An item that doesn't open as a listing, such as a movie above its variants
-    if (parent->m_level == Level::ITEM && parent->m_within.empty() && !parent->m_relation &&
-        !parent->m_variants && !HasChildren(MEDIA::MediaType::Of(parent->m_type)))
+    if (parent->IsIdentityPath() && !HasChildren(MEDIA::MediaType::Of(parent->m_type)))
       return parent->Parent();
     return parent;
   }
@@ -707,6 +732,9 @@ std::string CMediaPath::Options() const
     options.push_back("filter=" + CURL::Encode(m_filter));
   for (const auto& [type, id] : m_externalIds)
     options.push_back(std::string{ID_OPTION} + "=" + CURL::Encode(type + ":" + id));
+  if (!m_relationFilter.empty())
+    options.push_back(std::string{RELATION_OPTION} + "=" +
+                      CURL::Encode(StringUtils::Join(m_relationFilter, ",")));
   return options.empty() ? std::string{} : "?" + StringUtils::Join(options, "&");
 }
 
@@ -765,6 +793,9 @@ std::optional<ListRequest> CMediaPath::ToRequest() const
   if (m_level == Level::ITEM)
   {
     const MEDIA::MediaType type{MEDIA::MediaType::Of(m_type)};
+    // Kodi puts an item's relations together from several listings (CMediaDirectory)
+    if (m_relations)
+      return std::nullopt;
     if (m_variants)
     {
       // The item, with its variants listed in its place and their streams, which tell them apart,

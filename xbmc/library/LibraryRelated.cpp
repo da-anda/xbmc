@@ -12,6 +12,7 @@
 #include "FileItemList.h"
 #include "ServiceBroker.h"
 #include "library/LibraryNode.h"
+#include "library/LibraryVariants.h"
 #include "media/LibraryItemReference.h"
 #include "media/MediaType.h"
 #include "resources/LocalizeStrings.h"
@@ -32,6 +33,7 @@ constexpr char PROPERTY_HAS_EXTRAS[] = "library.hasextras";
 constexpr char PROPERTY_HAS_RELATED[] = "library.hasrelated";
 constexpr char PROPERTY_RELATED_TYPE[] = "library.related.type";
 constexpr char PROPERTY_RELATED_POSITION[] = "library.related.position";
+constexpr char PROPERTY_RELATION[] = "library.relation";
 
 //! Kodi's related types, until they move into the system type add-on. Each end of a link has its
 //! own type, such as sequel and prequel: a backend names a link from the item it is asked for.
@@ -72,6 +74,41 @@ const RelatedTypeInfo* FindRelatedType(std::string_view type)
 {
   const auto it{std::ranges::find(RELATED_TYPES, type, &RelatedTypeInfo::type)};
   return it != RELATED_TYPES.end() ? &*it : nullptr;
+}
+
+std::optional<std::string> RelationOf(const CFileItem& item)
+{
+  if (!item.HasProperty(PROPERTY_RELATION))
+    return std::nullopt;
+  return item.GetProperty(PROPERTY_RELATION).asString();
+}
+
+void SetRelation(CFileItem& item, const std::string& relation)
+{
+  item.SetProperty(PROPERTY_RELATION, relation);
+}
+
+bool HasRelations(const CFileItem& item, const std::vector<std::string>& filter /* = {} */)
+{
+  const std::vector<MEDIA::ItemReference> holders{MEDIA::HoldersOf(item)};
+  if (filter.empty())
+    return !holders.empty() || HasVariants(item) || HasExtras(item) || HasRelated(item);
+
+  return std::ranges::any_of(filter,
+                             [&item, &holders](std::string_view relation)
+                             {
+                               if (relation == RELATIONS::VARIANTS)
+                                 return HasVariants(item);
+                               if (relation == RELATIONS::EXTRAS)
+                                 return HasExtras(item);
+                               if (relation == RELATIONS::RELATED)
+                                 return HasRelated(item);
+                               if (const RelatedTypeInfo* type{FindRelatedType(relation)})
+                                 return type->owned ? HasExtras(item) : HasRelated(item);
+                               return std::ranges::any_of(
+                                   holders, [relation](const MEDIA::ItemReference& holder)
+                                   { return MEDIA::NameOf(holder.type) == relation; });
+                             });
 }
 
 bool HasExtras(const CFileItem& item)

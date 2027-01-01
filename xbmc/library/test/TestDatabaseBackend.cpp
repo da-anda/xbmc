@@ -359,6 +359,11 @@ TEST(TestDatabaseBackend, ListsTheExtrasOfAMovie)
   ASSERT_TRUE(backend.List(request, trailers));
   EXPECT_TRUE(trailers.IsEmpty()) << "the database names no other related type for its extras";
 
+  const std::shared_ptr<CFileItem> named{
+      backend.GetItem({"database/video", MOVIE, std::to_string(movie)}, {})};
+  ASSERT_TRUE(named);
+  EXPECT_TRUE(HasExtras(*named)) << "it tells that it has extras, as backends do";
+
   // A version's extras are its movie's
   const int cut{library.Video().AddVideoVersionType("Director's Cut", VideoAssetTypeOwner::USER,
                                                     VideoAssetType::VERSION)};

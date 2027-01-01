@@ -27,7 +27,7 @@ std::string FolderOf(const CFileItem& item)
 
   using LIBRARIES::CMediaPath;
   const std::optional<CMediaPath> path{CMediaPath::Parse(item.GetPath())};
-  if (path && path->GetLevel() == CMediaPath::Level::ITEM)
+  if (path && path->IsIdentityPath())
   {
     if (const std::optional<ItemReference> reference{ReferenceOf(item)})
     {
