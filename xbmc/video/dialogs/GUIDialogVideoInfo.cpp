@@ -815,18 +815,7 @@ void CGUIDialogVideoInfo::Play(bool resume)
   if (type == MEDIA::TYPE::TV_SHOW || type == MEDIA::TYPE::SEASON)
   {
     if (m_movieItem->IsPlugin())
-    {
       strPath = m_movieItem->GetPath();
-      Close();
-      if (CServiceBroker::GetGUI()->GetWindowManager().GetActiveWindow() == WINDOW_VIDEO_NAV)
-      {
-        CGUIMessage message(GUI_MSG_NOTIFY_ALL, CServiceBroker::GetGUI()->
-                            GetWindowManager().GetActiveWindow(), 0, GUI_MSG_UPDATE, 0);
-        message.SetStringParam(strPath);
-        CServiceBroker::GetGUI()->GetWindowManager().SendMessage(message);
-        return;
-      }
-    }
     else
       strPath = CServiceBroker::GetLibraryManager().ChildrenPathOf(*m_movieItem);
   }
@@ -836,7 +825,17 @@ void CGUIDialogVideoInfo::Play(bool resume)
   if (!strPath.empty())
   {
     Close();
-    CServiceBroker::GetGUI()->GetWindowManager().ActivateWindow(WINDOW_VIDEO_NAV, strPath);
+    // Within the videos window the folder is opened from the listing it was on, which going up
+    // then leads back to
+    auto& windowManager{CServiceBroker::GetGUI()->GetWindowManager()};
+    if (windowManager.GetActiveWindow() == WINDOW_VIDEO_NAV)
+    {
+      CGUIMessage message(GUI_MSG_NOTIFY_ALL, WINDOW_VIDEO_NAV, 0, GUI_MSG_UPDATE, 0);
+      message.SetStringParam(strPath);
+      windowManager.SendMessage(message);
+    }
+    else
+      windowManager.ActivateWindow(WINDOW_VIDEO_NAV, strPath);
     return;
   }
 
